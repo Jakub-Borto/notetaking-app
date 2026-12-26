@@ -1,0 +1,135 @@
+package app.notetaking.domain.ink
+
+import kotlin.math.*
+
+/** Receives the outline as closed polygons that all turn the same way. Fill them with the non-zero rule. */
+interface PathSink {
+    fun moveTo(x: Float, y: Float)
+    fun lineTo(x: Float, y: Float)
+    fun close()
+}
+
+/**
+ * The one function that turns points into the shape of the ink. The tablet, the laptop and the PDF export
+ * all use it, so ink looks the same everywhere (INK-7).
+ *
+ * It keeps its buffers, so drawing creates no objects. An instance belongs to one thread.
+ */
+class InkOutline(capacity: Int = 4096) {
+    private var sx = FloatArray(capacity)
+    private var sy = FloatArray(capacity)
+    private var sr = FloatArray(capacity)
+    private var n = 0
+    /** Points of the right side of the current run, written backwards at the end. */
+    private var bx = FloatArray(capacity)
+    private var by = FloatArray(capacity)
+
+    /** [tolerance]: how far the drawn shape may be from the ideal curve, in units. */
+    fun build(p: InkPoints, sink: PathSink, tolerance: Float = DEFAULT_TOLERANCE) = build(p.x, p.y, p.width, 0, p.size, sink, tolerance)
+
+    /** Draws points [from] until [to]. Neighbouring parts of one stroke join without a gap when they share two points. */
+    fun build(x: IntArray, y: IntArray, w: IntArray, from: Int, to: Int, sink: PathSink, tolerance: Float = DEFAULT_TOLERANCE) {
+        begin()
+        for (i in from until to) add(x[i].toFloat(), y[i].toFloat(), w[i] / 2f, i == from, i == to - 1, tolerance)
+        finish(sink, tolerance)
+    }
+
+    // The curve goes through the middle between neighbouring points and is pulled towards each point (quadratic B-spline).
+    private var px = 0f; private var py = 0f; private var pr = 0f
+    private var mx = 0f; private var my = 0f; private var mr = 0f
+
+    fun begin() { n = 0 }
+
+    fun add(x: Float, y: Float, r: Float, first: Boolean, last: Boolean, tolerance: Float) {
+        if (first) { sample(x, y, r, true); mx = x; my = y; mr = r } else {
+            val nx = (px + x) / 2; val ny = (py + y) / 2; val nr = (pr + r) / 2
+            curve(mx, my, mr, px, py, pr, nx, ny, nr, tolerance)
+            mx = nx; my = ny; mr = nr
+            if (last) sample(x, y, r, true)
+        }
+        px = x; py = y; pr = r
+    }
+
+    private fun curve(ax: Float, ay: Float, ar: Float, cx: Float, cy: Float, cr: Float, ex: Float, ey: Float, er: Float, tolerance: Float) {
+        val bend = hypot(ax - 2 * cx + ex, ay - 2 * cy + ey) / 4
+        val steps = ceil(sqrt(bend / tolerance)).toInt().coerceIn(1, 24)
+        for (i in 1..steps) {
+            val t = i.toFloat() / steps; val u = 1 - t
+            val p = u * u; val q = 2 * u * t; val s = t * t
+            sample(p * ax + q * cx + s * ex, p * ay + q * cy + s * ey, p * ar + q * cr + s * er, false)
+        }
+    }
+
+    private fun sample(x: Float, y: Float, r: Float, keep: Boolean) {
+        if (n > 0 && abs(x - sx[n - 1]) + abs(y - sy[n - 1]) < MIN_STEP) {
+            // Two points at the same place: keep the thicker one, so that a dot never vanishes.
+            if (keep) sr[n - 1] = max(sr[n - 1], r)
+            return
+        }
+        if (n == sx.size) { sx = sx.copyOf(n * 2); sy = sy.copyOf(n * 2); sr = sr.copyOf(n * 2); bx = bx.copyOf(n * 2); by = by.copyOf(n * 2) }
+        sx[n] = x; sy[n] = y; sr[n] = r; n++
+    }
+
+    fun finish(sink: PathSink, tolerance: Float) {
+        if (n == 0) return
+        circle(sx[0], sy[0], sr[0], sink, tolerance)
+        if (n == 1) return
+        circle(sx[n - 1], sy[n - 1], sr[n - 1], sink, tolerance)
+
+        var back = 0
+        var dx = sx[1] - sx[0]; var dy = sy[1] - sy[0]
+        var length = hypot(dx, dy); dx /= length; dy /= length
+        sink.moveTo(sx[0] + dy * sr[0], sy[0] - dx * sr[0])
+        bx[0] = sx[0] - dy * sr[0]; by[0] = sy[0] + dx * sr[0]; back = 1
+        for (i in 1 until n - 1) {
+            var ex = sx[i + 1] - sx[i]; var ey = sy[i + 1] - sy[i]
+            val next = hypot(ex, ey); ex /= next; ey /= next
+            val r = sr[i]
+            // The direction in the middle of the turn, long enough to reach both edges.
+            var hx = dx + ex; var hy = dy + ey
+            val dot = 1 + dx * ex + dy * ey
+            // tan(half the angle) · r is how far the inner edge moves along the line. Past the end it would fold over.
+            val fold = if (dot <= 0.35f) Float.MAX_VALUE else r * abs(dx * ey - dy * ex) / dot
+            if (fold > min(length, next)) {
+                sink.lineTo(sx[i] + dy * r, sy[i] - dx * r)
+                sink.lineTo(sx[i] - dy * r, sy[i] + dx * r)
+                closeRun(back, sink)
+                circle(sx[i], sy[i], r, sink, tolerance)
+                sink.moveTo(sx[i] + ey * r, sy[i] - ex * r)
+                bx[0] = sx[i] - ey * r; by[0] = sy[i] + ex * r; back = 1
+            } else {
+                hx *= r / dot; hy *= r / dot
+                sink.lineTo(sx[i] + hy, sy[i] - hx)
+                bx[back] = sx[i] - hy; by[back] = sy[i] + hx; back++
+            }
+            dx = ex; dy = ey; length = next
+        }
+        val e = n - 1
+        sink.lineTo(sx[e] + dy * sr[e], sy[e] - dx * sr[e])
+        sink.lineTo(sx[e] - dy * sr[e], sy[e] + dx * sr[e])
+        closeRun(back, sink)
+    }
+
+    private fun closeRun(back: Int, sink: PathSink) {
+        for (i in back - 1 downTo 0) sink.lineTo(bx[i], by[i])
+        sink.close()
+    }
+
+    private fun circle(x: Float, y: Float, r: Float, sink: PathSink, tolerance: Float) {
+        if (r <= 0f) return
+        val corners = if (tolerance >= r) 6 else (PI / acos(1 - tolerance / r)).toInt().coerceIn(6, 48) + 1
+        // Turns the same way as the runs, so overlaps never cancel each other out.
+        for (i in 0 until corners) {
+            val a = 2 * PI.toFloat() * i / corners
+            val cx = x + r * cos(a); val cy = y + r * sin(a)
+            if (i == 0) sink.moveTo(cx, cy) else sink.lineTo(cx, cy)
+        }
+        sink.close()
+    }
+
+    companion object {
+        /** 0.01 mm: far below what anyone can see, also when zoomed in. */
+        const val DEFAULT_TOLERANCE = 1f
+        private const val MIN_STEP = 0.5f
+    }
+}
