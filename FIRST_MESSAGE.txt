@@ -1,0 +1,13 @@
+Build the Notetaking App described in this folder.
+
+Start by reading CLAUDE.md, docs/SPEC.md, docs/ARCHITECTURE.md, docs/PLAN.md and HUMAN_TODO.md completely. Then open prototype/index.html in a browser and click through every screen. The app should look and behave like that, but with everything working for real.
+
+Work through all stages in docs/PLAN.md, in order, and keep going until everything under "Finished means" is true. Don't stop between stages to ask for approval. If something needs me, add it to HUMAN_TODO.md with exact steps, use a fake for now and continue with the rest.
+
+Test every feature as you build it: write the automated tests, run them, then start the app and use the feature yourself. Fix what you find before moving on. Tell me honestly what you could not test.
+
+If anything goes wrong inside the app, I need the big pop-up with the exact error and stack trace, so I can copy it to you. Build that first.
+
+Give me the pen test for my tablet as early as you can. Keep building while I try it.
+
+This folder is connected to my public GitHub repository. Commit small steps and push after every finished stage, and never commit keys, IDs or anything personal. Keep PROGRESS.md up to date, so that if this session ends I can just say "continue".

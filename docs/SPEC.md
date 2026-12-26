@@ -1,0 +1,294 @@
+# Product specification
+
+Working name: **Notetaking App**. Keep the visible name in one constant, because it may change. The Android application ID is `app.notetaking.personal` and cannot change after the first real install, so confirm it with the user through `HUMAN_TODO.md` before that.
+
+One user, two devices: a **Samsung Galaxy Tab S10+** with S Pen (Android) and a **Windows laptop**. Both run the same app with the same menus. English interface. No accounts, sharing, search, ads or analytics.
+
+The clickable prototype in `prototype/index.html` shows every screen. Its drawing, files, syncing and recording are simulated; in the app they are real.
+
+**Words used here.** *Note*: a list of pages. *Lecture*: a special folder for one class. *Quick sync*: direct sync over Wi-Fi inside an open note.
+
+---
+
+## 1. Look
+
+- **UI-1** Always dark, with white pages. No light mode and no setting for it.
+- **UI-2** Colors:
+
+| Use | Color |
+| --- | --- |
+| Sidebar and tab bar | `#14171E` |
+| Selected item in sidebar | `#2B3650` |
+| Screen background | `#181B23` |
+| Cards and dialogs | `#222630` |
+| Note toolbar and active tab | `#272C38` |
+| Area behind pages | `#0D0F14` |
+| Lines and borders | `#343A48` |
+| Text / quiet text | `#E8EBF2` / `#A9B2C3` |
+| Highlight / text on it | `#8FB0FF` / `#0F1730` |
+| Active tool / text on it | `#3A4B78` / `#D9E4FF` |
+| Saved check mark | `#7FD3A4` |
+| Destructive action | `#FF9B9B` |
+| Page / grid lines | `#FFFFFF` / `#DCE4EE` |
+
+- **UI-3** Font: Figtree, bundled. Icons: Lucide, bundled. Include both licenses in the app and the repository.
+- **UI-4** Text has a contrast of at least 4.5:1. Touch targets are at least 44 dp.
+- **UI-5** Works in landscape and portrait, and in a resized Windows window. When the toolbar does not fit, items move into "More" from the right; pens, eraser, lasso, undo and redo always stay visible.
+- **UI-6** Every folder has its own color, chosen from: blue `#8FB0FF`, green `#6FD6A0`, yellow `#FFD23F`, orange `#FFA45C`, red `#FF8585`, pink `#FF92CB`, purple `#C3A2FF`, grey `#A9B2C3`. It shows on the folder icon in the hierarchy and on its card. It is chosen when a folder is created and can be changed from the folder's menu.
+
+## 2. Getting around
+
+- **NAV-1** Same layout on both devices. Left: "New" button, Home, the hierarchy of folders and lectures, then Bin (with a count), Settings and Help. Center: the contents of the selected place. Top: Back, where you are, the save status and the sync button.
+- **NAV-2** The hierarchy shows only folders and lectures, with expand arrows. Notes appear in the center. Expanded folders are remembered.
+- **NAV-3** Home shows recent notes with page previews, then the top-level folders. Nothing can be pinned.
+- **NAV-4** A folder shows its prompt bar, lectures, subfolders and notes.
+- **NAV-5** Every screen except Home has a Back button at the top left that returns to the previous place. Its label names that place. Going Home clears the history.
+- **NAV-6** Inside a note, **Back and Home are always visible** at the left of the tab bar. Switching tabs does not count as a step, so Back leaves the note.
+- **NAV-7** Inside a note the hierarchy is hidden. The "Folders" button slides it in from the left, over the page. This version also lists the notes in each folder and lecture.
+- **NAV-8** Open notes are tabs, like in a browser. They can come from any folder or lecture, and each tab shows the note's name and where it is from. "+" opens another note. Closing a tab never deletes anything. Opening a note that has a tab switches to it. Each device remembers its own tabs.
+- **NAV-9** Back, Slides and Sync follow the active tab.
+- **NAV-10** "New" offers: note, lecture, folder, import a PDF. New items go into the place you are in.
+- **NAV-11** Folders, lectures and notes can be renamed, moved to another folder and deleted. Moving works through a menu with a folder picker, and by dragging in the hierarchy.
+- **NAV-12** Hovering the S Pen or mouse over any button for about half a second shows a label that says what it does. The laptop also shows the shortcut. Without a pen, holding a finger on the button shows it. The label never appears while the pen is drawing.
+- **NAV-13** Windows shortcuts: Ctrl+S, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, Ctrl+C, X and V, Delete, Ctrl+Tab, Ctrl+W, Escape, Ctrl+mouse wheel to zoom.
+
+## 3. Folders, lectures and prompts
+
+- **ORG-1** Folders hold folders, lectures and notes, nested without a limit.
+- **ORG-2** A lecture belongs to a folder and holds notes, slide PDFs, recordings and AI notes. All four are on one screen. Below them are disabled "Flashcards (later)" and "Quizzes (later)" areas.
+- **ORG-3** Any folder or lecture can have its own prompt, written by the user.
+- **ORG-4** A lecture or folder without a prompt uses the closest one above it. Prompts are never combined. Moving an item changes which prompt applies.
+- **ORG-5** An item with its own prompt shows a speech-bubble icon in the hierarchy and on its card. Only its own prompt counts, not an inherited one. Pressing the icon on a card opens the prompt.
+- **ORG-6** The prompt bar says whose prompt applies ("Prompt from: Algebra") and offers "Edit prompt" or "Add own prompt". Saving an empty prompt removes it.
+
+## 4. Pages
+
+All positions are stored in content coordinates that never move, in hundredths of a millimeter. Each page has a rectangle that says which part of that space it shows.
+
+- **PAGE-1** Every page is white with a grid of 5 mm squares. The grid is fixed to the content, not to the page edge.
+- **PAGE-2** Four page types, which can be mixed in one note:
+  - **A4:** 210 × 297 mm.
+  - **Endless A4:** 210 mm wide. It grows down by itself when something is written near the bottom. Thin dashed lines mark where A4 pages would break in a PDF.
+  - **Custom size:** starts as A4 and can be resized.
+  - **Slide:** one slide from a PDF, with space around it. Default space: about 31 mm left and right, 6 mm above, 100 mm below. Shown at a slide width of about 143 mm.
+- **PAGE-3** Custom and slide pages can be resized **in all directions**: every edge and every corner has a handle. The opposite edge stays in place on screen while dragging. A label shows the size in millimeters. Handles also work with arrow keys on the laptop.
+- **PAGE-4** Every slide page has its own spacing. A slide page **can never become smaller than its slide**: the edge stops at the slide, so the slide is never cut off.
+- **PAGE-5** When a page gets smaller, what falls outside is deleted at the moment the handle is released, not while dragging:
+  - **Ink and drawn shapes** are cut at the edge. Only the part outside is deleted.
+  - **Images and typed text boxes** stay as long as any part is still visible. They are deleted once they are completely outside.
+- **PAGE-6** One undo brings back the page size and everything that was deleted. If something was deleted, a short message says so and has an Undo button.
+- **PAGE-7** A page can be changed between A4, endless and custom from the note's menu. PAGE-5 and PAGE-6 apply.
+- **PAGE-8** Adding pages: a button at the end of the note, or pulling up past the end. It adds the same type as the last page, or the next slide after a slide page. A second button offers all four types. Pages are never added on their own.
+- **PAGE-9** Pages can be reordered in the page overview, copied within and between notes, and deleted to the bin.
+- **PAGE-10** The "Pages" button shows an overview with previews in the right proportions. Pressing one jumps to it.
+- **PAGE-11** A small label shows "Page 3 of 6".
+- **PAGE-12** A new note asks for a name and the first page type.
+
+## 5. Slides and PDFs
+
+- **PDF-1** Import a PDF into a lecture. The original file is never modified.
+- **PDF-2** **A new note of type "Slides" starts with no pages.** The slide panel opens and the user chooses which slides to add. Outside a lecture, the panel first asks for a PDF.
+- **PDF-3** The slide panel shows previews of all slides. "Add" inserts that slide as its own page after the current page. Slides already in the note are marked. "Add all slides" adds the rest in order.
+- **PDF-4** If a lecture has several PDFs, the panel lets the user choose one.
+- **PDF-5** The user can **write and draw on the slide itself** and in the space around it. Ink stays in place on the slide when the space changes.
+- **PDF-6** "Write on it" opens a whole PDF as a note, with one page per PDF page in its own size.
+- **PDF-7** "Export PDF" in every note: file name, whole note, this page or chosen pages, with or without the grid, and "split endless pages into A4 pages" when there are any.
+- **PDF-8** In an exported PDF every page keeps its own size, so sizes can be mixed. Ink and text are vector, and the original PDF pages keep their quality and selectable text.
+- **PDF-9** After export the tablet opens the share menu and the laptop asks where to save.
+- **PDF-10** Password-protected or damaged PDFs give a clear message, not an error pop-up.
+
+## 6. Pen and tools
+
+- **INK-1** Writing is as smooth as Samsung Notes or better. Drawing follows the 120 Hz screen, uses low-latency rendering and motion prediction, and never waits for anything else.
+- **INK-2** S Pen pressure controls line thickness while writing. **Only the resulting thickness is stored**, never the pressure, so no setting can change existing ink. Settings has a sensitivity control with a test area.
+- **INK-3** Several saved pens in the toolbar, each with its own color and thickness, shown under the icon. Pressing the active pen again edits it. Changes only affect new ink. Start with black, blue and red.
+- **INK-4** The eraser removes only the ink it touches, so a line erased in the middle becomes two pieces. Adjustable size.
+- **INK-5** Holding the S Pen button erases. Letting go returns to the previous tool. The right mouse button does the same on the laptop.
+- **INK-6** On the tablet the pen draws, one finger scrolls, two fingers zoom, and palms never leave marks. Fingers never draw.
+- **INK-7** The laptop draws with the mouse at an even thickness. It can stay simple, but tablet ink must look the same on both devices and in PDFs.
+- **INK-8** Undo and redo are always visible in the toolbar, faded when there is nothing to do. They cover everything on the pages: ink, erasing, shapes, moving, pasting, text, images, adding, deleting, reordering and resizing pages.
+- **INK-9** Each note has its own undo history. It covers only what was done on this device, survives switching tabs, and lasts until the app is closed.
+- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. One undo brings back the original stroke.
+
+## 7. Lasso, shapes and snapping
+
+- **OBJ-1** Nothing on a page moves unless it was selected with the lasso first.
+- **OBJ-2** The lasso selects any mix of ink, shapes, images and text boxes. A selection can be moved, resized, rotated, copied, cut, pasted (also to another page or note) and deleted.
+- **OBJ-3** Copying a selection also puts a picture of it on the system clipboard, for other apps.
+- **OBJ-4** The shapes panel has: basic shapes and many kinds of triangles; polygons, stars and arrows; axes and 3D solids; "My shapes". Pick one and drag to place it. A placed shape can be reshaped by its corners after selecting it.
+- **OBJ-5** "My shapes": a lasso selection can be saved as a reusable shape. These sync between devices.
+- **OBJ-6** Shape sets are data, so new sets can be added without changing other code.
+- **OBJ-7** Snapping, on by default, has one toolbar button:
+  - Lines snap to every 45 degrees.
+  - Lines, shapes and moved or resized objects snap to the edges and centers of nearby images, text boxes, shapes, slides and the page. A thin guide shows what they align with.
+  - It only pulls within a small distance, so any other angle or position is still possible.
+  - Handwriting is never snapped.
+- **OBJ-8** Shapes and lines are never linked to each other.
+
+## 8. Text and images
+
+- **TXT-1** Typed text lives in boxes that can be placed anywhere. There is no flowing document text. Bold, italic, size, color and simple lists are enough.
+- **TXT-2** Pressing a text box with the text tool edits it. Moving it needs the lasso.
+- **TXT-3** Autosave while typing: at the latest half a second after the last key, and always when leaving the box or the app.
+- **IMG-1** Insert images from a file, the gallery, the camera (tablet), drag and drop (laptop) and the clipboard. Ctrl+V places the image at the pointer or in the middle of the view.
+- **IMG-2** The image appears within half a second. The original is stored once and never changed.
+
+## 9. Lecture tools
+
+- **REC-1** Record in the app on the tablet, and keep writing while it records. A clear indicator stays visible. Recording continues with the screen off.
+- **REC-2** Recordings are saved continuously. A crash or an empty battery costs a few seconds at most.
+- **REC-3** Import existing audio files on both devices. Play recordings in the app, with seeking and speed.
+- **REC-4** About 30 MB per hour. No transcripts.
+- **REC-5** Every stroke stores when it was written, for a possible later feature. Do not build that feature.
+- **AI-1** "Get files for AI" in a lecture shows which prompt applies and lets the user choose: notes, slides, recordings, AI notes.
+- **AI-2** It copies the prompt to the clipboard and prepares the files, both as a zip and separately: notes and slides as PDF, AI notes as text files, recordings as audio.
+- **AI-3** The laptop then opens the folder with the files. The tablet opens the share menu. A dialog lists the next steps.
+- **AI-4** PDFs over 100 pages are split. If there would be more than 20 separate files, notes are combined first. Claude accepts at most 20 files per chat.
+- **AI-5** Without any prompt, the user can write one and choose where to save it, or continue with just the files.
+- **AI-6** "Paste answer" saves the pasted text as an AI note with a title. AI notes are kept apart from the user's own notes and shown formatted (Markdown, tables, code and formulas). They can be edited, renamed and deleted.
+- **AI-7** The app never contacts an AI service and needs no API key.
+
+## 10. Saving, status, history and the bin
+
+- **SAVE-1** Autosave is always on. Every finished stroke and edit is saved on the device at once.
+- **SAVE-2** The Save button (Ctrl+S) saves immediately, confirms it, and marks a point in version history.
+- **SAVE-3** A small status line always says where the work is, without covering the page:
+
+| Text | Meaning |
+| --- | --- |
+| Saving to device… | An edit is being saved |
+| Saved on this device | Safe here, not in OneDrive yet |
+| Saving to OneDrive… | Uploading |
+| Saved to OneDrive at 20:31 | Uploaded and confirmed |
+| Getting notes… 12 of 48 | Downloading |
+| Up to date | Nothing left to send or get |
+| Offline, saved on this device | Uploads when the internet is back |
+| Couldn't reach OneDrive. Your notes are safe on this device. | With "Try again" |
+
+Short states must not flicker while writing. Pressing the line shows details, such as which notes are waiting and when each device last synced.
+
+- **SAVE-4** Version history per note: Save presses, before every sync that brought changes, and the start of each writing session. Any point can be previewed and restored. Restoring is itself undoable and deletes nothing.
+- **SAVE-5** Local backups every day and before every update and migration. Keep the last 7 daily ones and the last 3 from updates.
+- **SAVE-6** "Export everything" in Settings: the folder structure with PDFs, text files, original images, slides and recordings, plus the ink as documented JSON.
+- **BIN-1** Deleting a page, note, lecture or folder moves it to the bin **on both devices**.
+- **BIN-2** Restoring puts it back in its original place on both devices. A page returns to its position in its note. If the original place is gone, it is restored too.
+- **BIN-3** After 30 days it is permanently deleted from both devices and from the app's OneDrive folder. The bin shows the days left. Deleted pages show a preview and the note's name.
+- **BIN-4** If the other device was still editing the item, that new work goes into the bin with it, and that device says so and offers to restore it.
+- **BIN-5** If a device was offline for more than 30 days and has new work in a deleted item, the item returns to the bin for another 30 days.
+- **BIN-6** Single strokes, images and text boxes do not go to the bin. Undo and version history bring them back.
+
+## 11. Sync
+
+### OneDrive
+
+- **SYNC-1** OneDrive is always the main sync and backup, in the app's own folder. The app only asks for access to that folder.
+- **SYNC-2** On start, all notes sync. The user can work at once, and a note that is opened goes first.
+- **SYNC-3** Entering a folder, lecture or note checks OneDrive for changes to it. The local version shows immediately and new content is added a moment later.
+- **SYNC-4** Every screen with notes has one sync button. It always works both ways: "Sync all" on Home and in the bin, "Sync folder" (including everything inside), "Sync lecture", "Sync note". There is no separate button for getting notes.
+- **SYNC-5** Automatic uploads: about 30 seconds after the last change, and at least every 2 minutes while writing. With quick sync on: every 5 minutes and when leaving the app. New notes, lectures and files start uploading right away.
+- **SYNC-6** Without internet, changes wait on the device and upload later. Nothing is ever lost because of a failed or interrupted sync.
+- **SYNC-7** Only changes are sent, never a whole note because of one stroke. Files are sent once. Interrupted large uploads continue where they stopped.
+
+### Combining changes
+
+- **MERGE-1** The app compares individual changes, not whole notes. A newer note never replaces an older one that has its own new work.
+- **MERGE-2** New ink, images, text boxes, pages and notes from both devices are all kept.
+- **MERGE-3** Anything erased or deleted on one device also disappears on the other. Syncing never brings it back.
+- **MERGE-4** If both devices moved or resized the same object, the most recent change wins.
+- **MERGE-5** If both devices edited the same text box, both versions are kept side by side, marked with their device. "Choose version" keeps one or both. A text box deleted on one device but edited on the other stays.
+- **MERGE-6** If one device made a page smaller while the other wrote outside the new edge, the new writing is kept and the page grows to include it.
+- **MERGE-7** If two folders were moved into each other, the later move is ignored.
+- **MERGE-8** Before a sync adds anything to a note, a version history point is made.
+- **MERGE-9** After a manual "Sync note" that brought changes, a dialog says what was added and whether a text box needs a choice, with "Go back to before". Automatic syncs only show a small message, never a dialog.
+- **MERGE-10** **The user's own test case:** they write on the tablet and the laptop at the same time, without quick sync. They sync the tablet, then the laptop. The laptop then has everything from both, including deletions. After the tablet syncs again, both are identical.
+
+### Quick sync
+
+- **QS-1** Direct sync between tablet and laptop over the same Wi-Fi or hotspot. No server and no internet needed.
+- **QS-2** The switch is in the note toolbar and turns it on or off for the whole app.
+- **QS-3** It works **only inside a note that both devices already have**. It carries strokes, shapes, images, text boxes, pages with their size and type, and which slides are where.
+- **QS-4** Everything else goes through OneDrive only: new notes, folders, lectures, PDFs, recordings, AI notes, prompts, colors, the bin.
+- **QS-5** Finished strokes and edits are sent as they happen. They arrive in under one second. Large images may follow a moment later. Sending unfinished strokes live is not needed.
+- **QS-6** If a slide's PDF is missing on the other device, its page says "Slide 12, waiting for OneDrive" and still shows the ink.
+- **QS-7** Devices are paired once: the laptop shows a QR code and the tablet scans it. All traffic is encrypted with a key that only the two devices have. A paired device can be removed.
+- **QS-8** If the devices cannot reach each other, the app says so quietly and OneDrive takes over with its normal pace. University Wi-Fi may block this; a phone hotspot is the known way around it.
+- **QS-9** Do not build an internet relay.
+
+## 12. Errors
+
+This matters a lot to the user, who will copy errors to Claude Code to fix them.
+
+- **ERR-1** Every unexpected error opens a **big pop-up** with the exact error. The prototype shows it under Settings → Error pop-up.
+- **ERR-2** It contains, in this order:
+  - what failed, in plain words, and whether the notes are safe
+  - the exact exception type and message, with the complete stack trace including causes, in a scrollable, selectable box
+  - what the app was doing, the screen, the app version and build, the operating system, the device model, the exact time, and the last 50 technical events
+- **ERR-3** Buttons: **Copy error** (everything, as text), **Save report** (a text file), **Try again** where that makes sense, and Close.
+- **ERR-4** If the app crashes completely, the error is written to disk first, and the pop-up appears at the next start. This includes errors on background threads, errors in native code and "app not responding" on Android, as far as the system reports them.
+- **ERR-5** The same error repeated shows one pop-up with a counter, not many. A pop-up never appears while the pen is down; it waits until the stroke is finished.
+- **ERR-6** Reports never contain note content, prompts, file contents, keys or sign-in data. File and note names are replaced by IDs.
+- **ERR-7** Settings has "Recent errors", with the last 100 reports, and "Test the error pop-up", which causes a real test error.
+- **ERR-8** Expected problems are handled without this pop-up: offline, OneDrive busy, sign-in expired, disk full, a damaged PDF. Each has a plain message that says what happened, whether the notes are safe and what to do next.
+
+## 13. Settings and help
+
+- **SET-1** OneDrive (connect, status, sign out), Keys and IDs, Paired devices, Pens and S Pen button (with pressure sensitivity and test area), Drawing detail, Storage, Export everything, Recent errors, Updates, Licenses.
+- **SET-2** **Keys and IDs:** a field for the Microsoft application (client) ID, with "Test connection". Values are encrypted on the device using Windows DPAPI or Android Keystore, together with the OneDrive sign-in and the pairing key. After saving, only the last 4 characters are shown. They never appear in the code, builds, logs or error reports.
+- **SET-3** Storage shows how much notes, slides and recordings use.
+- **SET-4** Drawing detail: Sharpest, Balanced (default), Fastest.
+- **SET-5** If notes have not synced for 3 days, a message says so and warns that uninstalling the tablet app deletes unsynced notes.
+- **HELP-1** One searchable help page, and a short tip the first time a feature is used. Tips can be dismissed and never cover the page while writing.
+- **HELP-2** First start: connect OneDrive (paste the ID, sign in) or skip it and use the app offline.
+
+## 14. Installing and updating
+
+- **INST-1** Windows: one folder with everything in it, no installer. It contains the app and a `data` folder with notes, files, settings, logs and temporary files. It can be moved. Deleting it removes the app completely. Only one instance runs at a time.
+- **INST-2** If the folder is inside a OneDrive folder, warn and suggest moving it, because syncing a live database can damage it.
+- **INST-3** Android: a signed APK. All data is in the app's private storage.
+- **INST-4** Both are built by GitHub Actions and published on the Releases page of the public code repository.
+- **INST-5** The app checks for new versions at start and once a day, downloads them in the background and shows "Update ready". The user decides when to install.
+- **INST-6** An update never touches `data`. Notes are backed up first. If the new version does not start, Windows returns to the previous one, and "Go back to previous version" is available in Settings.
+- **INST-7** Downloads are verified before installing.
+- **INST-8** Development builds use a different application ID, name and data folder, so they never touch real notes.
+
+## 15. Speed
+
+Measured on release builds. Starting targets:
+
+| What | Target |
+| --- | --- |
+| Open the app to a usable Home | under 1 s |
+| Open a note with 100 pages, first page visible | under 0.3 s |
+| A blurred page becomes sharp | under 0.1 s |
+| Paste a 12-megapixel image, something visible | under 0.5 s |
+| Save a finished stroke | under 50 ms, same in a 500-page note |
+| Quick sync of 200 strokes, end to end | under 1 s |
+| Pen frames on time at 120 Hz | at least 99% |
+
+- **PERF-1** The pen is measured on a page with 5,000 strokes while a sync and a PDF export run.
+- **PERF-2** Only the current page, the one above and the one below are kept in RAM at full quality. They are drawn once, reused, and updated only where something changed.
+- **PERF-3** Pages are drawn in tiles. Large pages keep only the visible tiles and a ring around them. Only strokes near the view are looked up, through a spatial index.
+- **PERF-4** Every page has a small preview stored on the device. A page or tile that is not ready shows its preview, blurred. The user can write on it at once.
+- **PERF-5** Level of detail: when zoomed out or scrolling fast, strokes and images are simplified according to the setting. When movement stops, everything is sharp. Stored ink, exports and the stroke being written are never simplified.
+- **PERF-6** Leaving a note saves it, then removes it from RAM. If saving fails, it stays in RAM and the user is told.
+
+## 16. Usability check
+
+Check every screen against Nielsen's heuristics before calling it done, and record the result in `docs/usability.md`:
+
+1. **System status:** saving, syncing, offline and the active tool are always visible.
+2. **Real world:** familiar words such as folder, lecture and slide. No technical terms outside the error pop-up.
+3. **Control:** undo, redo, bin, version history, and cancel on anything that takes over a second.
+4. **Consistency:** same icons, names and order on both devices, standard Windows shortcuts.
+5. **Error prevention:** autosave, palm rejection, protected slides, warnings about unsynced notes.
+6. **Recognition:** previews, recent notes, visible pens, prompt icons, labels on unclear icons.
+7. **Efficiency:** S Pen button, shortcuts, saved pens, one-press slides.
+8. **Minimalism:** only writing tools in the toolbar, the rest under "More".
+9. **Recovery:** messages say what happened, whether notes are safe and what to do.
+10. **Help:** first-time tips and a searchable help page.
+
+## 17. Not now
+
+Do not build: search, highlighter, ruler, flowing text, handwriting recognition, transcripts, sharing or collaboration, an internet relay, blank, lined or dotted paper, whiteboard, Cornell pages, flashcards, quizzes, light mode, app lock, iPhone, Mac or web versions.
+
+Design the page and shape code so that paper types, a whiteboard, flashcards and quizzes can be added later without a rewrite, but write no code for them.
