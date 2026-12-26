@@ -2,11 +2,8 @@ package app.notetaking.ui.design
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,7 +29,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
@@ -105,21 +101,23 @@ fun HoverLabelHost(labels: HoverLabels = LocalHoverLabels.current) {
     }
 }
 
+/** Takes every press that nothing inside has used. It is invisible to screen readers, which use the buttons. */
+private fun Modifier.pressOutside(onPress: () -> Unit) = pointerInput(onPress) { detectTapGestures { onPress() } }
+
 /** The dark layer behind dialogs, with a dialog in the middle. Escape and pressing outside close it. */
 @Composable
 fun AppDialog(title: String, onClose: () -> Unit, width: Dp = 560.dp, buttons: @Composable FlowRowScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(title) { focus.requestFocus() }
-    val none = remember { MutableInteractionSource() }
     Box(
-        Modifier.fillMaxSize().background(Colors.Scrim).clickable(none, null, onClick = onClose).imePadding()
+        Modifier.fillMaxSize().background(Colors.Scrim).pressOutside(onClose).imePadding()
             .onPreviewKeyEvent { if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onClose(); true } else false },
         Alignment.Center,
     ) {
         Column(
             Modifier.padding(16.dp).widthIn(max = width).fillMaxWidth().shadow(24.dp, RoundedCornerShape(16.dp)).background(Colors.Card)
                 .border(1.dp, Colors.Line, RoundedCornerShape(16.dp))
-                .clickable(remember { MutableInteractionSource() }, null) {}
+                .pressOutside {}
                 .semantics { paneTitle = title }.testTag("dialog").focusRequester(focus).focusGroup().padding(24.dp),
             Arrangement.spacedBy(16.dp),
         ) {
@@ -137,7 +135,7 @@ class MenuItem(val icon: ImageVector, val text: String, val destructive: Boolean
 fun PopMenu(anchor: Rect, items: List<MenuItem>, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onClose).onPreviewKeyEvent { if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onClose(); true } else false }) {
+    Box(Modifier.fillMaxSize().pressOutside(onClose).onPreviewKeyEvent { if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onClose(); true } else false }) {
         Layout({
             Column(Modifier.shadow(16.dp, RoundedCornerShape(12.dp)).background(Colors.Card).border(1.dp, Colors.Line, RoundedCornerShape(12.dp)).padding(6.dp).width(IntrinsicSize.Max).widthIn(min = 220.dp).focusRequester(focus).focusGroup().verticalScroll(rememberScrollState())) {
                 for (item in items) Pressable({ onClose(); item.onClick() }, Modifier.fillMaxWidth().height(46.dp), round = 8.dp, align = Alignment.CenterStart) {

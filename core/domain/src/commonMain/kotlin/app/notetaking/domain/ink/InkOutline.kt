@@ -25,29 +25,31 @@ class InkOutline(capacity: Int = 4096) {
     private var by = FloatArray(capacity)
 
     /** [tolerance]: how far the drawn shape may be from the ideal curve, in units. */
-    fun build(p: InkPoints, sink: PathSink, tolerance: Float = DEFAULT_TOLERANCE) = build(p.x, p.y, p.width, 0, p.size, sink, tolerance)
+    fun build(p: InkPoints, sink: PathSink, tolerance: Float = DEFAULT_TOLERANCE) = build(p.x, p.y, p.width, p.size, 0, p.size, sink, tolerance)
 
-    /** Draws points [from] until [to]. Neighbouring parts of one stroke join without a gap when they share two points. */
-    fun build(x: IntArray, y: IntArray, w: IntArray, from: Int, to: Int, sink: PathSink, tolerance: Float = DEFAULT_TOLERANCE) {
-        begin()
-        for (i in from until to) add(x[i].toFloat(), y[i].toFloat(), w[i] / 2f, i == from, i == to - 1, tolerance)
-        finish(sink, tolerance)
-    }
-
-    // The curve goes through the middle between neighbouring points and is pulled towards each point (quadratic B-spline).
-    private var px = 0f; private var py = 0f; private var pr = 0f
-    private var mx = 0f; private var my = 0f; private var mr = 0f
-
-    fun begin() { n = 0 }
-
-    fun add(x: Float, y: Float, r: Float, first: Boolean, last: Boolean, tolerance: Float) {
-        if (first) { sample(x, y, r, true); mx = x; my = y; mr = r } else {
-            val nx = (px + x) / 2; val ny = (py + y) / 2; val nr = (pr + r) / 2
-            curve(mx, my, mr, px, py, pr, nx, ny, nr, tolerance)
-            mx = nx; my = ny; mr = nr
-            if (last) sample(x, y, r, true)
+    /**
+     * Draws the part of a stroke that belongs to the points [from] until [to], out of [count] points.
+     * Parts next to each other fit together exactly, so a long stroke can be drawn piece by piece.
+     *
+     * The curve goes through the middle between neighbouring points and is pulled towards each point (quadratic B-spline).
+     */
+    fun build(x: IntArray, y: IntArray, w: IntArray, count: Int, from: Int, to: Int, sink: PathSink, tolerance: Float = DEFAULT_TOLERANCE) {
+        n = 0
+        if (from >= to) return
+        var ax: Float; var ay: Float; var ar: Float
+        if (from == 0) { ax = x[0].toFloat(); ay = y[0].toFloat(); ar = w[0] / 2f }
+        else { ax = (x[from - 1] + x[from]) / 2f; ay = (y[from - 1] + y[from]) / 2f; ar = (w[from - 1] + w[from]) / 4f }
+        sample(ax, ay, ar, true)
+        for (i in from until to) {
+            val last = i == count - 1
+            val ex = if (last) x[i].toFloat() else (x[i] + x[i + 1]) / 2f
+            val ey = if (last) y[i].toFloat() else (y[i] + y[i + 1]) / 2f
+            val er = if (last) w[i] / 2f else (w[i] + w[i + 1]) / 4f
+            curve(ax, ay, ar, x[i].toFloat(), y[i].toFloat(), w[i] / 2f, ex, ey, er, tolerance)
+            ax = ex; ay = ey; ar = er
         }
-        px = x; py = y; pr = r
+        sample(ax, ay, ar, true)
+        finish(sink, tolerance)
     }
 
     private fun curve(ax: Float, ay: Float, ar: Float, cx: Float, cy: Float, cr: Float, ex: Float, ey: Float, er: Float, tolerance: Float) {
@@ -70,7 +72,7 @@ class InkOutline(capacity: Int = 4096) {
         sx[n] = x; sy[n] = y; sr[n] = r; n++
     }
 
-    fun finish(sink: PathSink, tolerance: Float) {
+    private fun finish(sink: PathSink, tolerance: Float) {
         if (n == 0) return
         circle(sx[0], sy[0], sr[0], sink, tolerance)
         if (n == 1) return

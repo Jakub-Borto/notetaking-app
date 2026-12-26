@@ -20,7 +20,7 @@ class NoAllocationTest {
             for (i in 0 until 5000) {
                 buffer.add(i * 12f, 2000 * sin(i * .05f), Pressure.width(50, .3f, .5f))
                 val n = buffer.size
-                if (n > 2) outline.build(buffer.x, buffer.y, buffer.width, maxOf(0, n - 32), n, Nothing)
+                if (n > 2) outline.build(buffer.x, buffer.y, buffer.width, n, maxOf(0, n - 32), n, Nothing)
             }
         }
         repeat(20) { stroke() } // warm up
