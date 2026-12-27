@@ -12,6 +12,8 @@ kotlin {
             implementation(project(":testkit"))
             implementation(project(":data:storage"))
             implementation(project(":data:files"))
+            implementation(project(":data:pdf"))
+            implementation(libs.pdfbox)
         }
     }
 }

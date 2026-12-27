@@ -12,11 +12,14 @@ import app.notetaking.application.errors.APP_NAME
 import app.notetaking.application.errors.AppInfo
 import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.data.files.*
+import app.notetaking.data.pdf.PdfBoxTools
 import app.notetaking.data.storage.JdbcConnections
 import app.notetaking.data.storage.StoreFiles
 import app.notetaking.ui.screens.App
 import app.notetaking.ui.screens.AppModel
 import app.notetaking.ui.screens.Services
+import app.notetaking.ui.screens.asPng
+import app.notetaking.ui.screens.fontFile
 import kotlinx.coroutines.*
 import java.awt.Dimension
 import java.io.File
@@ -55,7 +58,8 @@ fun main() {
             val model = remember {
                 val cores = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
                 val workers = Executors.newFixedThreadPool(cores) { r -> Thread(r, "drawing").apply { isDaemon = true; priority = 3 } }.asCoroutineDispatcher()
-                AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, HashedFiles(File(folders.data, "files"), Dispatchers.IO), FolderCache(File(folders.data, "cache"), Dispatchers.IO), workers = workers, workerCount = cores), CoroutineScope(scope.coroutineContext + SupervisorJob() + errors.handler("Something in the background failed.", "running a task")))
+                AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, HashedFiles(File(folders.data, "files"), Dispatchers.IO),
+                    PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("segoeui.ttf", "seguisym.ttf").map { File(System.getenv("WINDIR") ?: "C:/Windows", "Fonts/$it") }.filter { it.exists() }, ::asPng), folders.tmp.path, FolderCache(File(folders.data, "cache"), Dispatchers.IO), workers = workers, workerCount = cores), CoroutineScope(scope.coroutineContext + SupervisorJob() + errors.handler("Something in the background failed.", "running a task")))
             }
             fun close() { model.run("The notes could not be saved before closing.", "closing the app") { if (model.saveEverything()) { model.close(); opened.store.close(); exitApplication() } } }
             Window(::close, state, title = APP_NAME, icon = null) {

@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":ui:screens"))
     implementation(project(":data:storage"))
     implementation(project(":data:files"))
+    implementation(project(":data:pdf"))
     implementation(libs.compose.foundation)
     implementation(compose.desktop.currentOs)
     implementation(libs.coroutines.swing)

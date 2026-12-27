@@ -24,6 +24,7 @@ import kotlin.math.max
 expect fun ImageBitmap.forScreen(): ImageBitmap
 expect fun ImageBitmap.toPng(): ByteArray
 expect fun pictureOf(bytes: ByteArray): ImageBitmap?
+expect fun pictureOf(pixels: app.notetaking.application.Pixels): ImageBitmap
 
 /** What the tiles need to know about the note. */
 interface TileContent {

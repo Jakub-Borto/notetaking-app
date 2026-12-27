@@ -9,6 +9,8 @@ import app.notetaking.ui.canvas.NoteController
 import app.notetaking.ui.canvas.ComposeTexts
 import app.notetaking.ui.canvas.Pictures
 import app.notetaking.ui.canvas.Previews
+import app.notetaking.ui.canvas.SlideRenderer
+import app.notetaking.ui.canvas.pictureOf
 import app.notetaking.ui.design.MenuItem
 import app.notetaking.ui.design.ReportActions
 import app.notetaking.ui.design.Toasts
@@ -17,7 +19,7 @@ import kotlinx.coroutines.*
 /** Everything the screens use, put together by each app. */
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
-    val files: FileStore, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
+    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
@@ -43,13 +45,15 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     var binItems by mutableStateOf<List<BinItem>>(emptyList()); private set
     var ready by mutableStateOf(false); private set
     val tabs = mutableStateMapOf<Id, NoteTab>()
+    val panels = NotePanels()
     /** Failed or running saves of any open note, for the status line. */
     var saving by mutableStateOf(SaveState.Saved); private set
 
     val library get() = store.library.value
+    private val slides = SlideRenderer { file, index, width -> s.pdf.render(file, index, width)?.let(::pictureOf) }
     /** Set by the screen, which knows the fonts. */
     var texts: ComposeTexts? = null
-    val pictures = Pictures({ s.files }, { null }, scope, s.workers) { errors.report(it, "An image could not be read.", "reading an image") }.also { p -> p.onReady = { f -> for (t in tabs.values) t.controller.pictureReady(f) } }
+    val pictures = Pictures({ s.files }, { slides }, scope, s.workers) { errors.report(it, "An image could not be read.", "reading an image") }.also { p -> p.onReady = { f -> for (t in tabs.values) t.controller.pictureReady(f) } }
     /** What was copied inside the app. */
     var clip: Clip? = null
     var textSize = 430

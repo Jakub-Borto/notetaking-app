@@ -35,6 +35,17 @@ class ComposeTexts(private val resolver: FontFamily.Resolver, private val family
     fun layout(t: RichText, width: Int): TextLayoutResult = tools().measurer.measure(annotated(t), style(t), constraints = Constraints(maxWidth = maxOf(200, width - 2 * TextBox.PAD_X)))
     override fun height(text: RichText, width: Int) = layout(text, width).size.height + 2 * TextBox.PAD_Y
 
+    /** The text in pieces with one look each, at the same places as on the screen, for the PDF. */
+    fun runs(t: RichText, box: app.notetaking.domain.geometry.IntRect): List<app.notetaking.application.PdfTextRun> {
+        val l = layout(t, box.width); val out = ArrayList<app.notetaking.application.PdfTextRun>(); val cuts = (t.spans.flatMap { listOf(it.from, it.to) } + 0 + t.text.length).toSortedSet().toList()
+        for (line in 0 until l.lineCount) for ((a, b) in cuts.zipWithNext()) {
+            val from = maxOf(a, l.getLineStart(line)); val to = minOf(b, l.getLineEnd(line, visibleEnd = true)); if (from >= to) continue
+            val look = t.spans.firstOrNull { from >= it.from && from < it.to }
+            out += app.notetaking.application.PdfTextRun(t.text.substring(from, to), box.x0 + TextBox.PAD_X + l.getHorizontalPosition(from, true), box.y0 + TextBox.PAD_Y + l.getLineBaseline(line), (look?.size?.takeIf { it != 0 } ?: t.size).toFloat(), look?.bold == true, look?.italic == true, look?.color?.takeIf { it != 0 } ?: t.color)
+        }
+        return out
+    }
+
     override fun draw(canvas: Canvas, text: RichText, x: Float, y: Float, width: Float, scale: Float) {
         val l = layout(text, width.toInt()); val h = l.size.height + 2f * TextBox.PAD_Y
         frame(canvas, x, y, width, h, tools().paint)

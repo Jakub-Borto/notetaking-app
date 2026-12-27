@@ -21,14 +21,16 @@ A new session continues from here. Read CLAUDE.md first.
 | 2 Notes that cannot get lost | done: domain, merge rules, undo, ink format, simulator, database, backups, damage recovery. Migrations are prepared; there is only one format so far |
 | 3 Menus | done: all screens and dialogs of the prototype on both devices |
 | 4 Writing | done: pages, resizing, pens, eraser, lasso, shapes, quick shapes, snapping, text, images, clipboard, history, detail levels. Speed is measured in stage 10 |
-| 5 PDFs and slides | in progress |
-| 6 to 10 | not started |
+| 5 PDFs and slides | done: import, slide panel, writing on slides and whole PDFs, export with vector ink and selectable text |
+| 6 OneDrive | in progress |
+| 7 to 10 | not started |
 
 ## What was tested, and how
 
 - **Merging:** 12,000 random histories on two and three simulated devices per test run, with repetitions, gaps, wrong clocks and purging. All SPEC situations of section 11 as exact tests.
 - **Losing nothing:** a second process writes and is killed at random moments, 104 times per test run (`-Pstress=10` for more than 1,000). Full disk, failing writes, damaged and missing database.
 - **Screens:** `ui/screens` runs the real app without a window (real database) and uses it with mouse and keyboard: `scripts/t.sh :ui:screens`. Pictures land in `build/pictures`.
+- **PDF:** rotated pages, crop boxes, mixed sizes, protected and damaged files, 200 pages. The exported page and the screen differ in 0.005% of the pixels (Windows).
 - **Pen:** on the emulator with a virtual stylus. On the real tablet by the user (HUMAN_TODO.md).
 
 ## Decisions that differ from ARCHITECTURE.md

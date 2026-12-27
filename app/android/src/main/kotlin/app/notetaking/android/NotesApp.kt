@@ -7,11 +7,14 @@ import app.notetaking.application.Prefs
 import app.notetaking.application.errors.AppInfo
 import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.data.files.*
+import app.notetaking.data.pdf.PdfBoxTools
 import app.notetaking.data.storage.AndroidConnections
 import app.notetaking.data.storage.OpenedStore
 import app.notetaking.data.storage.StoreFiles
 import app.notetaking.ui.screens.AppModel
 import app.notetaking.ui.screens.Services
+import app.notetaking.ui.screens.asPng
+import app.notetaking.ui.screens.fontFile
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.UUID
@@ -38,6 +41,7 @@ class NotesApp : Application() {
             FileReportStore(File(filesDir, "errors")), nowMs = System::currentTimeMillis, formatTime = ::formatLocalTime, newId = { UUID.randomUUID().toString().take(8) }, lock = JvmLock(),
         )
         errors.catchEverything(Looper.getMainLooper().thread)
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(this)
         platform = AndroidPlatform(this)
         files = StoreFiles(File(filesDir, "notes"), { AndroidConnections(this, it.path) }, thread("writing"), thread("reading"), System::currentTimeMillis)
         opening = scope.async(Dispatchers.IO) { errors.readSystemCrashes(this@NotesApp); files.open() }
@@ -50,7 +54,8 @@ class NotesApp : Application() {
         model?.let { return it }
         val cores = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 4)
         val workers = Executors.newFixedThreadPool(cores) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "drawing") }.asCoroutineDispatcher()
-        val m = AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, HashedFiles(File(filesDir, "files"), Dispatchers.IO), FolderCache(File(cacheDir, "previews"), Dispatchers.IO), workers = workers, workerCount = cores), scope)
+        val m = AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, HashedFiles(File(filesDir, "files"), Dispatchers.IO),
+            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), workers = workers, workerCount = cores), scope)
         model = m
         m.start()
         opened.recovery?.let { r -> errors.report(IllegalStateException("Damaged database: ${r.cause}. Restored from ${r.backup ?: "nothing"}, rescued ${r.rescued} operations, damaged file kept in ${r.keptIn}"), "The file with your notes was damaged.", "opening the database", "Everything that could be read was brought back. The damaged file was kept.") }

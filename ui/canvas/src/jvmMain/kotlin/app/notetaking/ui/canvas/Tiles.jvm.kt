@@ -8,6 +8,11 @@ import org.jetbrains.skia.Image
 actual fun ImageBitmap.toPng(): ByteArray = Image.makeFromBitmap(asSkiaBitmap()).encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
 actual fun pictureOf(bytes: ByteArray): ImageBitmap? = try { Image.makeFromEncoded(bytes).toComposeImageBitmap() } catch (e: IllegalArgumentException) { null }
 
+actual fun pictureOf(pixels: app.notetaking.application.Pixels): ImageBitmap {
+    val b = java.nio.ByteBuffer.allocate(pixels.argb.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { it.asIntBuffer().put(pixels.argb) }.array()
+    return Image.makeRaster(org.jetbrains.skia.ImageInfo(pixels.width, pixels.height, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE), b, pixels.width * 4).toComposeImageBitmap()
+}
+
 /** An unchangeable copy: the graphics chip keeps it, instead of receiving it again with every frame. */
 actual fun ImageBitmap.forScreen(): ImageBitmap = Image.makeFromBitmap(asSkiaBitmap()).toComposeImageBitmap()
 

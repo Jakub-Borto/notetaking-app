@@ -87,7 +87,7 @@ private fun PageTypePicture(t: PageType) = Canvas(Modifier.size(44.dp, 50.dp)) {
 
 fun newNoteDialog(m: AppModel): Unit = m.show { close ->
     var name by remember { mutableStateOf("") }; var type by remember { mutableStateOf(PageType.A4) }
-    fun make() { close(); val parent = m.here; m.create(name, { m.s.organizer.note(name, parent?.id, type) }) { m.go(Place.Note(it)) } }
+    fun make() { close(); val parent = m.here; m.create(name, { m.s.organizer.note(name, parent?.id, type) }) { m.go(Place.Note(it)); if (type == PageType.Slide) m.panels.side = "slides" } }
     AppDialog("New note", close, buttons = { AppButton("Cancel", close); AppButton("Create note", ::make, kind = ButtonKind.Primary) }) {
         FirstInput(name, { name = it }, "Name", "e.g. Diagonalization", onEnter = ::make)
         Label("First page"); PageTypes(type) { type = it }

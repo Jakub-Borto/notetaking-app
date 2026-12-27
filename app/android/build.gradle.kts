@@ -29,6 +29,8 @@ dependencies {
     implementation(project(":ui:screens"))
     implementation(project(":data:storage"))
     implementation(project(":data:files"))
+    implementation(project(":data:pdf"))
+    implementation(libs.pdfbox.android)
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
     implementation(libs.activity.compose)

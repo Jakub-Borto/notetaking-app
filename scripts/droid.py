@@ -3,7 +3,7 @@
     from droid import Droid
     d = Droid("app.notetaking.pentest", ".PenTestActivity"); d.start(); d.tap("Eraser"); d.pen([(700, 500), (1900, 520)]); d.shot("name")
 """
-import math, os, re, subprocess, time, xml.etree.ElementTree as E
+import math, os, re, subprocess, sys, time, xml.etree.ElementTree as E
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADB = os.path.join(ROOT, "tools", "android-sdk", "platform-tools", "adb.exe" if os.name == "nt" else "adb")
 SHOTS = os.path.join(ROOT, "tools", "downloads", "shots")

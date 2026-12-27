@@ -3,3 +3,4 @@
 -dontobfuscate
 -dontoptimize
 -keepattributes SourceFile,LineNumberTable
+-dontwarn com.gemalto.jp2.**

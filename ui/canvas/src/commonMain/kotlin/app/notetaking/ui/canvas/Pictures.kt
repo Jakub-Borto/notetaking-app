@@ -1,5 +1,7 @@
 package app.notetaking.ui.canvas
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntSize
 import app.notetaking.application.FileStore
@@ -13,7 +15,7 @@ expect fun decodePicture(path: String, maxSide: Int): ImageBitmap?
 expect fun pictureSize(path: String): IntSize?
 
 /** Draws a page of a PDF. Implemented in `data:pdf`. */
-interface SlideRenderer { suspend fun render(file: String, index: Int, width: Int): ImageBitmap? }
+fun interface SlideRenderer { suspend fun render(file: String, index: Int, width: Int): ImageBitmap? }
 
 /**
  * Pictures for the tiles, in the size that is needed, read in the background. The drawing threads ask, get the best
@@ -25,6 +27,8 @@ class Pictures(private val files: () -> FileStore?, private val slides: () -> Sl
     private val lock = Any()
     private val ready = HashMap<Key, Entry>(); private val running = HashSet<Key>(); private val missing = HashSet<String>()
     private var tick = 0L; private var bytes = 0L
+    /** Goes up when something new is ready, for screens that show pictures directly. */
+    var version by androidx.compose.runtime.mutableIntStateOf(0); private set
     /** Called on the main thread with the hash of a file that can be drawn better now. */
     var onReady: (String) -> Unit = {}
 
@@ -52,7 +56,7 @@ class Pictures(private val files: () -> FileStore?, private val slides: () -> Sl
                 ready[key] = Entry(image, tick); bytes += image.width * 4L * image.height
                 while (bytes > LIMIT && ready.size > 1) { val old = ready.entries.filter { it.key != key }.minByOrNull { it.value.used } ?: break; ready.remove(old.key); bytes -= old.value.image.width * 4L * old.value.image.height }
             }
-            onReady(key.file)
+            version++; onReady(key.file)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { onError(e) } finally { synchronized(lock) { running.remove(key) } }
     }
 

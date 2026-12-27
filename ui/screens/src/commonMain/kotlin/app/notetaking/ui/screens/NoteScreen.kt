@@ -30,12 +30,12 @@ import app.notetaking.ui.canvas.Tool
 import app.notetaking.ui.design.*
 
 /** Panels next to the page. Kept per window, not per note. */
-class NotePanels { var side by mutableStateOf<String?>(null); var pages by mutableStateOf(false) }
+class NotePanels { var side by mutableStateOf<String?>(null); var pages by mutableStateOf(false); /** The PDF that was chosen in the slide panel. */ var pdf by mutableStateOf<Id?>(null) }
 
 @Composable
 fun NoteScreen(m: AppModel, id: Id) {
     val tab = m.tabs[id] ?: return; val c = tab.controller
-    val panels = remember { NotePanels() }
+    val panels = m.panels
     val settings by m.s.prefs.settings.collectAsState()
     val labels = LocalHoverLabels.current
     SideEffect { labels.drawing = c.penIsDown }

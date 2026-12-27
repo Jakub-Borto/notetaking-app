@@ -3,6 +3,8 @@ package app.notetaking.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -38,6 +41,7 @@ import app.notetaking.domain.edit.Edits
 import app.notetaking.domain.model.*
 import app.notetaking.ui.canvas.PlacedPage
 import app.notetaking.ui.design.*
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // ---- adding, removing and changing pages
@@ -184,7 +188,7 @@ private fun nextPageName(m: AppModel, tab: NoteTab): String = when (tab.note.pag
 private fun BoxScope.EmptyNote(m: AppModel, tab: NoteTab, panels: NotePanels) = Column(Modifier.align(Alignment.Center).widthIn(max = 520.dp).padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
     Label("No pages yet", size = 22.sp, weight = FontWeight.Bold)
     Label(if (panels.side == "slides") "Choose the slides you want on the right. Each one gets its own page." else "Add a page to start writing.", color = Colors.Quiet, align = TextAlign.Center, lineHeight = 24.sp)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { AppButton("Add a page", { pageTypeDialog(m, tab) }, icon = Icons.Plus, kind = ButtonKind.Primary); AppButton("Choose slides", { openSlides(m, tab); panels.side = "slides" }, icon = Icons.Presentation) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { AppButton("Add a page", { pageTypeDialog(m, tab) }, icon = Icons.Plus, kind = ButtonKind.Primary); AppButton("Choose slides", { openSlides(m, tab) }, icon = Icons.Presentation) }
 }
 
 /** A blue square on an edge or corner. Drag it, or move it with the arrow keys (PAGE-3). */
@@ -203,8 +207,28 @@ private fun Handle(m: AppModel, tab: NoteTab, p: PlacedPage, sides: String) {
                 if (e.type == KeyEventType.KeyDown) { c.startResize(page, sides); c.resizeBy(dx, dy); finish() }; true
             }.focusable(interactionSource = source)
             .pointerInput(p.page.id, sides) {
-                var sum = Offset.Zero
-                detectDragGestures({ sum = Offset.Zero; c.startResize(page, sides) }, ::finish, { c.cancelResize() }) { ch, d -> ch.consume(); sum += d; c.resizeBy((sum.x / c.view.scale).roundToInt(), (sum.y / c.view.scale).roundToInt()) }
+                awaitEachGesture {
+                    val down = awaitFirstDown(); val finger = down.type == PointerType.Touch
+                    // A finger that starts here usually wants to scroll. Only after holding still for a moment it moves the edge.
+                    val scrolls = finger && withTimeoutOrNull(260) { while (true) { val e = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; if (!e.pressed || (e.position - down.position).getDistance() > viewConfiguration.touchSlop) break } } != null
+                    if (scrolls) {
+                        val speed = androidx.compose.ui.input.pointer.util.VelocityTracker(); val start = c.view
+                        while (true) { val e = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; if (!e.pressed) break; c.panBy(e.position.x - down.position.x, e.position.y - down.position.y); speed.addPosition(e.uptimeMillis, Offset((c.view.x - start.x).toFloat(), (c.view.y - start.y).toFloat())); e.consume() }
+                        speed.calculateVelocity().let { v -> if (abs(v.y) > 200) c.fling(v.x, v.y) }
+                        return@awaitEachGesture
+                    }
+                    var started = false; val from = down.position; var ended = false
+                    if (finger) { started = true; c.startResize(page, sides) }
+                    while (true) {
+                        val e = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!e.pressed) { ended = true; break }
+                        val way = e.position - from
+                        if (!started && way.getDistance() > 2.dp.toPx()) { started = true; c.startResize(page, sides) }
+                        // The handle itself moves with the edge, so its own movement has to be added.
+                        if (started) { val moved = c.resizing?.let { r -> val now = c.layout.find(r.page)!!.page.rect; val b = r.before.rect; Offset(((if ('w' in sides) now.x0 - b.x0 else if ('e' in sides) now.x1 - b.x1 else 0) * c.view.scale).toFloat(), ((if ('n' in sides) now.y0 - b.y0 else if ('s' in sides) now.y1 - b.y1 else 0) * c.view.scale).toFloat()) } ?: Offset.Zero; val total = way + moved; c.resizeBy((total.x / c.view.scale).roundToInt(), (total.y / c.view.scale).roundToInt()); e.consume() }
+                    }
+                    if (started) { if (ended) finish() else c.cancelResize() }
+                }
             },
         Alignment.Center,
     ) { Box(Modifier.size(18.dp).background(Colors.Handle, RoundedCornerShape(4.dp)).padding(2.dp).background(Color.White, RoundedCornerShape(3.dp)).padding(2.dp).clip(RoundedCornerShape(2.dp)).background(if (hovered || focused) Colors.Handle else Colors.Highlight).then(if (focused) Modifier.border(2.dp, Colors.Text) else Modifier)) }
