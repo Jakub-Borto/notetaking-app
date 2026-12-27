@@ -24,7 +24,7 @@ class OldFormatsTest {
             // Whatever chance leaves out: a whiteboard with ink, and folders in an order of their own (version 0.12).
             val o = app.notetaking.application.Organizer(t.store) { now }; val a = o.folder("First", null, "blue"); val b = o.folder("Second", null, "red"); o.placeFolder(b, null, a); val board = o.board("Board", a); val p = t.store.pages(board).single()
             t.store.commit(listOf(app.notetaking.domain.model.Draft(board, p.id, "far", app.notetaking.domain.model.Change.ObjectAdd(1, app.notetaking.testkit.stroke(-900_000, 0, 40, -890_000, 0, 40)))))
-            t.store.copyTo(File(dir, "notes.db").path); File(dir, "picture.txt").writeText(t.picture())
+            t.store.copyTo(File(dir, "notes.db").path); java.sql.DriverManager.getConnection("jdbc:sqlite:${File(dir, "notes.db").path}").use { c -> c.createStatement().execute("UPDATE setting SET value = '/home/someone/notes.db' WHERE key = 'place'"); c.createStatement().execute("VACUUM") }; /* The repository is public: no folder of this computer. */ File(dir, "picture.txt").writeText(t.picture())
         } } }
         val formats = resources.listFiles()!!.filter { it.name.startsWith("format-") }; assertTrue(formats.isNotEmpty())
         for (f in formats) {

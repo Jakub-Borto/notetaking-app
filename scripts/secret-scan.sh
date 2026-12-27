@@ -19,13 +19,16 @@ rule "GUID, maybe a client ID" '\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 rule "access token" 'eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}'
 rule "email address" '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.(com|pl|org|net|eu|de|io|me)\b'
 rule "local folder path" '[A-Za-z]:[\\/]+Users[\\/]+[A-Za-z0-9]+|/c/Users/[A-Za-z0-9]+|/home/[a-z]+/'
+# Databases and other files that are not text can hold paths too, as the program saw them.
+hits=$(git grep --cached -a -l -i -E -e '[\\/]users[\\/]+[a-z0-9._-]+[\\/]+(appdata|desktop|documents|downloads|onedrive)' -- . "${skip[@]}" ':!scripts/secret-scan-test.sh'); [ $? -gt 1 ] && broken "folder path in a binary file"
+[ -n "$hits" ] && { echo "BLOCKED, folder path of a computer in:"; echo "$hits"; bad=1; }
 rule "password in a file" '(storePassword|keyPassword|client_secret)["'"'"' ]*[=:] *["'"'"'][^"'"'"'$]{4,}'
 files=$(git ls-files -- '*.keystore' '*.jks' '*.p12' '*.pem' 'secrets/*' '*local.properties')
 [ -n "$files" ] && { echo "BLOCKED, these files must stay on the computer:"; echo "$files"; bad=1; }
 if [ -f secrets/private-terms.txt ]; then
   terms="$(git rev-parse --git-dir)/private-terms.tmp"
   tr -d '\r' < secrets/private-terms.txt | grep -v '^$' > "$terms"
-  hits=$(git grep --cached -I -l -i -F -f "$terms" -- .); [ $? -gt 1 ] && broken "private words"
+  hits=$(git grep --cached -a -l -i -F -f "$terms" -- .); [ $? -gt 1 ] && broken "private words"
   rm -f "$terms"
   [ -n "$hits" ] && { echo "BLOCKED, a word from secrets/private-terms.txt:"; echo "$hits"; bad=1; }
 fi

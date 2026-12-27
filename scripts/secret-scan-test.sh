@@ -11,6 +11,7 @@ try 0 fine.txt "ordinary text, me@example.com, 11111111-2222-3333-4444-555555555
 try 1 id.kt "val id = \"$g-1a2b-3c4d-5e6f-0123456789ab\""
 try 1 mail.md "write to somebody@gm""ail.com"
 try 1 path.md "C:\\Us""ers\\Someperson\\notes"
+try 1 data.db "$(printf 'SQLite\001\002place\\us''ers\\someperson\\appdata\\local\\temp')"
 try 1 key.txt "-----BEGIN RSA PRIV""ATE KEY-----"
 try 1 token.txt "ghp_$(printf 'a%.0s' {1..36})"
 try 1 word.md "by zyxwv private"
