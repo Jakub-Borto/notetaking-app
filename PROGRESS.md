@@ -10,6 +10,7 @@ A new session continues from here. Read CLAUDE.md first.
 
 - **Emulator scripts:** `python scripts/try_pentest.py`, `try_pen_button.py` (virtual stylus with pressure and side button), `try_flicker.py` (records at 60 fps and checks every frame). `scripts/droid.py` is the driver behind them. `try_flicker.py` needs `pip install --target tools/py imageio-ffmpeg`.
 - **Tests of one module with failures in full:** `scripts/t.sh :ui:screens [filter]`.
+- **Both apps with a pretended OneDrive:** `./gradlew :data:onedrive:fakeCloud`, `./gradlew :app:desktop:drive -Pfake=http://127.0.0.1:8787`, then `python scripts/try_sync.py`. `scripts/laptop.py` uses the Windows window like a person, without touching the real mouse.
 - **Trying the tablet app:** build with `scripts/g.sh :app:android:assembleFast`, then `python scripts/try_menus.py` or `try_writing.py`.
 
 ## Stages
@@ -22,8 +23,9 @@ A new session continues from here. Read CLAUDE.md first.
 | 3 Menus | done: all screens and dialogs of the prototype on both devices |
 | 4 Writing | done: pages, resizing, pens, eraser, lasso, shapes, quick shapes, snapping, text, images, clipboard, history, detail levels. Speed is measured in stage 10 |
 | 5 PDFs and slides | done: import, slide panel, writing on slides and whole PDFs, export with vector ink and selectable text |
-| 6 OneDrive | in progress |
-| 7 to 10 | not started |
+| 6 OneDrive | done against a pretended OneDrive. **The real one was never used yet**: the user has to connect it (HUMAN_TODO.md) |
+| 7 Installing and updating | in progress |
+| 8 to 10 | not started |
 
 ## What was tested, and how
 
@@ -31,6 +33,7 @@ A new session continues from here. Read CLAUDE.md first.
 - **Losing nothing:** a second process writes and is killed at random moments, 104 times per test run (`-Pstress=10` for more than 1,000). Full disk, failing writes, damaged and missing database.
 - **Screens:** `ui/screens` runs the real app without a window (real database) and uses it with mouse and keyboard: `scripts/t.sh :ui:screens`. Pictures land in `build/pictures`.
 - **PDF:** rotated pages, crop boxes, mixed sizes, protected and damaged files, 200 pages. The exported page and the screen differ in 0.005% of the pixels (Windows).
+- **OneDrive:** the real HTTP client against a pretended server that cuts connections, limits and forgets (`:data:onedrive`). 400 random histories with failures and restarts per run. The user's own test case (MERGE-10) by hand with the real Windows app and the emulator. Not tested: Microsoft's real servers and the real sign-in.
 - **Pen:** on the emulator with a virtual stylus. On the real tablet by the user (HUMAN_TODO.md).
 
 ## Decisions that differ from ARCHITECTURE.md

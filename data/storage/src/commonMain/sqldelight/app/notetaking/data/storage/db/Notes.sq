@@ -52,6 +52,8 @@ page: SELECT state FROM page WHERE id = ?;
 pagesOf: SELECT state FROM page WHERE note = ?;
 setPage: INSERT OR REPLACE INTO page VALUES (?, ?, ?, ?);
 binnedPages: SELECT state FROM page WHERE binned = 1;
+fileOps: SELECT payload, kind FROM op WHERE kind IN (1, 20);
+purges: SELECT device, seq FROM op WHERE kind = 7;
 pageVersion: SELECT max(time) FROM op WHERE page = ?;
 shownCount: SELECT count(*) FROM object WHERE page = ? AND shown = 1;
 deletePage: DELETE FROM page WHERE id = ?;

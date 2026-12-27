@@ -12,6 +12,9 @@ dependencies {
     implementation(project(":data:storage"))
     implementation(project(":data:files"))
     implementation(project(":data:pdf"))
+    implementation(project(":data:secrets"))
+    implementation(project(":data:onedrive"))
+    implementation(libs.ktor.client.java)
     implementation(libs.compose.foundation)
     implementation(compose.desktop.currentOs)
     implementation(libs.coroutines.swing)
@@ -34,4 +37,11 @@ compose.desktop {
             windows { iconFile.set(project.file("icon.ico").takeIf { it.exists() }) }
         }
     }
+}
+
+/** The real app with a driver for trying it out: `-Pfake=http://127.0.0.1:8787` uses a pretended OneDrive. */
+tasks.register<JavaExec>("drive") {
+    dependsOn("testClasses"); classpath(sourceSets["test"].runtimeClasspath); mainClass.set("app.notetaking.desktop.Driver"); args("8790")
+    jvmArgs("-Xmx2g", "-Dfile.encoding=UTF-8", "-Dapp.version=$appVersion", "-Dapp.data=${layout.buildDirectory.dir("drive-data").get().asFile.path}")
+    providers.gradleProperty("fake").orNull?.let { environment("NOTES_FAKE_CLOUD", it) }
 }

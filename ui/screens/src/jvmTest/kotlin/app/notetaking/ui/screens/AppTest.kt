@@ -44,12 +44,14 @@ class FakePlatform(override val isTablet: Boolean) : Platform, ReportActions {
 }
 
 /** The whole app without a window: real database, real screens, real logic. */
-class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File) {
+class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync) {
+    /** Lets the clock of the app run ahead. */
+    var ahead = 0L
     private val writing = Executors.newSingleThreadExecutor().asCoroutineDispatcher(); private val reading = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     val errors = ErrorCenter(AppInfo("1.0.0", "1", "Test", "Test"), FileReportStore(File(folder, "errors")), nowMs = System::currentTimeMillis, formatTime = ::formatLocalTime, newId = { newId().take(8) }, lock = JvmLock())
     val store = StoreFiles(File(folder, "notes"), ::JdbcConnections, writing, reading, System::currentTimeMillis).open().store
     val platform = FakePlatform(tablet)
-    val services = Services(store, Prefs(store), errors, platform, platform, System::currentTimeMillis, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, workers = Dispatchers.Default, workerCount = 4)
+    val services = Services(store, Prefs(store), errors, platform, platform, { System.currentTimeMillis() + ahead }, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, workers = Dispatchers.Default, workerCount = 4, sync = sync)
     lateinit var model: AppModel
     val library get() = store.library.value
     fun named(name: String) = library.all.values.first { it.name == name }
@@ -99,11 +101,11 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File) {
     fun close() { if (!failed) { var saved = false; test.runOnIdle { model.scope.launch { model.saveEverything(); saved = true } }; until("saved before closing") { saved }; test.runOnIdle { model.close() } }; store.close(); writing.close(); reading.close() }
 }
 
-fun appTest(tablet: Boolean = false, width: Int = 1280, height: Int = 800, run: TestApp.() -> Unit) {
+fun appTest(tablet: Boolean = false, width: Int = 1280, height: Int = 800, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, run: TestApp.() -> Unit) {
     val folder = Files.createTempDirectory("app").toFile()
     try {
         runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(width.toFloat(), height.toFloat()), density = Density(1f), testTimeout = kotlin.time.Duration.parse("120s")) {
-            val app = TestApp(this, tablet, folder)
+            val app = TestApp(this, tablet, folder, sync)
             val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob() + app.errors.handler("Something failed.", "test"))
             setContent { CompositionLocalProvider(LocalDensity provides Density(1f)) { Box(Modifier.requiredSize(width.dp, height.dp).testTag("window")) { 
                 val frames = androidx.compose.runtime.rememberCoroutineScope()

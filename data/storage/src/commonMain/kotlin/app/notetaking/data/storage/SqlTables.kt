@@ -31,6 +31,7 @@ internal class SqlTables(private val db: NotesDb) : Tables {
     fun finish() { for (d in changedDevices) q.setReceived(d, proto.encodeToByteArray(Ranges.serializer(), received.getValue(d))); changedDevices.clear() }
 
     fun seen() = Seen(HashMap(received))
+    fun receivedAll(s: Seen) { for ((d, r) in s.devices) { received[d] = (received[d] ?: Ranges.EMPTY).union(r); changedDevices += d } }
 
     override fun insert(op: Op): Boolean {
         val known = received[op.id.device] ?: Ranges.EMPTY

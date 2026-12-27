@@ -53,8 +53,14 @@ interface Store {
 
     /** A complete copy in one new file. */
     suspend fun copyTo(path: String)
-    /** Adds everything from a copy made by another device. */
-    suspend fun mergeCopy(path: String): Changes
+    /** All operations of all devices, in portions, for a snapshot. */
+    suspend fun allOps(fromRow: Long, limit: Int): Pair<List<Op>, Long>
+    /** Everything in [seen] counts as received from now on. What a snapshot does not contain was deleted for good. */
+    suspend fun mergeSnapshot(ops: List<Op>, seen: Seen?): Changes
+    /** Files that any operation still refers to. */
+    suspend fun usedFiles(): Map<String, FileRef>
+    /** Everything that was ever deleted for good. A snapshot from before one of these still has the deleted content. */
+    suspend fun purges(): List<OpId>
 }
 
 suspend fun Store.commit(drafts: List<Draft>): List<Op> = prepare(drafts).also { if (it.isNotEmpty()) write(it) }

@@ -7,7 +7,9 @@ import app.notetaking.application.Prefs
 import app.notetaking.application.errors.AppInfo
 import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.data.files.*
+import app.notetaking.data.onedrive.*
 import app.notetaking.data.pdf.PdfBoxTools
+import app.notetaking.data.secrets.androidSecrets
 import app.notetaking.data.storage.AndroidConnections
 import app.notetaking.data.storage.OpenedStore
 import app.notetaking.data.storage.StoreFiles
@@ -15,6 +17,8 @@ import app.notetaking.ui.screens.AppModel
 import app.notetaking.ui.screens.Services
 import app.notetaking.ui.screens.asPng
 import app.notetaking.ui.screens.fontFile
+import io.ktor.client.*
+import io.ktor.client.engine.okhttp.*
 import kotlinx.coroutines.*
 import java.io.File
 import java.util.UUID
@@ -54,10 +58,19 @@ class NotesApp : Application() {
         model?.let { return it }
         val cores = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 4)
         val workers = Executors.newFixedThreadPool(cores) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "drawing") }.asCoroutineDispatcher()
-        val m = AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, HashedFiles(File(filesDir, "files"), Dispatchers.IO),
-            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), workers = workers, workerCount = cores), scope)
+        val prefs = Prefs(opened.store); val store = HashedFiles(File(filesDir, "files"), Dispatchers.IO); val secrets = withContext(Dispatchers.IO) { androidSecrets(this@NotesApp) }
+        val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Default + errors.handler("Something in the background failed.", "running a task"))
+        // Development builds can use a pretended OneDrive on the computer they are developed on.
+        val fake = File(filesDir, "fake-cloud.txt").takeIf { packageName.endsWith(".dev") && it.exists() }?.readText()?.trim()
+        val account = withContext(Dispatchers.IO) { if (fake != null) OneDriveAccount(secrets, HttpClient(OkHttp), Dispatchers.IO, redirectAddress(this@NotesApp), { FakeAccount() }, "$fake/login", "$fake/v1.0/me/drive/special/approot")
+            else OneDriveAccount(secrets, HttpClient(OkHttp), Dispatchers.IO, redirectAddress(this@NotesApp), { TabletAccount(this@NotesApp, it) { platform.current } }) }
+        val version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+        lateinit var m: AppModel
+        val sync = oneDrive(opened.store, store, prefs, account, tasks, File(filesDir, "tmp").path, { "Tablet" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> m.scope.launch { m.fileArrived(f) } }
+        m = AppModel(Services(opened.store, prefs, errors, platform, platform, System::currentTimeMillis, store,
+            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), sync, workers, cores), scope)
         model = m
-        m.start()
+        m.start(); sync.start()
         opened.recovery?.let { r -> errors.report(IllegalStateException("Damaged database: ${r.cause}. Restored from ${r.backup ?: "nothing"}, rescued ${r.rescued} operations, damaged file kept in ${r.keptIn}"), "The file with your notes was damaged.", "opening the database", "Everything that could be read was brought back. The damaged file was kept.") }
         m.run("The backup could not be made.", "making the daily backup") { delay(5000); files.dailyBackup(opened.store); opened.store.findDamage()?.let { throw IllegalStateException("Damaged database: $it") } }
         return m

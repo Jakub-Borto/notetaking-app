@@ -64,6 +64,12 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { errors.report(e, what, doing) { run(what, doing, block) } }
     }
 
+    /** A picture or PDF from the other device is here now. */
+    fun fileArrived(hash: String) { pictures.arrived(hash) }
+
+    /** For work that handles its own errors. */
+    fun launchHere(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+
     fun start() {
         run("The app could not start completely.", "starting") {
             s.prefs.load()
@@ -72,6 +78,12 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
             ready = true
             shown()
             s.bin.purgeOld(); refreshBin()
+            delay(3000); warnIfNotSynced(this@AppModel)
+        }
+        run("A message about syncing could not be shown.", "showing what a sync brought") { s.sync.notices.collect { showNotice(this@AppModel, it) } }
+        run("The bin could not be cleaned up.", "deleting old things from the bin") {
+            // Only after a complete sync is it certain that nothing new is waiting for something in the bin.
+            var day = 0L; s.sync.state.collect { val today = s.nowMs() / 86_400_000; if (it is SyncState.UpToDate && today != day && ready) { day = today; if (s.bin.purgeOld() > 0) refreshBin() } }
         }
         run("The list of folders could not be updated.", "watching for changes") {
             store.library.collect { l ->
@@ -103,6 +115,9 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         errors.event("open ${errors.screen}")
         s.sync.entered((p as? Place.Inside)?.id ?: (p as? Place.Note)?.id)
     }
+
+    /** The user has come back to the app: look for changes to what is on the screen (SYNC-3). */
+    fun cameBack() { if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Note)?.id) }
 
     fun go(p: Place) {
         if (p is Place.Inside) expand(p.id)

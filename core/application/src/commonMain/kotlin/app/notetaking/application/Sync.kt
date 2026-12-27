@@ -21,6 +21,32 @@ sealed interface SyncState {
 /** What a sync the user started has brought (MERGE-9). */
 class SyncResult(val state: SyncState, val notes: Int = 0, val pages: Int = 0, val changes: Int = 0, val conflicts: List<Id> = emptyList(), val fromDevice: String = "")
 
+/** Something the user should hear about after an automatic sync (MERGE-9, BIN-4). */
+sealed interface SyncNotice {
+    /** [notes]: how many changes each note got. */
+    class Added(val notes: Map<Id, Int>, val device: String) : SyncNotice
+    /** Deleted on the other device while this one had new work in it. */
+    class DeletedWhileWorking(val id: Id, val name: String) : SyncNotice
+    class CameBack(val name: String) : SyncNotice
+}
+
+/** The sign-in, for Settings (SET-1, SET-2). */
+interface CloudAccount {
+    val isConnected: StateFlow<Boolean>
+    /** The end of the client ID, or empty. */
+    val clientId: StateFlow<String>
+    /** The tablet's address that has to be registered with Microsoft. Null on the laptop, which needs none of its own. */
+    val redirect: String?
+    suspend fun setClientId(id: String)
+    /** Says in plain words whether it works. */
+    suspend fun test(): Pair<Boolean, String>
+    suspend fun signIn()
+    suspend fun signOut()
+}
+
+/** Another device as it last reported itself. */
+class OtherDevice(val id: String, val name: String, val lastSyncMs: Long)
+
 /** Everything the screens need from OneDrive sync. */
 interface SyncControl {
     val state: StateFlow<SyncState>
@@ -28,12 +54,28 @@ interface SyncControl {
     suspend fun sync(scope: Id?): SyncResult
     /** The user has opened a folder, lecture or note (SYNC-3). */
     fun entered(place: Id?)
+    val notices: kotlinx.coroutines.flow.Flow<SyncNotice>
+    val devices: StateFlow<List<OtherDevice>>
+    /** A lost or sold device must not hold back cleaning up. */
+    suspend fun removeDevice(id: String)
+    /** When everything was last the same as in OneDrive. 0: never. */
+    val lastSyncMs: StateFlow<Long>
+    /** Sends what is left, when the user leaves the app. */
+    suspend fun leaving()
+    /** Null where there is no OneDrive, as in tests. */
+    val account: CloudAccount?
 }
 
 object NoSync : SyncControl {
     override val state = MutableStateFlow<SyncState>(SyncState.NotConnected)
     override suspend fun sync(scope: Id?) = SyncResult(SyncState.NotConnected)
     override fun entered(place: Id?) = Unit
+    override val notices = kotlinx.coroutines.flow.emptyFlow<SyncNotice>()
+    override val devices = MutableStateFlow(emptyList<OtherDevice>())
+    override suspend fun removeDevice(id: String) = Unit
+    override val lastSyncMs = MutableStateFlow(0L)
+    override suspend fun leaving() = Unit
+    override val account: CloudAccount? = null
 }
 
 /** The status line always says where the work is (SAVE-3). */

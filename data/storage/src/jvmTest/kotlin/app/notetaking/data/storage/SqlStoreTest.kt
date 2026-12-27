@@ -29,6 +29,24 @@ class SqlStoreTest {
     private val note = listOf(nodeDraft("n", Change.NodeCreate(NodeType.Note, null, "Note")), Draft("n", "p", "p", Change.PageCreate("i", PageType.Custom, Edits.firstRect(PageType.Custom))))
     private fun line(id: Id, y: Int) = Draft("n", "p", id, Change.ObjectAdd(y.toLong(), stroke(0, y, 40, 5000, y, 40)))
 
+    @Test fun `SYNC-1 a snapshot in portions gives an empty database everything`() = test { a ->
+        a.store.commit(note); repeat(20) { a.store.commit(listOf(line("l$it", 100 * it))) }; a.store.commit(listOf(Draft("n", "p", "i", Change.ObjectAdd(1, Content(image = Image(FileRef("abc", 5, "png"), app.notetaking.domain.geometry.IntRect(0, 0, 10, 10)))))))
+        TestStore().use { b ->
+            var row = 0L; while (true) { val (ops, last) = a.store.allOps(row, 7); if (ops.isEmpty()) break; assertTrue(ops.size <= 7); row = last; b.store.mergeSnapshot(ops, null) }
+            assertEquals(a.picture(), b.picture()); assertEquals(setOf("abc"), b.store.usedFiles().keys); assertEquals(emptyList(), b.store.purges())
+            // A picture that is added later, and one that is deleted for good.
+            a.store.commit(listOf(nodeDraft("pdf", Change.NodeCreate(NodeType.Pdf, null, "x", file = FileRef("def", 5, "pdf"))))); assertEquals(setOf("abc", "def"), a.store.usedFiles().keys)
+            a.store.commit(listOf(nodeDraft("pdf", Change.Purge(a.store.seen)))); assertEquals(setOf("abc"), a.store.usedFiles().keys); assertEquals(1, a.store.purges().size)
+            // What the snapshot promises counts as received, also after opening again.
+            b.store.mergeSnapshot(emptyList(), a.store.seen); b.reopen(); assertEquals(a.store.seen.devices[a.store.device], b.store.seen.devices[a.store.device])
+        }
+    }
+
+    @Test fun `SAVE-1 a change that never reached the disk leaves no gap that others would wait for`() = test { t ->
+        t.store.commit(note); t.store.prepare(listOf(line("lost", 5))); t.store.commit(listOf(line("kept", 100))); assertTrue(t.store.seen.hasGaps)
+        t.reopen(); assertFalse(t.store.seen.hasGaps); assertEquals(listOf("kept"), t.store.objects("p").map { it.id }); val last = t.store.seen.devices[t.store.device]!!.ends.last(); assertEquals(last + 1, t.store.commit(listOf(line("next", 200)))[0].id.seq)
+    }
+
     @Test fun `MERGE-1 the database and the simulator always agree`() = repeat(25) { seed ->
         val rnd = Random(seed); var now = 1_800_000_000_000
         val memory = SimDevice("m", { now }); val user = RandomUser(memory, rnd)

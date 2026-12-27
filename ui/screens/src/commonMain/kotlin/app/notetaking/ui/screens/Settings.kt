@@ -35,6 +35,13 @@ fun SettingsScreen(m: AppModel) = Column {
     TopBar(m, { Title("Settings") })
     val settings by m.s.prefs.settings.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).widthIn(max = 980.dp).testTag("content")) {
+        m.s.sync.account?.let { a ->
+            val connected by a.isConnected.collectAsState(); val id by a.clientId.collectAsState(); val state by m.s.sync.state.collectAsState(); val last by m.s.sync.lastSyncMs.collectAsState()
+            SettingRow("OneDrive", if (!connected) "Not connected. Your notes are only on this device" else if ((state as? app.notetaking.application.SyncState.Failed)?.needsSignIn == true) "Please sign in again. Your notes are safe on this device" else "Connected. ${if (last > 0) "Last sync ${dayAndClock(last, m.s.nowMs())}" else "Nothing synced yet"}") {
+                if (connected) AppButton("Manage", { oneDriveDialog(m, a) }) else AppButton("Connect", { connectOneDrive(m, a) }, kind = ButtonKind.Primary)
+            }
+            SettingRow("Keys and IDs", if (id.isEmpty()) "The Microsoft app ID is missing" else "Microsoft app ID added. Encrypted on this device") { AppButton(if (id.isEmpty()) "Add" else "Edit", { keysDialog(m, a) }) }
+        }
         SettingRow("Pens and S Pen button", "${plural(settings.pens.size, "saved pen")}. Holding the button erases") { AppButton("Edit", { pensDialog(m) }) }
         SettingRow("Drawing detail", "How much is simplified when you zoom out or scroll fast") {
             Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))

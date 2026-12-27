@@ -1,5 +1,8 @@
 tools/
 secrets/
+# Only the source code of the module with this name.
+!/data/secrets/
+*.sealed
 build/
 .gradle/
 .kotlin/

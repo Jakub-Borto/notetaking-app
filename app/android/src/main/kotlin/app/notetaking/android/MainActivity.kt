@@ -40,7 +40,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() { super.onStart(); app.scope.launch { app.model()?.cameBack() } }
     /** Leaving the app always saves (TXT-3). The process can be ended by the system at any time after this. */
-    override fun onStop() { super.onStop(); app.scope.launch { app.model()?.saveEverything() } }
+    override fun onStop() { super.onStop(); app.scope.launch { app.model()?.let { if (it.saveEverything()) it.s.sync.leaving() } } }
     override fun onDestroy() { app.platform.detach(this); super.onDestroy() }
 }

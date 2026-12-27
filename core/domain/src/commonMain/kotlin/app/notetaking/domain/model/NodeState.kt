@@ -82,7 +82,8 @@ object Tree {
             val to = when (val c = op.change) { is Change.NodeCreate -> c.parent; is Change.NodeMove -> c.parent; else -> continue }
             var up = to; var loop = false; var steps = 0
             while (up != null && steps++ <= parent.size) { if (up == op.target) { loop = true; break }; up = parent[up] }
-            if (!loop) parent[op.target] = to
+            // Also an ignored placement counts as known: otherwise the old parent would stay, and with it the circle.
+            if (!loop) parent[op.target] = to else if (op.target !in parent) parent[op.target] = null
         }
         return parent
     }

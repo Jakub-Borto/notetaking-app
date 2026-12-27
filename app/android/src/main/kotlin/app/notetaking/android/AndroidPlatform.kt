@@ -28,6 +28,7 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
     // ---- what needs the activity
 
     private var activity: ComponentActivity? = null
+    val current: ComponentActivity? get() = activity
     private var chosen: CompletableDeferred<List<Uri>>? = null
     private var photo: CompletableDeferred<Boolean>? = null
     private var documents: ActivityResultLauncher<Array<String>>? = null

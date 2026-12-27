@@ -170,7 +170,7 @@ fun BoxScope.ToastHost(toasts: Toasts) {
     val toast = toasts.current ?: return
     LaunchedEffect(toast) { delay(if (toast.action != null) 6000 else 2600); if (toasts.current === toast) toasts.current = null }
     Row(
-        Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 72.dp).shadow(12.dp, RoundedCornerShape(12.dp)).background(Colors.Text).padding(horizontal = 18.dp, vertical = 12.dp).testTag("toast"),
+        Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 104.dp).shadow(12.dp, RoundedCornerShape(12.dp)).background(Colors.Text).padding(horizontal = 18.dp, vertical = 12.dp).testTag("toast"),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         Label(toast.text, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold, color = Colors.Sidebar)

@@ -31,6 +31,13 @@ class ScenarioTest {
     private fun SimDevice.shown() = objects(p1).map { it.id }
     private fun same() = assertEquals(tablet.picture(), laptop.picture())
 
+    @Test fun `MERGE-7 a folder that comes back inside a folder that is now inside it does not make a circle`() {
+        val a = SimDevice("a", { 1_800_000_000_000 }); val b = SimDevice("b", { 1_800_000_000_000 })
+        a.act(nodeDraft("y", Change.NodeCreate(NodeType.Folder, "x", "Y"))); a.act(nodeDraft("x", Change.NodeCreate(NodeType.Folder, "y", "X"))); a.made.reversed().forEach { b.receive(listOf(it)) }
+        for (d in listOf(a, b)) for (n in d.nodes()) { val seen = HashSet<Id>(); var at: Id? = n.id; while (at != null) { assertTrue(seen.add(at), "${n.id} is inside itself"); at = d.t.node(at)?.parent } }
+        assertEquals(a.picture(), b.picture())
+    }
+
     @Test fun `MERGE-10 the user's own case, with both devices changing the same page`() {
         start()
         tablet.line("old1", 1000); tablet.line("old2", 2000); tablet.line("old3", 3000); tablet.add("text", textBox(1000, 9000, "old")); sync(tablet); sync(laptop); same()

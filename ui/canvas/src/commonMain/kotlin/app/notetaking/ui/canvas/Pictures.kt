@@ -61,7 +61,7 @@ class Pictures(private val files: () -> FileStore?, private val slides: () -> Sl
     }
 
     /** A file has arrived from the other device. */
-    fun arrived(file: String) { if (synchronized(lock) { missing.remove(file) }) onReady(file) }
+    fun arrived(file: String) { if (synchronized(lock) { missing.remove(file) }) { version++; onReady(file) } }
 
     private companion object { const val LIMIT = 220_000_000L }
 }

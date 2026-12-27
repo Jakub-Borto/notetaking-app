@@ -3,6 +3,7 @@ package app.notetaking.data.storage
 import app.cash.sqldelight.db.SqlDriver
 import app.notetaking.application.*
 import app.notetaking.data.storage.db.NotesDb
+import app.notetaking.domain.Ranges
 import app.notetaking.domain.merge.Changes
 import app.notetaking.domain.merge.Reducer
 import app.notetaking.domain.model.*
@@ -42,6 +43,8 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     override var seen: Seen = tables.seen(); private set
 
     init {
+        // Numbers that were given to changes which never reached the disk will not be used again. Without this they would look like something still to come.
+        seen.devices[device]?.let { r -> if (r.count > 1 || !r.isEmpty && r.ends[0] != 1L) { db.transaction { tables.receivedAll(Seen(mapOf(device to Ranges(longArrayOf(1, r.ends.last()))))); tables.finish() }; seen = tables.seen() } }
         val clock = HybridClock(nowMs, driver.long("SELECT coalesce(max(time), 0) FROM op"))
         maker = OpMaker(device, clock, (seen.devices[device]?.ends?.lastOrNull() ?: 0L) + 1)
     }
@@ -68,6 +71,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
         } catch (e: Throwable) { tables.reload(); throw e }
         // Only now, after the commit, may anyone hear about it.
         seen = tables.seen()
+        if (changes.ops.any { it.change is Change.Purge }) files = null else files?.let { f -> changes.ops.forEach { f.note(it.change) } }
         if (changes.nodes.isNotEmpty()) library.value = Library(tables.nodes())
         commits.tryEmit(Committed(changes, fromOther))
         return changes
@@ -93,7 +97,30 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
 
     override suspend fun copyTo(path: String) { withContext(writing) { driver.execute(null, "VACUUM INTO ?", 1) { bindString(0, path) } } }
 
-    override suspend fun mergeCopy(path: String): Changes = withContext(writing) { throw UnsupportedOperationException("Not built yet: $path") }
+    override suspend fun allOps(fromRow: Long, limit: Int): Pair<List<Op>, Long> = withContext(reading) {
+        var last = -1L
+        val ops = readDriver.executeQuery(null, "SELECT rowid, device, seq, time, grp, note, page, target, kind, version, payload FROM op WHERE rowid > $fromRow ORDER BY rowid LIMIT $limit", { c ->
+            val out = ArrayList<Op>()
+            while (c.next().value) { last = c.getLong(0)!!; out += Op(OpId(c.getString(1)!!, c.getLong(2)!!), c.getLong(3)!!, c.getString(4)!!, c.getString(5)!!, c.getString(7)!!, c.getLong(8)!!.toInt(), c.getBytes(10)!!, c.getLong(9)!!.toInt(), c.getString(6)!!) }
+            app.cash.sqldelight.db.QueryResult.Value(out)
+        }, 0).value
+        ops to last
+    }
+
+    override suspend fun mergeSnapshot(ops: List<Op>, seen: Seen?): Changes = withContext(writing) {
+        synchronized(lock) { maker.saw(ops) }
+        val c = apply(ops, true)
+        if (seen != null) { db.transaction { tables.receivedAll(seen); tables.finish() }; this@SqlStore.seen = tables.seen() }
+        c
+    }
+
+    /** Kept up to date after the first question, because decoding every stroke takes a while. */
+    private var files: HashMap<String, FileRef>? = null
+    private fun HashMap<String, FileRef>.note(c: Change?) { when (c) { is Change.NodeCreate -> { c.file?.let { put(it.hash, it) }; c.objects.forEach { o -> o.image?.let { put(it.file.hash, it.file) } } }; is Change.ObjectAdd -> c.content.image?.let { put(it.file.hash, it.file) }; else -> {} } }
+    override suspend fun usedFiles(): Map<String, FileRef> = withContext(writing) {
+        (files ?: HashMap<String, FileRef>().also { m -> for (r in db.notesQueries.fileOps().executeAsList()) m.note(Change.decode(r.kind.toInt(), r.payload)); files = m }).toMap()
+    }
+    override suspend fun purges() = withContext(reading) { reads.purges { d, s -> OpId(d, s) }.executeAsList() }
 
     /** A quick look at the structure of the file. Returns what is wrong, or null. */
     suspend fun findDamage(): String? = withContext(reading) {

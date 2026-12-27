@@ -134,6 +134,8 @@ class MemoryTables : Tables {
     private val void = HashMap<Id, Seen>()
     val seen get() = Seen(received.toMap())
 
+    fun receivedAll(s: Seen) { for ((d, r) in s.devices) received[d] = (received[d] ?: Ranges.EMPTY).union(r) }
+
     override fun insert(op: Op): Boolean {
         if (received[op.id.device]?.contains(op.id.seq) == true) return false
         log[op.id] = op; received[op.id.device] = (received[op.id.device] ?: Ranges.EMPTY).plus(op.id.seq, op.id.seq)

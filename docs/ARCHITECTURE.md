@@ -88,7 +88,7 @@ Rules are pure functions in `domain`. Applying the same operations in any order,
 v1/devices/<device>.json          name, app version, received ranges
 v1/ops/<device>/<from>-<to>.bin   changes, never modified after upload
 v1/files/<hash>                   images, PDFs, recordings
-v1/snapshots/<time>-<device>.db   full copies
+v1/snapshots/<time>-<device>.*    full copies, see decision 4
 ```
 
 - Each device writes only its own operation files, so devices never overwrite each other. Uploads must fail if the name exists.

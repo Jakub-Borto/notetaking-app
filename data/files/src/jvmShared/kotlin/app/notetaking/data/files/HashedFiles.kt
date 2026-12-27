@@ -27,12 +27,12 @@ class HashedFiles(private val folder: File, private val io: CoroutineDispatcher)
         FileRef(h, place(h).length(), extension.lowercase())
     }
 
-    private fun move(part: File, to: File) { if (to.exists()) part.delete() else { to.parentFile.mkdirs(); Files.move(part.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE) } }
+    private fun move(part: File, to: File) { if (to.exists()) { part.delete(); to.setLastModified(System.currentTimeMillis()) } else { to.parentFile.mkdirs(); Files.move(part.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE) } }
 
     override fun path(hash: String): String? = place(hash).takeIf { it.exists() }?.path
 
     override suspend fun accept(path: String, hash: String) = withContext(io) { val f = File(path); if (hash(f) != hash) false else { val part = File(folder, "add-${System.nanoTime()}"); folder.mkdirs(); Files.move(f.toPath(), part.toPath()); move(part, place(hash)); true } }
 
     override suspend fun all() = withContext(io) { folder.listFiles { f -> f.isDirectory }.orEmpty().flatMap { it.listFiles().orEmpty().toList() }.filter { it.name.length == 64 }.associate { it.name to it.length() } }
-    override suspend fun delete(hash: String) { withContext(io) { place(hash).delete() } }
+    override suspend fun deleteUnused(used: Set<String>) { val old = System.currentTimeMillis() - 86_400_000; for (h in all().keys - used) withContext(io) { place(h).takeIf { it.lastModified() < old }?.delete() } }
 }
