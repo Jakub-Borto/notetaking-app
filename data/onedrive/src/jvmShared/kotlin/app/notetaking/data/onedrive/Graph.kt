@@ -2,8 +2,10 @@ package app.notetaking.data.onedrive
 
 import app.notetaking.application.SecretNames
 import app.notetaking.application.Secrets
+import app.notetaking.application.WentSilent
 import app.notetaking.application.setText
 import app.notetaking.application.text
+import app.notetaking.application.whileMoving
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.*
@@ -12,9 +14,8 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.utils.io.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import java.io.File
 import java.io.RandomAccessFile
@@ -24,8 +25,9 @@ import java.io.RandomAccessFile
  * uploads over a few megabytes go through an upload session in steps of 320 KiB, whose address must be used without
  * the sign-in, downloads are redirected to another address, and `Retry-After` is respected.
  */
-class Graph(client: HttpClient, private val account: Account, private val secrets: Secrets, private val io: CoroutineDispatcher, private val base: String = "https://graph.microsoft.com/v1.0/me/drive/special/approot") : Remote {
-    private val http = client.config {
+class Graph(private val newClient: () -> HttpClient, private val account: Account, private val secrets: Secrets, private val io: CoroutineDispatcher, private val base: String = "https://graph.microsoft.com/v1.0/me/drive/special/approot", /** Without a single byte in this time, the connection counts as gone. */ private val silenceMs: Long = 25_000) : Remote {
+    @Volatile private var http = client()
+    private fun client() = newClient().config {
         // Redirects are followed by hand: the sign-in must never be sent to another server.
         followRedirects = false; expectSuccess = false
         install(HttpTimeout) { connectTimeoutMillis = 15_000; socketTimeoutMillis = 40_000; requestTimeoutMillis = 15 * 60_000 }
@@ -36,15 +38,24 @@ class Graph(client: HttpClient, private val account: Account, private val secret
     private suspend fun call(method: HttpMethod, url: String, content: HttpRequestBuilder.() -> Unit = {}): HttpResponse {
         var fresh = false
         while (true) {
-            val token = account.token(fresh) ?: throw RemoteProblem.SignIn()
-            val r = send { http.request(url) { this.method = method; bearerAuth(token); content() } }
+            val token = alive { account.token(fresh) } ?: throw RemoteProblem.SignIn()
+            val r = send { moved -> http.request(url) { this.method = method; bearerAuth(token); content(); watch(moved) } }
             if (r.status == HttpStatusCode.Unauthorized) { if (fresh) throw RemoteProblem.SignIn(); fresh = true; continue }
             return r.checked()
         }
     }
 
-    private suspend fun send(block: suspend () -> HttpResponse): HttpResponse =
-        try { block() } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { throw RemoteProblem.Offline(e) } catch (e: java.nio.channels.UnresolvedAddressException) { throw RemoteProblem.Offline(e) } catch (e: HttpRequestTimeoutException) { throw RemoteProblem.Offline(e) }
+    /** Everything that is sent or received counts as a sign of life. */
+    private fun HttpRequestBuilder.watch(moved: () -> Unit) { onUpload { _, _ -> moved() }; onDownload { _, _ -> moved() } }
+
+    /** A request that ends when nothing moves any more. The next one must not get the same dead connection again. */
+    private suspend fun <T> alive(block: suspend (moved: () -> Unit) -> T): T {
+        val used = http
+        try { return whileMoving(silenceMs, block) } catch (e: WentSilent) { synchronized(this) { if (http === used) { http = client(); used.close() } }; throw RemoteProblem.Offline(e) }
+    }
+
+    private suspend fun send(block: suspend (moved: () -> Unit) -> HttpResponse): HttpResponse =
+        try { alive(block) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { throw RemoteProblem.Offline(e) } catch (e: java.nio.channels.UnresolvedAddressException) { throw RemoteProblem.Offline(e) } catch (e: HttpRequestTimeoutException) { throw RemoteProblem.Offline(e) }
 
     private suspend fun HttpResponse.checked(): HttpResponse {
         val s = status.value
@@ -69,7 +80,7 @@ class Graph(client: HttpClient, private val account: Account, private val secret
 
     override suspend fun read(path: String): ByteArray? {
         val r = call(HttpMethod.Get, url(path, "/content"))
-        val full = if (r.status.value in 301..308) send { http.get(r.headers[HttpHeaders.Location]!!) }.checked() else r
+        val full = if (r.status.value in 301..308) send { moved -> http.get(r.headers[HttpHeaders.Location]!!) { watch(moved) } }.checked() else r
         if (full.status == HttpStatusCode.NotFound) return null
         return try { full.bodyAsBytes().also { b -> full.contentLength()?.let { if (b.size.toLong() != it) throw RemoteProblem.Offline() } } } catch (e: java.io.IOException) { throw RemoteProblem.Offline(e) }
     }
@@ -99,7 +110,7 @@ class Graph(client: HttpClient, private val account: Account, private val secret
             while (pos < size) {
                 progress(pos)
                 val n = minOf(CHUNK.toLong(), size - pos).toInt(); input.seek(pos); input.readFully(buffer, 0, n)
-                val r = send { http.put(session) { header(HttpHeaders.ContentRange, "bytes $pos-${pos + n - 1}/$size"); setBody(ByteArrayContent(if (n == CHUNK) buffer else buffer.copyOf(n), ContentType.Application.OctetStream)) } }
+                val r = send { moved -> http.put(session) { watch(moved); header(HttpHeaders.ContentRange, "bytes $pos-${pos + n - 1}/$size"); setBody(ByteArrayContent(if (n == CHUNK) buffer else buffer.copyOf(n), ContentType.Application.OctetStream)) } }
                 when (r.status.value) {
                     200, 201 -> pos = size
                     202 -> pos = r.json().next() ?: (pos + n)
@@ -116,25 +127,26 @@ class Graph(client: HttpClient, private val account: Account, private val secret
 
     private fun JsonObject.next(): Long? = this["nextExpectedRanges"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.content?.substringBefore('-')?.toLongOrNull()
     /** How far an interrupted upload got. Null when it has expired. */
-    private suspend fun position(session: String): Long? { val r = send { http.get(session) }; if (r.status.value == 404 || r.status.value == 410) return null; return r.checked().json().next() }
+    private suspend fun position(session: String): Long? { val r = send { moved -> http.get(session) { watch(moved) } }; if (r.status.value == 404 || r.status.value == 410) return null; return r.checked().json().next() }
 
     override suspend fun download(path: String, file: String, progress: (Long) -> Unit): Boolean = withContext(io) {
         val r = call(HttpMethod.Get, url(path, "/content")); if (r.status == HttpStatusCode.NotFound) return@withContext false
         val from = r.headers[HttpHeaders.Location] ?: throw IllegalStateException("OneDrive did not say where the file is")
         val f = File(file); f.parentFile?.mkdirs(); var have = f.length()
         try {
-            http.prepareGet(from) { if (have > 0) header(HttpHeaders.Range, "bytes=$have-") }.execute { d ->
+            alive { moved -> http.prepareGet(from) { if (have > 0) header(HttpHeaders.Range, "bytes=$have-") }.execute { d ->
+                moved()
                 if (d.status.value == 416) { f.delete(); throw RemoteProblem.Busy(0) }
                 if (d.status.value == 404) throw RemoteProblem.Busy(0)
                 d.checked()
                 if (d.status != HttpStatusCode.PartialContent && have > 0) { have = 0 }
                 RandomAccessFile(f, "rw").use { out ->
                     out.setLength(have); out.seek(have); val body = d.bodyAsChannel(); val b = ByteArray(1 shl 16); val total = d.contentLength()?.plus(have)
-                    while (true) { val n = body.readAvailable(b); if (n < 0) break; out.write(b, 0, n); have += n; progress(have) }
+                    while (true) { val n = body.readAvailable(b); if (n < 0) break; out.write(b, 0, n); have += n; moved(); progress(have) }
                     out.fd.sync()
                     if (total != null && have != total) throw RemoteProblem.Offline()
                 }
-            }
+            } }
         } catch (e: java.io.IOException) { throw RemoteProblem.Offline(e) } catch (e: ClosedByteChannelException) { throw RemoteProblem.Offline(e) } catch (e: HttpRequestTimeoutException) { throw RemoteProblem.Offline(e) }
         true
     }

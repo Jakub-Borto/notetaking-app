@@ -3,6 +3,7 @@ package app.notetaking.data.onedrive
 import app.notetaking.application.*
 import app.notetaking.application.errors.ExpectedProblem
 import io.ktor.client.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
@@ -23,7 +24,7 @@ class FakeAccount : Account { override suspend fun token(fresh: Boolean) = "toke
 
 /** The sign-in with its client ID, and the storage behind it. The client ID comes from Settings and is never part of the app (SET-2). */
 class OneDriveAccount(
-    private val secrets: Secrets, private val http: HttpClient, private val io: CoroutineDispatcher, override val redirect: String?, private val make: (clientId: String) -> Account,
+    private val secrets: Secrets, private val newClient: () -> HttpClient, private val io: CoroutineDispatcher, override val redirect: String?, private val make: (clientId: String) -> Account,
     private val login: String = "https://login.microsoftonline.com/consumers", private val graph: String = "https://graph.microsoft.com/v1.0/me/drive/special/approot",
 ) : CloudAccount, Account {
     private var account: Account? = null
@@ -31,7 +32,8 @@ class OneDriveAccount(
     override val clientId = MutableStateFlow(masked(secrets.text(SecretNames.CLIENT_ID)))
     override val isConnected = MutableStateFlow(secrets.get(CONNECTED) != null && clientId.value.isNotEmpty())
     var onChange: (Boolean) -> Unit = {}
-    val remote: Remote = Graph(http, this, secrets, io, graph)
+    val remote: Remote = Graph(newClient, this, secrets, io, graph)
+    private val http by lazy { newClient().config { install(HttpTimeout) { connectTimeoutMillis = 15_000; requestTimeoutMillis = 25_000 } } }
 
     override suspend fun setClientId(id: String): Unit = withContext(io) {
         val clean = id.trim().lowercase(); if (!FORM.matches(clean)) throw ExpectedProblem("That is not a client ID. It looks like 00000000-0000-0000-0000-000000000000.")

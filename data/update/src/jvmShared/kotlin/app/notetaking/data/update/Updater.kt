@@ -2,6 +2,8 @@ package app.notetaking.data.update
 
 import app.notetaking.application.UpdateControl
 import app.notetaking.application.UpdateState
+import app.notetaking.application.WentSilent
+import app.notetaking.application.whileMoving
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
@@ -29,11 +31,12 @@ interface Installer {
 
 /** Looks for a new version at the start and once a day, and downloads it in the background (INST-5). */
 class Updater(
-    override val version: String, private val build: Int, /** The releases page. */ private val releases: String, http: HttpClient, private val folder: File, private val installer: Installer,
-    private val verifier: UpdateVerifier, private val io: CoroutineDispatcher, private val scope: CoroutineScope, private val onError: (Throwable) -> Unit, private val everyMs: Long = 86_400_000,
+    override val version: String, private val build: Int, /** The releases page. */ private val releases: String, private val newClient: () -> HttpClient, private val folder: File, private val installer: Installer,
+    private val verifier: UpdateVerifier, private val io: CoroutineDispatcher, private val scope: CoroutineScope, private val onError: (Throwable) -> Unit, private val everyMs: Long = 86_400_000, private val silenceMs: Long = 40_000,
 ) : UpdateControl {
     override val state = MutableStateFlow<UpdateState>(UpdateState.None)
-    private val http = http.config { expectSuccess = false; install(HttpTimeout) { connectTimeoutMillis = 15_000; socketTimeoutMillis = 60_000; requestTimeoutMillis = 30 * 60_000 } }
+    private var http = client()
+    private fun client() = newClient().config { expectSuccess = false; install(HttpTimeout) { connectTimeoutMillis = 15_000; socketTimeoutMillis = 60_000; requestTimeoutMillis = 30 * 60_000 } }
     private val busy = Mutex()
     private var ready: Pair<UpdateInfo, File>? = null
 
@@ -59,11 +62,11 @@ class Updater(
                 folder.listFiles()?.forEach { if (it != file) it.delete() }
             }
             UpdateState.Ready(u.version, u.notes)
-        } catch (e: java.io.IOException) { null } catch (e: java.nio.channels.UnresolvedAddressException) { null } catch (e: HttpRequestTimeoutException) { null }
+        } catch (e: java.io.IOException) { null } catch (e: java.nio.channels.UnresolvedAddressException) { null } catch (e: HttpRequestTimeoutException) { null } catch (e: WentSilent) { http.close(); http = client(); null }
         catch (e: CancellationException) { throw e } catch (e: Exception) { onError(e); UpdateState.None }
     }.also { state.value = it ?: ready?.let { (u) -> UpdateState.Ready(u.version, u.notes) } ?: UpdateState.None } }
 
-    private suspend fun get(url: String): ByteArray? { val r = http.get(url); if (r.status == HttpStatusCode.NotFound) return null; if (!r.status.isSuccess()) throw java.io.IOException("The releases page answered ${r.status}"); return r.readRawBytes() }
+    private suspend fun get(url: String): ByteArray? { val r = whileMoving(silenceMs) { moved -> http.get(url) { onDownload { _, _ -> moved() } } }; if (r.status == HttpStatusCode.NotFound) return null; if (!r.status.isSuccess()) throw java.io.IOException("The releases page answered ${r.status}"); return r.readRawBytes() }
 
     private suspend fun download(u: UpdateInfo, item: UpdateInfo.Item): File {
         val done = File(folder, item.file); val part = File(folder, item.file + ".part"); folder.mkdirs()
@@ -71,15 +74,15 @@ class Updater(
         if (part.length() > item.size) part.delete()
         while (part.length() < item.size) {
             val have = part.length(); state.value = UpdateState.Downloading(u.version, (have * 100 / item.size).toInt())
-            http.prepareGet("$releases/download/v${u.version}/${item.file}") { if (have > 0) header(HttpHeaders.Range, "bytes=$have-") }.execute { r ->
+            whileMoving(silenceMs) { moved -> http.prepareGet("$releases/download/v${u.version}/${item.file}") { if (have > 0) header(HttpHeaders.Range, "bytes=$have-") }.execute { r ->
                 if (!r.status.isSuccess()) throw java.io.IOException("The releases page answered ${r.status}")
                 RandomAccessFile(part, "rw").use { out ->
                     var at = if (r.status == HttpStatusCode.PartialContent) have else 0; out.setLength(at); out.seek(at)
                     val body = r.bodyAsChannel(); val b = ByteArray(1 shl 16)
-                    while (at <= item.size) { val n = body.readAvailable(b); if (n < 0) break; out.write(b, 0, n); at += n; val p = (at * 100 / item.size).toInt(); if ((state.value as? UpdateState.Downloading)?.percent != p) state.value = UpdateState.Downloading(u.version, p) }
+                    while (at <= item.size) { val n = body.readAvailable(b); if (n < 0) break; out.write(b, 0, n); at += n; moved(); val p = (at * 100 / item.size).toInt(); if ((state.value as? UpdateState.Downloading)?.percent != p) state.value = UpdateState.Downloading(u.version, p) }
                     out.fd.sync()
                 }
-            }
+            } }
             if (part.length() <= have) throw java.io.IOException("The download made no progress")
         }
         if (part.length() != item.size || UpdateVerifier.sha256(part) != item.sha256) { part.delete(); throw IllegalStateException("The download of version ${u.version} is not what was signed. It was deleted.") }

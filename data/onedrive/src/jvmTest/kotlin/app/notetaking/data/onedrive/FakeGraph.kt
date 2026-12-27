@@ -10,8 +10,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /** `gradlew :data:onedrive:fakeCloud` starts it alone, for trying two development builds together. A file called `offline` in its folder cuts the connection. */
 object FakeCloud {
     @JvmStatic fun main(args: Array<String>) {
-        val folder = java.io.File(args[0]); val g = FakeGraph(args[1].toInt()); val switch = java.io.File(folder, "offline"); println("Pretended OneDrive at ${g.root}")
-        g.trouble = { if (switch.exists()) FakeGraph.Trouble.CutBefore else null }
+        val folder = java.io.File(args[0]); val g = FakeGraph(args[1].toInt()); val switch = java.io.File(folder, "offline"); val silent = java.io.File(folder, "silent"); println("Pretended OneDrive at ${g.root}")
+        g.trouble = { if (silent.exists()) FakeGraph.Trouble.Silent else if (switch.exists()) FakeGraph.Trouble.CutBefore else null }
         folder.mkdirs(); while (true) { Thread.sleep(1000); java.io.File(folder, "list.txt").writeText(g.files.entries.joinToString("\n") { "${it.key} ${it.value.size}" } + "\n${g.requests.get()} requests") }
     }
 }
@@ -25,7 +25,7 @@ class FakeGraph(port: Int = 0) : AutoCloseable {
     @Volatile var token = "token-1"; @Volatile var pageSize = 200; @Volatile var capacity = Long.MAX_VALUE
     /** Decides for every request what goes wrong. */
     @Volatile var trouble: (String) -> Trouble? = { null }
-    sealed interface Trouble { class Answer(val code: Int, val retryAfter: Int? = null) : Trouble; data object CutBefore : Trouble; data object CutAfter : Trouble; /** In the middle of the answer. */ data object CutDuring : Trouble; class Slow(val ms: Long) : Trouble }
+    sealed interface Trouble { class Answer(val code: Int, val retryAfter: Int? = null) : Trouble; data object CutBefore : Trouble; /** Takes the request and never answers, like a Wi-Fi that is gone. */ data object Silent : Trouble; /** Answers, but a little at a time. */ class Drip(val steps: Int, val ms: Long) : Trouble; data object CutAfter : Trouble; /** In the middle of the answer. */ data object CutDuring : Trouble; class Slow(val ms: Long) : Trouble }
 
     private val pool = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", port), 0).apply { executor = pool; createContext("/") { x -> try { handle(x) } catch (e: java.io.IOException) { /* the app went away */ } finally { x.close() } }; start() }
@@ -36,6 +36,7 @@ class FakeGraph(port: Int = 0) : AutoCloseable {
         requests.incrementAndGet(); val method = x.requestMethod; val uri = x.requestURI.rawPath; val what = "$method $uri"; log += what
         val t = trouble(what)
         if (t is Trouble.Slow) Thread.sleep(t.ms)
+        if (t == Trouble.Silent) { Thread.sleep(120_000); return }
         if (t is Trouble.Answer) { t.retryAfter?.let { x.responseHeaders.add("Retry-After", "$it") }; return answer(x, t.code, "{}".toByteArray()) }
         if (t == Trouble.CutBefore) return
         val body = x.requestBody.readBytes(); val signIn = x.requestHeaders.getFirst("Authorization")
@@ -43,6 +44,7 @@ class FakeGraph(port: Int = 0) : AutoCloseable {
         if (t == Trouble.CutAfter) return
         if (header != null) x.responseHeaders.add("Location", header)
         if (t == Trouble.CutDuring && bytes.size > 1) { x.sendResponseHeaders(code, bytes.size.toLong()); x.responseBody.write(bytes, 0, bytes.size / 2); x.responseBody.flush(); return }
+        if (t is Trouble.Drip && bytes.size > t.steps) { x.sendResponseHeaders(code, bytes.size.toLong()); for (p in bytes.toList().chunked(bytes.size / t.steps + 1)) { x.responseBody.write(p.toByteArray()); x.responseBody.flush(); Thread.sleep(t.ms) }; return }
         answer(x, code, bytes)
     }
     private data class Reply(val code: Int, val bytes: ByteArray = "{}".toByteArray(), val location: String? = null)

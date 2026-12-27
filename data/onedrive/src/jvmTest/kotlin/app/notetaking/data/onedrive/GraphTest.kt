@@ -26,7 +26,7 @@ class TestAccount(private val g: FakeGraph) : Account {
 /** The real HTTP client against a server that misbehaves. */
 class GraphTest {
     private val folder = Files.createTempDirectory("graph").toFile(); private val g = FakeGraph(); private val account = TestAccount(g); private val secrets = MemorySecrets()
-    private val graph = Graph(client(), account, secrets, Dispatchers.IO, g.base)
+    private val graph = Graph(::client, account, secrets, Dispatchers.IO, g.base, silenceMs = 1500)
     @AfterTest fun clean() { g.close(); folder.deleteRecursively() }
     private fun test(run: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(60_000) { run() } }
     private fun file(size: Int) = File(folder, "f$size").also { it.writeBytes(Random(size).nextBytes(size)) }
@@ -43,12 +43,35 @@ class GraphTest {
         graph.write("a", byteArrayOf(3), true); assertContentEquals(byteArrayOf(3), graph.read("a"))
     }
 
+    @Test fun `SYNC-8 a connection that went silent is given up soon, and the next try works`() = test {
+        graph.write("v1/a", ByteArray(5000)); g.trouble = { Trouble.Silent }; val start = System.nanoTime()
+        for (ask in listOf<suspend () -> Unit>({ graph.list("v1") }, { graph.read("v1/a") }, { graph.write("v1/b", byteArrayOf(1)) }, { graph.upload("v1/big", file(5_000_000).path) }, { graph.download("v1/a", File(folder, "d").path) })) assertFailsWith<RemoteProblem.Offline> { ask() }
+        val ms = (System.nanoTime() - start) / 1_000_000; assertTrue(ms < 5 * 4000, "Took $ms ms"); g.trouble = { null }; assertEquals(listOf("a"), graph.list("v1").map { it.name })
+    }
+
+    @Test fun `SYNC-8 ORG-1 a new folder reaches the other device although the connection went silent in between`() = test {
+        val scope = CoroutineScope(Dispatchers.Default + Job()); var now = 1_800_000_000_000
+        try {
+            fun device(n: String) = SyncDevice(n, Graph(::client, account, MemorySecrets(), Dispatchers.IO, g.base, silenceMs = 1500), scope, { now })
+            val laptop = device("laptop"); val tablet = device("tablet"); laptop.sync(); tablet.sync()
+            laptop.d.act(nodeDraft("f", Change.NodeCreate(NodeType.Folder, null, "New", "blue"))); g.trouble = { if (it.startsWith("PUT")) Trouble.Silent else null }
+            // The automatic sync hangs, and the user presses "Sync all" meanwhile.
+            val first = async { laptop.sync() }; delay(300); g.trouble = { null }; val pressed = async { laptop.sync() }
+            assertEquals(SyncState.Offline, first.await().state); assertIs<SyncState.UpToDate>(pressed.await().state); tablet.sync(); assertEquals("New", tablet.d.nodes().singleOrNull { it.id == "f" }?.name)
+        } finally { scope.cancel() }
+    }
+
+    @Test fun `SYNC-8 a slow connection that still moves is not given up`() = test {
+        val b = Random(1).nextBytes(8000); graph.write("v1/slow", b); g.trouble = { if ("content" in it || it.startsWith("GET /download")) Trouble.Drip(8, 400) else null }
+        assertContentEquals(b, graph.read("v1/slow")); assertTrue(graph.download("v1/slow", File(folder, "s").path)); assertContentEquals(b, File(folder, "s").readBytes())
+    }
+
     @Test fun `SYNC-7 a large upload continues where it stopped, also after the app was closed`() = test {
         val f = file(20_000_000); var parts = 0
         g.trouble = { if (it.startsWith("PUT /upload") && ++parts == 2) Trouble.CutBefore else null }
         assertFailsWith<RemoteProblem.Offline> { graph.upload("v1/files/big", f.path) }
         // A new app with the same secrets.
-        var from = -1L; Graph(client(), account, secrets, Dispatchers.IO, g.base).upload("v1/files/big", f.path) { if (from < 0) from = it }
+        var from = -1L; Graph(::client, account, secrets, Dispatchers.IO, g.base).upload("v1/files/big", f.path) { if (from < 0) from = it }
         assertEquals(Graph.CHUNK.toLong(), from); assertContentEquals(f.readBytes(), g.files["v1/files/big"]); assertNull(secrets.get(SecretNames.UPLOADS))
         assertEquals(1, g.log.count { "createUploadSession" in it })
     }
@@ -82,7 +105,7 @@ class GraphTest {
     @Test fun `IMG-2 PDF-1 pictures and PDFs reach the other device unchanged, over a bad connection`() = test {
         val scope = CoroutineScope(Dispatchers.Default + Job()); val rnd = Random(5); var now = 1_800_000_000_000
         try {
-            fun device(n: String): Pair<SyncDevice, HashedFiles> { val files = HashedFiles(File(folder, n), Dispatchers.IO); return SyncDevice(n, Graph(client(), account, MemorySecrets(), Dispatchers.IO, g.base), scope, { now }, files = files) to files }
+            fun device(n: String): Pair<SyncDevice, HashedFiles> { val files = HashedFiles(File(folder, n), Dispatchers.IO); return SyncDevice(n, Graph(::client, account, MemorySecrets(), Dispatchers.IO, g.base), scope, { now }, files = files) to files }
             val (a, af) = device("a"); val (b, bf) = device("b"); val big = file(9_000_000); val small = file(300_000)
             val r1 = af.add(big.path, "pdf"); val r2 = bf.add(small.path, "png")
             a.d.act(nodeDraft("pdf", Change.NodeCreate(NodeType.Pdf, null, "Slides", file = r1))); b.d.act(nodeDraft("pic", Change.NodeCreate(NodeType.Pdf, null, "Other", file = r2)))
@@ -97,13 +120,13 @@ class GraphTest {
     }
 
     @Test fun `SET-2 the client ID is checked, kept encrypted, and only its end is shown`() = test {
-        val a = OneDriveAccount(secrets, client(), Dispatchers.IO, null, { account }, "${g.root}/login", g.base)
+        val a = OneDriveAccount(secrets, ::client, Dispatchers.IO, null, { account }, "${g.root}/login", g.base)
         assertFalse(a.test().first); assertFailsWith<app.notetaking.application.errors.ExpectedProblem> { a.setClientId("hello") }; assertFailsWith<app.notetaking.application.errors.ExpectedProblem> { a.signIn() }
         a.setClientId("00000000-0000-0000-0000-000000000000"); assertTrue("doesn’t know" in a.test().second)
         a.setClientId(" ${"11111111-2222-3333-4444-555555555555".dropLast(4)}ABCD "); assertEquals("••••abcd", a.clientId.value); assertTrue(a.test().first)
         var on = false; a.onChange = { on = it }; a.signIn(); assertTrue(on && a.isConnected.value && a.test().first)
         // The next start is still connected. Another ID signs out.
-        val b = OneDriveAccount(secrets, client(), Dispatchers.IO, null, { account }, "${g.root}/login", g.base); assertTrue(b.isConnected.value); b.setClientId("11111111-2222-3333-4444-555555555555"); assertFalse(b.isConnected.value); account.signedOut = false
+        val b = OneDriveAccount(secrets, ::client, Dispatchers.IO, null, { account }, "${g.root}/login", g.base); assertTrue(b.isConnected.value); b.setClientId("11111111-2222-3333-4444-555555555555"); assertFalse(b.isConnected.value); account.signedOut = false
         g.close(); assertEquals(false to "No internet connection.", b.test())
     }
 

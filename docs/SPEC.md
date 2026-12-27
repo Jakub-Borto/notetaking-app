@@ -193,6 +193,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **SYNC-5** Automatic uploads: about 30 seconds after the last change, and at least every 2 minutes while writing. With quick sync on: every 5 minutes and when leaving the app. New notes, lectures and files start uploading right away.
 - **SYNC-6** Without internet, changes wait on the device and upload later. Nothing is ever lost because of a failed or interrupted sync.
 - **SYNC-7** Only changes are sent, never a whole note because of one stroke. Files are sent once. Interrupted large uploads continue where they stopped.
+- **SYNC-8** A connection on which nothing moves for 25 seconds is given up, and the next try uses a new one. A dead connection never holds up later syncs. Slow connections that still move are not cut.
 
 ### Combining changes
 

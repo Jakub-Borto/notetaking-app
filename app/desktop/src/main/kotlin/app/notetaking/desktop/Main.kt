@@ -81,14 +81,14 @@ fun main() {
                 val prefs = Prefs(opened.store); val store = HashedFiles(File(folders.data, "files"), Dispatchers.IO); val secrets = windowsSecrets(File(folders.data, "secrets"))
                 // Development builds can use a pretended OneDrive on this computer.
                 val fake = System.getenv("NOTES_FAKE_CLOUD")?.takeIf { System.getProperty("app.release") != "true" }
-                val http = HttpClient(Java) { if (fake != null) engine { protocolVersion = java.net.http.HttpClient.Version.HTTP_1_1 } }
-                val account = if (fake != null) OneDriveAccount(secrets, http, Dispatchers.IO, null, { FakeAccount() }, "$fake/login", "$fake/v1.0/me/drive/special/approot")
-                    else OneDriveAccount(secrets, http, Dispatchers.IO, null, { id -> LaptopAccount(id, secrets) { java.awt.Desktop.getDesktop().browse(it.toURI()) } })
+                val newClient = { HttpClient(Java) { if (fake != null) engine { protocolVersion = java.net.http.HttpClient.Version.HTTP_1_1 } } }
+                val account = if (fake != null) OneDriveAccount(secrets, newClient, Dispatchers.IO, null, { FakeAccount() }, "$fake/login", "$fake/v1.0/me/drive/special/approot")
+                    else OneDriveAccount(secrets, newClient, Dispatchers.IO, null, { id -> LaptopAccount(id, secrets) { java.awt.Desktop.getDesktop().browse(it.toURI()) } })
                 lateinit var model: AppModel
                 val version = System.getProperty("app.version", "dev")
                 val updates = folders.versions?.let { v -> System.getProperty("app.updates")?.takeIf { it.isNotEmpty() }?.let { url ->
                     val installer = WindowsInstaller(v, folders.data, NotesDb.Schema.version.toInt(), { files.updateBackup(opened.store, "before-update") }) { restart = it }
-                    Updater(version, System.getProperty("app.build", "0").toInt(), url, http, File(folders.data, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }
+                    Updater(version, System.getProperty("app.build", "0").toInt(), url, newClient, File(folders.data, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }
                 } }
                 val sync = oneDrive(opened.store, store, account, tasks, folders.tmp.path, { "Windows laptop" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> model.scope.launch { model.fileArrived(f) } }
                 val quick = DirectSync(opened.store, store, secrets, prefs, tasks, false, "Windows laptop", folders.tmp.path, { f -> model.scope.launch { model.fileArrived(f) } }, { errors.report(it, "Quick sync stopped.", "syncing directly", "Your notes are safe, and OneDrive syncs as usual.") })

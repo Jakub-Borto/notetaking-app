@@ -72,14 +72,14 @@ class NotesApp : Application() {
         val tasks = CoroutineScope(SupervisorJob() + Dispatchers.Default + errors.handler("Something in the background failed.", "running a task"))
         // Development builds can use a pretended OneDrive on the computer they are developed on.
         val fake = File(filesDir, "fake-cloud.txt").takeIf { packageName.endsWith(".dev") && it.exists() }?.readText()?.trim()
-        val account = withContext(Dispatchers.IO) { if (fake != null) OneDriveAccount(secrets, HttpClient(OkHttp), Dispatchers.IO, redirectAddress(this@NotesApp), { FakeAccount() }, "$fake/login", "$fake/v1.0/me/drive/special/approot")
-            else OneDriveAccount(secrets, HttpClient(OkHttp), Dispatchers.IO, redirectAddress(this@NotesApp), { TabletAccount(this@NotesApp, it) { platform.current } }) }
+        val account = withContext(Dispatchers.IO) { if (fake != null) OneDriveAccount(secrets, { HttpClient(OkHttp) }, Dispatchers.IO, redirectAddress(this@NotesApp), { FakeAccount() }, "$fake/login", "$fake/v1.0/me/drive/special/approot")
+            else OneDriveAccount(secrets, { HttpClient(OkHttp) }, Dispatchers.IO, redirectAddress(this@NotesApp), { TabletAccount(this@NotesApp, it) { platform.current } }) }
         val version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         lateinit var m: AppModel
         val audio = TabletAudio(this, File(filesDir, "recordings"), platform::allowMicrophone) { errors.report(it, "Something about the recording did not work.", "recording", "What was recorded so far is saved.") }
         val updates = BuildConfig.UPDATES.takeIf { it.isNotEmpty() }?.let { url ->
             val installer = ApkInstaller(this, { platform.current }) { files.updateBackup(opened.store, "before-update") }
-            Updater(version, BuildConfig.VERSION_CODE, url, HttpClient(OkHttp), File(cacheDir, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }
+            Updater(version, BuildConfig.VERSION_CODE, url, { HttpClient(OkHttp) }, File(cacheDir, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }
         }
         val sync = oneDrive(opened.store, store, account, tasks, File(filesDir, "tmp").path, { "Tablet" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> m.scope.launch { m.fileArrived(f) } }
         val quick = DirectSync(opened.store, store, secrets, prefs, tasks, true, "Tablet", File(filesDir, "tmp").path, { f -> m.scope.launch { m.fileArrived(f) } }, { errors.report(it, "Quick sync stopped.", "syncing directly", "Your notes are safe, and OneDrive syncs as usual.") })

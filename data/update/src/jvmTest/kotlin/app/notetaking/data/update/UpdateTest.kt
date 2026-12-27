@@ -30,8 +30,9 @@ class UpdateTest {
     private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
     private val verifier = UpdateVerifier(Base64.getEncoder().encodeToString(keys.public.encoded))
     private fun sign(b: ByteArray, k: java.security.PrivateKey = keys.private) = Signature.getInstance("SHA256withECDSA").run { initSign(k); update(b); sign() }
-    private val pages = HashMap<String, ByteArray>(); private val ranges = ArrayList<String>(); private var cut = false
-    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { createContext("/") { x ->
+    private val pages = HashMap<String, ByteArray>(); private val ranges = ArrayList<String>(); private var cut = false; @Volatile private var silent = ""
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { executor = java.util.concurrent.Executors.newCachedThreadPool { Thread(it).apply { isDaemon = true } }; createContext("/") { x ->
+        if (silent.isNotEmpty() && x.requestURI.path.endsWith(silent)) Thread.sleep(60_000)
         val b = pages[x.requestURI.path]; val r = x.requestHeaders.getFirst("Range"); r?.let(ranges::add); val from = r?.let { Regex("\\d+").find(it)!!.value.toInt() } ?: 0
         if (b == null) x.sendResponseHeaders(404, -1) else { x.sendResponseHeaders(if (from > 0) 206 else 200, (b.size - from).toLong()); if (cut && b.size > 100_000) { cut = false; x.responseBody.write(b, from, (b.size - from) / 2) } else x.responseBody.write(b, from, b.size - from) }; x.close()
     }; start() }
@@ -41,7 +42,7 @@ class UpdateTest {
     private class FakeInstaller : Installer { val prepared = ArrayList<String>(); val installed = ArrayList<File>(); var failed = false
         override fun item(info: UpdateInfo) = info.windows; override suspend fun prepare(info: UpdateInfo, file: File) { prepared += info.version }; override fun failedBefore(info: UpdateInfo) = failed; override suspend fun install(info: UpdateInfo, file: File) { installed += file } }
     private val installer = FakeInstaller(); private val errors = ArrayList<Throwable>()
-    private fun updater(build: Int = 1) = Updater("1.0", build, base, HttpClient(Java), File(folder, "down"), installer, verifier, Dispatchers.IO, CoroutineScope(Dispatchers.Default), { errors += it })
+    private fun updater(build: Int = 1) = Updater("1.0", build, base, { HttpClient(Java) }, File(folder, "down"), installer, verifier, Dispatchers.IO, CoroutineScope(Dispatchers.Default), { errors += it }, silenceMs = 1500)
     private fun release(version: String, build: Int, file: ByteArray, key: java.security.PrivateKey = keys.private) {
         File(folder, "x").writeBytes(file); val info = """{"version":"$version","build":$build,"notes":"Better","windows":{"file":"app.zip","size":${file.size},"sha256":"${UpdateVerifier.sha256(File(folder, "x"))}"},"later":1}""".toByteArray()
         pages["/r/latest/download/update.json"] = info; pages["/r/latest/download/update.json.sig"] = sign(info, key); pages["/r/download/v$version/app.zip"] = file
@@ -56,6 +57,12 @@ class UpdateTest {
         u.install(); assertContentEquals(b, installer.installed.single().readBytes()); assertEquals(emptyList(), errors)
         // The same or an older version is never offered.
         assertEquals("This is the newest version.", updater(2).checkNow()); installer.failed = true; assertEquals("This is the newest version.", updater().checkNow())
+    }
+
+    @Test fun `INST-5 SYNC-8 a check on a dead connection ends soon, and the next one works`() = runBlocking {
+        val u = updater(); release("1.1", 2, Random(2).nextBytes(300_000)); val start = System.nanoTime()
+        for (what in listOf("update.json", "app.zip")) { silent = what; assertTrue("No connection" in u.checkNow(), what) }; assertTrue((System.nanoTime() - start) / 1e9 < 10)
+        silent = ""; assertEquals("Version 1.1 is ready to install.", u.checkNow()); assertEquals(emptyList(), errors)
     }
 
     @Test fun `INST-7 nothing with a wrong signature or a wrong content is installed`() = runBlocking {
