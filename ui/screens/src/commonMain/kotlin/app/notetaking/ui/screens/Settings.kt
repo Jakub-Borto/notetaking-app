@@ -46,6 +46,11 @@ fun SettingsScreen(m: AppModel) = Column {
         SettingRow("Drawing detail", "How much is simplified when you zoom out or scroll fast") {
             Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))
         }
+        val update by m.s.updates.state.collectAsState()
+        SettingRow("Updates", "Version ${m.s.updates.version}. " + when (val u = update) { is app.notetaking.application.UpdateState.Ready -> "Version ${u.version} is ready to install"; is app.notetaking.application.UpdateState.Downloading -> "Downloading version ${u.version}: ${u.percent}%"; else -> "New versions are found once a day" }) {
+            if (m.s.updates.previous != null) AppButton("Go back to previous version", { goBackDialog(m) })
+            if (update is app.notetaking.application.UpdateState.Ready) AppButton("Install", { updateDialog(m) }, kind = ButtonKind.Primary) else AppButton("Check now", { m.run("The check for updates did not work.", "looking for updates") { m.toasts.show("Looking for a new version…"); m.toasts.show(m.s.updates.checkNow()) } })
+        }
         SettingRow("Recent errors", "The last 100 error reports") { AppButton("Show", { recentErrorsDialog(m) }) }
         SettingRow("Test the error pop-up", "Causes a real test error, so you can see what appears when something goes wrong") {
             AppButton("Test", { m.run("This is only a test.", "testing the error pop-up") { error("Test error, caused on purpose in Settings") } })
@@ -129,4 +134,30 @@ fun licensesDialog(m: AppModel): Unit = m.show { close ->
     var text by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { text = listOf("Figtree" to "figtree", "Lucide icons" to "lucide", "Libraries" to "libraries").mapNotNull { (title, f) -> try { title + "\n\n" + Res.readBytes("files/licenses/$f.txt").decodeToString() } catch (e: org.jetbrains.compose.resources.MissingResourceException) { null } }.joinToString("\n\n\n") }
     AppDialog("Licenses", close, 860.dp, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) { androidx.compose.foundation.text.selection.SelectionContainer { Label(text, size = 14.sp, color = Colors.Quiet, lineHeight = 20.sp) } }
+}
+
+/** The user decides when (INST-5). Notes are saved and backed up first (INST-6). */
+fun updateDialog(m: AppModel): Unit = m.show { close ->
+    val u = m.s.updates.state.collectAsState().value as? app.notetaking.application.UpdateState.Ready
+    AppDialog("Update ready", close, buttons = { AppButton("Later", close); AppButton("Install", { close(); restartInto(m) { m.s.updates.install() } }, kind = ButtonKind.Primary) }) {
+        Label("Version ${u?.version.orEmpty()} was downloaded and checked. Your notes are saved and backed up first, and nothing in them changes.", lineHeight = 24.sp)
+        if (!u?.notes.isNullOrBlank()) CardBox(Modifier.fillMaxWidth(), Colors.Screen) { Label(u!!.notes.trim(), Modifier.padding(16.dp, 14.dp), lineHeight = 22.sp) }
+        Quiet(if (m.s.platform.isTablet) "The app closes for a moment. Open it again afterwards." else "The app restarts by itself. If the new version does not start, this one comes back.", maxLines = 3)
+    }
+}
+
+private fun goBackDialog(m: AppModel): Unit = m.show { close ->
+    AppDialog("Go back to version ${m.s.updates.previous.orEmpty()}?", close, buttons = { AppButton("Cancel", close); AppButton("Go back", { close(); restartInto(m) { m.s.updates.goBack() } }, kind = ButtonKind.Primary) }) {
+        Label("The app restarts. All your notes stay as they are. Version ${m.s.updates.version} is not offered again, but newer ones are.", lineHeight = 24.sp)
+    }
+}
+
+private fun restartInto(m: AppModel, change: suspend () -> Unit) = m.run("The update could not be installed.", "installing an update") { if (m.saveEverything()) change() else m.toasts.show("Something is not saved yet. Please try again in a moment.") }
+
+/** The new version did not start and the old one is back (INST-6). */
+fun updateFailedDialog(m: AppModel, version: String): Unit = m.show { close ->
+    AppDialog("The update did not work", close, buttons = { AppButton("OK", close, kind = ButtonKind.Primary) }) {
+        Label("Version $version did not start on this computer, so version ${m.s.updates.version} is running again. Your notes are safe and nothing has changed.", lineHeight = 24.sp)
+        Quiet("Version $version is not offered again. The next one is.", maxLines = 3)
+    }
 }

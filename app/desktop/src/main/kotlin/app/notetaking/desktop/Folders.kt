@@ -25,6 +25,16 @@ class Folders(val data: File) {
         System.setProperty("java.util.prefs.userRoot", tmp.path)
     }
 
+    private val root = data.parentFile
+    /** Null for development builds that are not a finished app folder. */
+    val versions: app.notetaking.data.update.Versions? = System.getProperty("jpackage.app-path")?.let { app.notetaking.data.update.Versions(root, File(it).name.removeSuffix(".exe")) }?.takeIf { it.current != null }
+
+    /** The folder, when OneDrive syncs it (INST-2). */
+    fun inOneDrive(env: Map<String, String> = System.getenv()): String? {
+        val clouds = listOf("OneDrive", "OneDriveConsumer", "OneDriveCommercial").mapNotNull(env::get).filter { it.isNotBlank() }.map { File(it).absoluteFile.toPath().normalize() }; val at = root.absoluteFile.toPath().normalize()
+        return root.path.takeIf { clouds.any(at::startsWith) || at.any { p -> p.toString().startsWith("OneDrive", true) } }
+    }
+
     companion object {
         /**
          * The finished app starts from `<folder>/Notetaking App.exe` and keeps `data` next to it.
@@ -44,6 +54,8 @@ class OneInstance(folder: File) {
     private var lock: FileLock? = null
     private val port = File(folder, "running.port")
 
+    /** Before another version starts. */
+    fun release() { lock?.let { it.release(); it.acquiredBy().close() }; lock = null }
     fun acquire(): Boolean { lock = try { RandomAccessFile(file, "rw").channel.tryLock() } catch (e: OverlappingFileLockException) { null }; return lock != null }
 
     /** The second start only brings the first window to the front. */

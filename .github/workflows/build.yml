@@ -32,7 +32,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Architecture and tests
         shell: bash
-        run: ./gradlew checkArchitecture jvmTest --continue
+        run: ./gradlew checkArchitecture jvmTest :app:desktop:test --continue
       - name: Android builds
         if: matrix.os == 'ubuntu-latest'
         run: ./gradlew :app:pentest:assembleRelease

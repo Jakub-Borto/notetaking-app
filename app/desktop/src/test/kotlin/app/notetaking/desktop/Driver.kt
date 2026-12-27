@@ -21,8 +21,9 @@ import kotlin.math.sin
 object Driver {
     @JvmStatic fun main(args: Array<String>) {
         thread(isDaemon = true) {
-            val server = ServerSocket(args[0].toInt(), 5, InetAddress.getLoopbackAddress())
-            while (true) server.accept().use { s -> val r = s.getInputStream().bufferedReader(); val w = s.getOutputStream().bufferedWriter(); while (true) { val l = r.readLine() ?: break; w.write(try { run(l) } catch (e: Exception) { "error $e" }); w.newLine(); w.write("."); w.newLine(); w.flush() } }
+            // After an update that did not work, the old version may still hold the port for a moment.
+            var server: ServerSocket? = null; while (server == null) try { server = ServerSocket(args[0].toInt(), 5, InetAddress.getLoopbackAddress()) } catch (e: java.net.BindException) { Thread.sleep(200) }
+            while (true) try { server.accept().use { s -> val r = s.getInputStream().bufferedReader(); val w = s.getOutputStream().bufferedWriter(); while (true) { val l = r.readLine() ?: break; w.write(try { run(l) } catch (e: Exception) { "error $e" }); w.newLine(); w.write("."); w.newLine(); w.flush() } } } catch (e: java.io.IOException) { println("The script went away: $e") }
         }
         app.notetaking.desktop.main()
     }

@@ -15,16 +15,28 @@ Claude Code keeps this list up to date, adds exact steps when an item becomes re
 
 - [ ] **Laptop:** Settings, "Keys and IDs", paste the client ID, press "Test connection", then "Save". Then press "Connect" and sign in on the page that opens. Nothing else is needed, because `http://localhost` is already registered.
 - [ ] **Tablet:** first add its address to the registration. In the app: Settings, "Keys and IDs", "Copy" next to "Redirect address of this tablet". Then at <https://entra.microsoft.com>: App registrations, your app, Authentication, "Add a platform", "Mobile and desktop applications", paste the address under "Custom redirect URIs", save. Then do the same three steps as on the laptop.
-  - The address belongs to one app and one signing key. The final app has another one than development builds, so do this with the final app. (Stage 7 writes the exact address here.)
+  - The address belongs to one app and one signing key. The final app has another one than development builds, so do this with the final app. The final app's address is `msauth://app.notetaking.personal/xA4rps%2FW5EGrV35i%2FxwWRecMbfs%3D`
 - [ ] If "Test connection" says that public client flows must be allowed: Authentication, Advanced settings, "Allow public client flows", Yes.
 - [ ] Never paste the client ID into the chat or into a file of the repository.
 
-## Before the first release
+## Before the first release on GitHub
+
+Both apps can already be installed without this (see "Installing"). This part makes updates arrive by themselves.
 
 - [ ] Confirm the application ID `app.notetaking.personal`. It can never change after the first real install.
-- [ ] Add the GitHub secrets. Claude Code lists the names and where each value is.
-- [ ] Back up the signing key from `secrets/` in two safe places.
-- [ ] Create the free Android "limited distribution" account, register the app and approve the tablet.
+- [ ] **Back up the folder `secrets/`** (on this computer, not in the repository) in two safe places, for example a USB stick and a password manager: `release.keystore`, `release.password` and `update-key.pem`. Without the keystore the tablet app can never be updated again without uninstalling it. Without `update-key.pem` the apps no longer accept updates.
+- [ ] Add three secrets to the repository: github.com, your repository, Settings, "Secrets and variables", "Actions", "New repository secret".
+  - `ANDROID_KEYSTORE_BASE64`: run `[Convert]::ToBase64String([IO.File]::ReadAllBytes("secrets\release.keystore")) | Set-Clipboard` in PowerShell in this folder, then paste.
+  - `ANDROID_KEYSTORE_PASSWORD`: the content of `secrets\release.password`.
+  - `UPDATE_KEY`: the whole content of `secrets\update-key.pem`, with its first and last line.
+- [ ] Then tell Claude Code to publish. It pushes a tag such as `v0.9.0`, and GitHub builds, signs and publishes both apps.
+- [ ] Android developer verification. Not needed yet: installing APK files directly is not affected today, and the rules reach Europe in 2027 or later, without an exact date so far (read on 2026-12-27). When the time comes, the "limited distribution" account is free and needs no ID: <https://android.google.com/developerconsole>, choose limited distribution, register the package `app.notetaking.personal` with the SHA-256 fingerprint below, and approve the tablet.
+  `00:C0:B0:32:60:51:61:4C:B9:E4:C4:04:24:AC:EE:1F:8E:2C:EA:0A:B8:9F:7F:71:7B:BF:0D:43:A7:A2:02:1E`
+
+## Installing
+
+- [ ] **Laptop:** unpack `notetaking-app-windows-<version>.zip` to a folder that OneDrive does not sync, for example `C:\Notes`, and start `Notetaking App.exe`. Windows may show "Windows protected your PC", because the app is not signed by a paid certificate: "More info", "Run anyway". Everything the app writes stays in its folder `data`.
+- [ ] **Tablet:** copy `notetaking-app-android-<version>.apk` to the tablet, open it in "My Files" and allow installing from there. For the first update inside the app, Android asks once more for the app itself.
 
 ## Tests on real devices
 

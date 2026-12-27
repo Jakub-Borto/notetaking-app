@@ -3,6 +3,7 @@ package app.notetaking.android
 import android.app.Application
 import android.os.Build
 import android.os.Looper
+import app.notetaking.application.NoUpdates
 import app.notetaking.application.Prefs
 import app.notetaking.application.errors.AppInfo
 import app.notetaking.application.errors.ErrorCenter
@@ -13,6 +14,7 @@ import app.notetaking.data.secrets.androidSecrets
 import app.notetaking.data.storage.AndroidConnections
 import app.notetaking.data.storage.OpenedStore
 import app.notetaking.data.storage.StoreFiles
+import app.notetaking.data.update.*
 import app.notetaking.ui.screens.AppModel
 import app.notetaking.ui.screens.Services
 import app.notetaking.ui.screens.asPng
@@ -20,6 +22,7 @@ import app.notetaking.ui.screens.fontFile
 import io.ktor.client.*
 import io.ktor.client.engine.okhttp.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -51,11 +54,15 @@ class NotesApp : Application() {
         opening = scope.async(Dispatchers.IO) { errors.readSystemCrashes(this@NotesApp); files.open() }
     }
 
-    /** Null when the notes cannot be opened. The error is on the screen then. */
-    suspend fun model(): AppModel? {
-        model?.let { return it }
+    private val making = kotlinx.coroutines.sync.Mutex()
+    /**
+     * Null when the notes cannot be opened. The error is on the screen then. The screen and the activity ask at the
+     * same time, and there must only ever be one model and one sync for the notes.
+     */
+    suspend fun model(): AppModel? = model ?: making.withLock { model ?: make() }
+
+    private suspend fun make(): AppModel? {
         val opened = try { opening.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { errors.report(e, "The notes could not be opened.", "opening the database", "Nothing was changed or deleted."); return null }
-        model?.let { return it }
         val cores = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 4)
         val workers = Executors.newFixedThreadPool(cores) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "drawing") }.asCoroutineDispatcher()
         val prefs = Prefs(opened.store); val store = HashedFiles(File(filesDir, "files"), Dispatchers.IO); val secrets = withContext(Dispatchers.IO) { androidSecrets(this@NotesApp) }
@@ -66,9 +73,13 @@ class NotesApp : Application() {
             else OneDriveAccount(secrets, HttpClient(OkHttp), Dispatchers.IO, redirectAddress(this@NotesApp), { TabletAccount(this@NotesApp, it) { platform.current } }) }
         val version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         lateinit var m: AppModel
+        val updates = BuildConfig.UPDATES.takeIf { it.isNotEmpty() }?.let { url ->
+            val installer = ApkInstaller(this, { platform.current }) { files.updateBackup(opened.store, "before-update") }
+            Updater(version, BuildConfig.VERSION_CODE, url, HttpClient(OkHttp), File(cacheDir, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }
+        }
         val sync = oneDrive(opened.store, store, prefs, account, tasks, File(filesDir, "tmp").path, { "Tablet" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> m.scope.launch { m.fileArrived(f) } }
         m = AppModel(Services(opened.store, prefs, errors, platform, platform, System::currentTimeMillis, store,
-            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), sync, workers, cores), scope)
+            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), sync, updates ?: NoUpdates, null, workers, cores), scope)
         model = m
         m.start(); sync.start()
         opened.recovery?.let { r -> errors.report(IllegalStateException("Damaged database: ${r.cause}. Restored from ${r.backup ?: "nothing"}, rescued ${r.rescued} operations, damaged file kept in ${r.keptIn}"), "The file with your notes was damaged.", "opening the database", "Everything that could be read was brought back. The damaged file was kept.") }

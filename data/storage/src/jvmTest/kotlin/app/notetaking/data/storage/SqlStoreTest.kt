@@ -18,9 +18,10 @@ class TestStore(val folder: File = Files.createTempDirectory("store").toFile(), 
     val files = StoreFiles(folder, ::JdbcConnections, writing, reading) { now }
     var opened = files.open(); private set
     val store get() = opened.store
+    fun reopenClosed() { opened = files.open() }
     fun reopen() { store.close(); opened = files.open() }
     /** The visible state, read back from the disk. */
-    fun picture(): String = runBlocking(writing) { SimDevice("x", { now }, SqlTables(app.notetaking.data.storage.db.NotesDb(JdbcConnections(files.database).reader())), { Seen() }).picture() }
+    fun picture(): String = runBlocking(writing) { val open = JdbcConnections(files.database).reader(); try { SimDevice("x", { now }, SqlTables(app.notetaking.data.storage.db.NotesDb(open)), { Seen() }).picture() } finally { open.close() } }
     override fun close() { store.close(); writing.close(); reading.close(); folder.deleteRecursively() }
 }
 
@@ -28,6 +29,14 @@ class SqlStoreTest {
     private fun test(run: suspend CoroutineScope.(TestStore) -> Unit) = TestStore().use { runBlocking { run(it) } }
     private val note = listOf(nodeDraft("n", Change.NodeCreate(NodeType.Note, null, "Note")), Draft("n", "p", "p", Change.PageCreate("i", PageType.Custom, Edits.firstRect(PageType.Custom))))
     private fun line(id: Id, y: Int) = Draft("n", "p", id, Change.ObjectAdd(y.toLong(), stroke(0, y, 40, 5000, y, 40)))
+
+    @Test fun `INST-6 when a newer version changed the database but did not start, the backup from before comes back`() = test { t ->
+        t.store.commit(note); t.store.commit(listOf(line("a", 100))); val before = t.picture(); t.files.updateBackup(t.store, "before-update"); t.store.close()
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${t.files.database.path}").use { c -> c.createStatement().use { it.execute("DROP TABLE object"); it.execute("PRAGMA user_version = 999") } }
+        assertFails { t.files.open() }; t.files.undoMigration(); t.reopenClosed(); assertEquals(before, t.picture()); assertNull(t.store.findDamage())
+        // Without a change of the format nothing is touched.
+        t.store.commit(listOf(line("b", 200))); t.store.close(); t.files.undoMigration(); t.reopenClosed(); assertEquals(2, t.store.objects("p").size)
+    }
 
     @Test fun `SYNC-1 a snapshot in portions gives an empty database everything`() = test { a ->
         a.store.commit(note); repeat(20) { a.store.commit(listOf(line("l$it", 100 * it))) }; a.store.commit(listOf(Draft("n", "p", "i", Change.ObjectAdd(1, Content(image = Image(FileRef("abc", 5, "png"), app.notetaking.domain.geometry.IntRect(0, 0, 10, 10)))))))

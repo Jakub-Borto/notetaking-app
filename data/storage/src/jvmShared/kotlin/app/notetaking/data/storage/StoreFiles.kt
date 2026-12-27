@@ -52,6 +52,17 @@ class StoreFiles(
         if (version in 1 until NotesDb.Schema.version) backup("update-${nowMs()}-format$version")
     }
 
+    /**
+     * After a new version has changed the format of the database but did not start: the backup from just before it.
+     * Nothing can be lost, because nobody could write with the new version.
+     */
+    fun undoMigration() {
+        if (!database.exists() || userVersion(database) <= NotesDb.Schema.version) return
+        val copy = backups.listFiles { f -> f.name.startsWith("update-") && f.name.endsWith(".db") }.orEmpty().sortedDescending().firstOrNull { userVersion(it) <= NotesDb.Schema.version } ?: return
+        for (end in listOf("-wal", "-shm")) File(database.path + end).delete()
+        val part = File(folder, "notes.part"); copy.copyTo(part, true); java.nio.file.Files.move(part.toPath(), database.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
+
     private fun userVersion(file: File): Long = connect(file).reader().run { try { long("PRAGMA user_version") } finally { close() } }
 
     /**

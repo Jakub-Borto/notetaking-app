@@ -14,6 +14,8 @@ dependencies {
     implementation(project(":data:pdf"))
     implementation(project(":data:secrets"))
     implementation(project(":data:onedrive"))
+    implementation(project(":data:update"))
+    testImplementation(kotlin("test"))
     implementation(libs.ktor.client.java)
     implementation(libs.compose.foundation)
     implementation(compose.desktop.currentOs)
@@ -22,14 +24,16 @@ dependencies {
 
 /** Development builds have another name and data folder, so they never touch real notes (INST-8). */
 val release = providers.gradleProperty("release").isPresent
-val appVersion = providers.gradleProperty("appVersion").getOrElse("0.1.0")
-val appBuild = providers.gradleProperty("appBuild").getOrElse("1")
+val appVersion = providers.gradleProperty("appVersion").get()
+val appBuild = buildNumber(appVersion).toString()
+/** The public releases page. Development builds have no updates unless a page is given, for trying it out. */
+val updates = providers.gradleProperty("updates").getOrElse(if (release) releasesPage() else "")
 val appName = if (release) "Notetaking App" else "Notetaking App (dev)"
 
 compose.desktop {
     application {
         mainClass = "app.notetaking.desktop.MainKt"
-        jvmArgs += listOf("-Xmx2g", "-XX:+UseZGC", "-Dfile.encoding=UTF-8", "-Dapp.version=$appVersion", "-Dapp.build=$appBuild", "-Dapp.release=$release")
+        jvmArgs += listOf("-Xmx2g", "-XX:+UseZGC", "-XX:-UsePerfData", "-Dfile.encoding=UTF-8", "-Dapp.version=$appVersion", "-Dapp.build=$appBuild", "-Dapp.release=$release", "-Dapp.updates=$updates")
         nativeDistributions {
             packageName = appName
             packageVersion = appVersion
@@ -45,3 +49,24 @@ tasks.register<JavaExec>("drive") {
     jvmArgs("-Xmx2g", "-Dfile.encoding=UTF-8", "-Dapp.version=$appVersion", "-Dapp.data=${layout.buildDirectory.dir("drive-data").get().asFile.path}")
     providers.gradleProperty("fake").orNull?.let { environment("NOTES_FAKE_CLOUD", it) }
 }
+
+/**
+ * The finished folder (INST-1): the .exe, a small file that says which version it starts, and that version.
+ * See `Versions` in data/update for how an update uses this.
+ */
+val portable = tasks.register<Sync>("portable") {
+    dependsOn("createDistributable")
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/$appName"); val to = layout.buildDirectory.dir("portable/$appName"); val home = "versions/$appVersion"
+    from(image) { include("*.exe") }
+    from(image) { include("app/.jpackage.xml") }
+    from(image) { include("app/**", "runtime/**"); exclude("app/*.cfg", "app/.jpackage.xml"); into(home) }
+    into(to); preserve { include("data/**") }
+    val name = appName; val v = appVersion; val build = appBuild
+    doLast {
+        val old = image.get().file("app/$name.cfg").asFile.readText().replace("\r\n", "\n")
+        val cfg = old.replace("\$APPDIR", "\$ROOTDIR\\versions\\$v\\app").replace("[Application]\n", "[Application]\napp.runtime=\$ROOTDIR\\versions\\$v\\runtime\n")
+        val out = to.get().asFile; File(out, "app/$name.cfg").writeText(cfg); File(out, "$home/launch.cfg").writeText(cfg)
+        File(out, "$home/info.json").writeText("""{"version":"$v","build":$build,"schema":1}""")
+    }
+}
+tasks.register<Zip>("portableZip") { dependsOn(portable); from(layout.buildDirectory.dir("portable")) { include("$appName/**"); exclude("$appName/data/**") }; archiveFileName.set("notetaking-app-windows-$appVersion.zip"); destinationDirectory.set(layout.buildDirectory.dir("release")) }

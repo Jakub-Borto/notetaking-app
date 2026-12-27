@@ -54,6 +54,9 @@ fun Sidebar(m: AppModel, modifier: Modifier = Modifier) {
                 Tree(m, library, null, 0, false, drag)
             }
             Spacer(Modifier.height(8.dp)); Line(); Spacer(Modifier.height(8.dp))
+            if (m.s.updates.state.collectAsState().value is app.notetaking.application.UpdateState.Ready) Pressable({ updateDialog(m) }, Modifier.fillMaxWidth().heightIn(min = MinTouch), "Update ready", align = Alignment.CenterStart) {
+                Row(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(Icons.Download, 20.dp, Colors.Ok); Label("Update ready", weight = FontWeight.Bold) }
+            }
             PlaceRow(m, Place.Bin, Icons.Trash2, "Bin", if (m.binItems.isEmpty()) "" else m.binItems.size.toString())
             PlaceRow(m, Place.Settings, Icons.Settings, "Settings")
             PlaceRow(m, Place.Help, Icons.CircleQuestionMark, "Help")

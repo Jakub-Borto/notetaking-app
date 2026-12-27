@@ -14,7 +14,7 @@ class Droid:
         self.base = [ADB] + (["-s", serial] if serial else [])
         os.makedirs(SHOTS, exist_ok=True)
     def adb(self, *a, input=None, binary=False):
-        r = subprocess.run(self.base + list(a), input=input.encode() if input else None, capture_output=True)
+        r = subprocess.run(self.base + list(a), input=input.encode() if input else None, capture_output=True, timeout=90)
         return r.stdout if binary else (r.stdout + r.stderr).decode(errors="replace")
     def sh(self, *lines): return self.adb("shell", input="\n".join(lines) + "\nexit\n")
     def install(self, apk): return self.adb("install", "-r", "-g", os.path.join(ROOT, apk)).strip().splitlines()[-1]

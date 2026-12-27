@@ -24,8 +24,13 @@ A new session continues from here. Read CLAUDE.md first.
 | 4 Writing | done: pages, resizing, pens, eraser, lasso, shapes, quick shapes, snapping, text, images, clipboard, history, detail levels. Speed is measured in stage 10 |
 | 5 PDFs and slides | done: import, slide panel, writing on slides and whole PDFs, export with vector ink and selectable text |
 | 6 OneDrive | done against a pretended OneDrive. **The real one was never used yet**: the user has to connect it (HUMAN_TODO.md) |
-| 7 Installing and updating | in progress |
-| 8 to 10 | not started |
+| 7 Installing and updating | done: portable Windows folder, signed APK, signed updates, return to the previous version. The release workflow has never run, because it needs three secrets from the user (HUMAN_TODO.md) |
+| 8 Lecture tools | in progress |
+| 9 to 10 | not started |
+
+## Real notes
+
+**From here on the app can be used for real notes**, on one device. Stages 2 and 6 pass all their tests, and every day a backup is made on the device. Until OneDrive was connected and tried for real (HUMAN_TODO.md), keep paper or another copy of anything important, because the second copy does not exist yet.
 
 ## What was tested, and how
 
@@ -34,6 +39,7 @@ A new session continues from here. Read CLAUDE.md first.
 - **Screens:** `ui/screens` runs the real app without a window (real database) and uses it with mouse and keyboard: `scripts/t.sh :ui:screens`. Pictures land in `build/pictures`.
 - **PDF:** rotated pages, crop boxes, mixed sizes, protected and damaged files, 200 pages. The exported page and the screen differ in 0.005% of the pixels (Windows).
 - **OneDrive:** the real HTTP client against a pretended server that cuts connections, limits and forgets (`:data:onedrive`). 400 random histories with failures and restarts per run. The user's own test case (MERGE-10) by hand with the real Windows app and the emulator. Not tested: Microsoft's real servers and the real sign-in.
+- **Updating:** by hand with real files on Windows (0.7.0 to 0.7.1, and a broken version that was rolled back, `scripts/try_update.py`) and on the emulator (0.9.0 to 0.9.1, `scripts/try_update_tablet.py`). Notes stayed, a backup was made. `scripts/try_portable.ps1` shows that the Windows app leaves nothing outside its folder.
 - **Pen:** on the emulator with a virtual stylus. On the real tablet by the user (HUMAN_TODO.md).
 
 ## Decisions that differ from ARCHITECTURE.md

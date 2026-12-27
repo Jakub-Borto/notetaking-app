@@ -139,3 +139,11 @@ fun warnIfNotSynced(m: AppModel) {
     val text = "Your notes have not synced for ${(m.s.nowMs() - since) / 86_400_000} days." + if (m.s.platform.isTablet) " Uninstalling the app would delete everything that isn’t in OneDrive." else " The newest work is only on this laptop."
     if (a.isConnected.value) m.toasts.show(text, "Sync now") { syncNow(m, null, "all") } else m.toasts.show(text, "Connect") { m.go(Place.Settings) }
 }
+
+/** Syncing a database that is in use can damage it (INST-2). */
+@androidx.compose.runtime.Composable
+fun PlaceWarning(folder: String, close: () -> Unit) = AppDialog("Please move the app’s folder", close, buttons = { AppButton("Understood", close, kind = ButtonKind.Primary) }) {
+    Label("The app is inside a folder that OneDrive syncs. OneDrive copies the file with your notes while it is being written, and that can damage it.", lineHeight = 24.sp)
+    Quiet(folder, maxLines = 3)
+    Label("Close the app and move its whole folder somewhere else, for example to C:\\Notes. Your notes move with it. They still sync, because the app does that by itself.", lineHeight = 24.sp)
+}
