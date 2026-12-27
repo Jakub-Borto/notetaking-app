@@ -71,6 +71,7 @@ Not possible yet: killing the app during a change of the database format, becaus
 
 - An infinite whiteboard: a surface without edges that goes on in every direction. To settle first: a kind of note of its own or a page type next to A4 and endless, and how it is exported as a PDF.
 - The Back button goes up one level (note, lecture, folder, folder above, Home) instead of to the place that was open before. This changes NAV-5, NAV-6 and NAV-9. To settle first: where Back leads from Bin, Settings and Help (probably Home), and that Android's own Back does the same.
+- The user can change the order of folders. Today everything is sorted by name (NAV-2). Plan: drag a folder between two others in the hierarchy; dropping it on a folder still moves it inside (NAV-11). The order syncs to both devices. Folders that were never moved, and lectures, stay sorted by name unless the user wants otherwise.
 
 **Prompts:** the user wants one prompt for now. Before flashcards and quizzes are built, look with them at what an API would cost (about 10 dollars a month is fine). If it is too expensive, there will be three kinds of prompts. See docs/IDEAS.md.
 
