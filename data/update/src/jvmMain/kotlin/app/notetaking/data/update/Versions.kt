@@ -55,7 +55,7 @@ class Versions(private val root: File, private val name: String) {
     private fun replace(f: File, b: ByteArray) { val part = File(f.path + ".part"); part.outputStream().use { it.write(b); it.fd.sync() }; Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
 
     /** Only the current and the previous version stay. */
-    fun tidy() { val keep = setOfNotNull(current, previous); if (current == null) return; File(root, "versions").listFiles()?.forEach { if (it.name !in keep) it.deleteRecursively() } }
+    fun tidy() { val keep = setOfNotNull(current, previous); if (current == null) return; File(root, "versions").listFiles()?.forEach { if (it.name !in keep) { it.walk().forEach { f -> f.setWritable(true) }; it.deleteRecursively() } } }
 }
 
 /** Starts another version and makes sure that it really works. */

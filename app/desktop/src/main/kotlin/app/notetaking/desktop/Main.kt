@@ -44,6 +44,7 @@ fun thread(name: String, priority: Int = Thread.NORM_PRIORITY) = Executors.newSi
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    StartTimes.mark("Java is running")
     val folders = Folders.find()
     // Libraries unpack their native parts. All of it stays inside the app's folder.
     folders.useForEverything()
@@ -57,9 +58,13 @@ fun main() {
     errors.catchEverything(null)
     readNativeCrashes(folders.logs, errors)
 
+    StartTimes.mark("only instance")
+    // The parts of Java that draw take a while to load. That happens while the notes are being opened.
+    kotlin.concurrent.thread(isDaemon = true, name = "warm up") { java.awt.Toolkit.getDefaultToolkit(); java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice; org.jetbrains.skia.Paint().close() }
     val files = StoreFiles(File(folders.data, "notes"), ::JdbcConnections, thread("writing"), thread("reading"), System::currentTimeMillis)
     val opened = try { runBlocking(Dispatchers.IO) { files.open() } } catch (e: Exception) { errors.report(e, "The notes could not be opened.", "opening the database", "Nothing was changed or deleted."); null }
 
+    StartTimes.mark("notes are open")
     application(exitProcessOnExit = true) {
         val scope = rememberCoroutineScope()
         val state = rememberWindowState(size = DpSize(1280.dp, 800.dp), position = WindowPosition(androidx.compose.ui.Alignment.Center))
@@ -96,7 +101,7 @@ fun main() {
             }
             /** Nothing may use the database any more when it is closed. */
             suspend fun closeNotes() { model.finish(); withTimeoutOrNull(10_000) { tasks.coroutineContext.job.cancelAndJoin() }; opened.store.close() }
-            var visible by remember { mutableStateOf(true) }; var closing by remember { mutableStateOf<Job?>(null) }
+            var visible by remember { mutableStateOf(!QuickStart.isTraining) }; var closing by remember { mutableStateOf<Job?>(null) }
             fun close() { closing = model.run("The notes could not be saved before closing.", "closing the app") { if (model.saveEverything()) {
                 // The window is gone at once, and the last changes still get a few seconds to reach OneDrive.
                 visible = false; withTimeoutOrNull(15_000) { model.s.sync.leaving() }
@@ -111,13 +116,13 @@ fun main() {
                 RestartWindow(r.version); return@CompositionLocalProvider
             }
             Window(::close, state, visible, title = APP_NAME, icon = icon) {
-                window.minimumSize = Dimension(560, 480)
+                window.minimumSize = Dimension(560, 480); remember { StartTimes.mark("window is there") }
                 platform.window = window
                 DisposableEffect(Unit) { val l = object : java.awt.event.WindowAdapter() { override fun windowActivated(e: java.awt.event.WindowEvent) = model.cameBack() }; window.addWindowListener(l); onDispose { window.removeWindowListener(l) } }
                 LaunchedEffect(Unit) {
                     single.onWake { closing?.cancel(); visible = true; window.toFront(); window.requestFocus() }
                     model.start()
-                    launch { snapshotFlow { model.ready }.first { it }; withContext(Dispatchers.IO) { Restart.sayStarted(folders.data, System.getProperty("app.version", "dev")); Restart.justFailed(folders.data) }?.let { v -> if (v != System.getProperty("app.version")) updateFailedDialog(model, v) }; delay(60_000); withContext(Dispatchers.IO) { folders.versions?.tidy() } }
+                    launch { snapshotFlow { model.ready }.first { it }; if (QuickStart.isTraining) { QuickStart.draw(model); close(); return@launch }; withFrameNanos {}; StartTimes.mark("Home can be used"); withContext(Dispatchers.IO) { StartTimes.write(File(folders.logs, "start-times.txt")); Restart.sayStarted(folders.data, System.getProperty("app.version", "dev")); Restart.justFailed(folders.data) }?.let { v -> if (v != System.getProperty("app.version")) updateFailedDialog(model, v) }; delay(60_000); withContext(Dispatchers.IO) { folders.versions?.tidy(); QuickStart.prepare(folders.data, System.getProperty("app.version", "dev")) } }
                     opened.recovery?.let { r -> errors.report(IllegalStateException("Damaged database: ${r.cause}. Restored from ${r.backup ?: "nothing"}, rescued ${r.rescued} operations, damaged file kept in ${r.keptIn}"), "The file with your notes was damaged.", "opening the database", "Everything that could be read was brought back${if (r.backup != null) " from the last backup and from the damaged file" else ""}. The damaged file was kept.") }
                     model.run("The backup could not be made.", "making the daily backup") { files.dailyBackup(opened.store) }
                     model.run("The check of the database could not run.", "checking the database") { opened.store.findDamage()?.let { throw IllegalStateException("Damaged database: $it") } }

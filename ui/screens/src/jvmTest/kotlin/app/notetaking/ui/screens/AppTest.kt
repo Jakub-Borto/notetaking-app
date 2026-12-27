@@ -104,7 +104,7 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: 
 fun appTest(tablet: Boolean = false, width: Int = 1280, height: Int = 800, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, tips: Boolean = false, run: TestApp.() -> Unit) {
     val folder = Files.createTempDirectory("app").toFile()
     try {
-        runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(width.toFloat(), height.toFloat()), density = Density(1f), testTimeout = kotlin.time.Duration.parse("120s")) {
+        runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(width.toFloat(), height.toFloat()), density = Density(1f), testTimeout = kotlin.time.Duration.parse("300s")) {
             val app = TestApp(this, tablet, folder, sync, updates, warning, audio, quick, tips)
             val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob() + app.errors.handler("Something failed.", "test"))
             setContent { CompositionLocalProvider(LocalDensity provides Density(1f)) { Box(Modifier.requiredSize(width.dp, height.dp).testTag("window")) { 

@@ -32,7 +32,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Architecture and tests
         shell: bash
-        run: set -o pipefail; ./gradlew checkArchitecture jvmTest :app:desktop:test --continue 2>&1 | tee gradle.log
+        run: set -o pipefail; ./gradlew checkArchitecture jvmTest :app:desktop:test --continue --max-workers=2 2>&1 | tee gradle.log
       - name: Failed tests, readable without signing in
         if: failure()
         shell: bash

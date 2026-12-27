@@ -67,7 +67,16 @@ val portable = tasks.register<Sync>("portable") {
     doLast {
         val old = image.get().file("app/$name.cfg").asFile.readText().replace("\r\n", "\n")
         val cfg = old.replace("\$APPDIR", "\$ROOTDIR\\versions\\$v\\app").replace("[Application]\n", "[Application]\napp.runtime=\$ROOTDIR\\versions\\$v\\runtime\n")
+            // The app starts from its stored classes, when they are there. See QuickStart.kt.
+            .trimEnd() + "\njava-options=-XX:SharedArchiveFile=\$ROOTDIR\\data\\start-$v.jsa\n"
         val out = to.get().asFile; File(out, "app/$name.cfg").writeText(cfg); File(out, "$home/launch.cfg").writeText(cfg)
+        // Java's own classes, prepared for a quick start. The build tool leaves java.exe out; QuickStart.kt needs it too.
+        val lent = File(out, "$home/runtime/bin/java.exe"); File(System.getProperty("java.home"), "bin/java.exe").takeIf { it.exists() }?.let { java ->
+            java.copyTo(lent, true)
+            for (mode in listOf("-XX:+UseCompressedOops", "-XX:-UseCompressedOops")) { val p = ProcessBuilder(lent.path, "-Xshare:dump", mode).redirectErrorStream(true).start(); val text = p.inputStream.bufferedReader().readText(); check(p.waitFor() == 0) { "The class archive could not be made:\n$text" } }
+            // Java protects these files against writing, and Windows would not let an update delete them later.
+            File(out, "$home/runtime/bin/server").listFiles()!!.forEach { it.setWritable(true) }
+        }
         File(out, "$home/info.json").writeText("""{"version":"$v","build":$build,"schema":1}""")
     }
 }
@@ -76,3 +85,4 @@ tasks.register<Zip>("portableZip") { dependsOn(portable); from(layout.buildDirec
 /** Prints the libraries inside this app, for scripts/gen-licenses.py. */
 val libraries = configurations.named("runtimeClasspath").flatMap { it.incoming.artifacts.resolvedArtifacts }.map { l -> l.map { it.id.componentIdentifier.displayName }.filter { ':' in it && !it.startsWith("project") }.sorted().distinct() }
 tasks.register("listLibraries") { val l = libraries; inputs.property("l", l); doLast { l.get().forEach { println("LIB $it") } } }
+
