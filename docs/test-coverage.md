@@ -245,6 +245,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | INST-6 An update never touches data. Notes are backed up first. If the new version does not … | SqlStoreTest: when a newer version changed the database but did not start, the backup from before comes back<br>UpdateTest: a version is unpacked next to the old one and switched in one step<br>UpdateTest: killing the app during an update always leaves a complete version<br>UpdateTest: when the new version does not start, the old one comes back<br>UpdateUiTest: an update is offered and installed only when the user says so<br>By hand: `scripts/try_update.py` and `scripts/try_update_tablet.py` |
 | INST-7 Downloads are verified before installing. | UpdateTest: a new version is downloaded, verified and offered<br>UpdateTest: nothing with a wrong signature or a wrong content is installed<br>UpdateTest: the key in the app is a valid one |
 | INST-8 Development builds use a different application ID, name and data folder, so they never … | RequirementsTest: private storage, own development builds, and releases only from a tag |
+| INST-9 After an update, the app says once that it worked and which version is running now. | UpdateUiTest: after an update the app says once that it worked |
 
 ## PERF
 

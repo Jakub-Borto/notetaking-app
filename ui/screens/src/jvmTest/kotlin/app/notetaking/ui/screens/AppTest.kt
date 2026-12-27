@@ -109,12 +109,13 @@ fun appTest(tablet: Boolean = false, width: Int = 1280, height: Int = 800, sync:
             val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob() + app.errors.handler("Something failed.", "test"))
             setContent { CompositionLocalProvider(LocalDensity provides Density(1f)) { Box(Modifier.requiredSize(width.dp, height.dp).testTag("window")) { 
                 val frames = androidx.compose.runtime.rememberCoroutineScope()
-                androidx.compose.runtime.remember { app.model = AppModel(app.services, CoroutineScope(frames.coroutineContext + SupervisorJob() + app.errors.handler("Something failed.", "test"))); app.model.start(); 0 }
+                androidx.compose.runtime.remember { app.model = AppModel(app.services, CoroutineScope(frames.coroutineContext + SupervisorJob() + app.errors.handler("Something failed.", "test")))
+                    // Before the start: afterwards the app writes its settings itself, and a test that blocks this thread would wait for it forever. The welcome and the tips have their own test.
+                    if (!tips) runBlocking { app.services.prefs.update { it.copy(tipsSeen = TIPS.keys, firstStartDone = true, lastVersion = updates.version) } }
+                    app.model.start(); 0 }
                 App(app.model)
             } } }
             app.until("the app is ready") { app.model.ready }
-            // The welcome and the tips have their own test.
-            if (!tips) { runBlocking { app.services.prefs.update { it.copy(tipsSeen = TIPS.keys, firstStartDone = true) } }; app.test.runOnIdle { if (sync.account != null) app.model.dialog = null; app.model.tip = null } }
             try { app.run(); app.errors.shown.value?.let { throw AssertionError(it.report.asText()) }; assertNull(app.errors.shown.value) } catch (e: Throwable) { app.failed = true; throw e } finally { app.close(); scope.cancel() }
         }
     } finally { folder.deleteRecursively() }

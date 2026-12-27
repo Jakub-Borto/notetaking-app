@@ -85,6 +85,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
             shown()
             s.bin.purgeOld(); refreshBin()
             if (!s.prefs.settings.value.firstStartDone) welcomeDialog(this@AppModel)
+            sayUpdated(this@AppModel)
             s.placeWarning?.let { w -> show { close -> PlaceWarning(w, close) } }
             delay(3000); warnIfNotSynced(this@AppModel)
         }

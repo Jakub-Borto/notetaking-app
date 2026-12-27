@@ -250,6 +250,7 @@ This matters a lot to the user, who will copy errors to Claude Code to fix them.
 - **INST-6** An update never touches `data`. Notes are backed up first. If the new version does not start, Windows returns to the previous one, and "Go back to previous version" is available in Settings.
 - **INST-7** Downloads are verified before installing.
 - **INST-8** Development builds use a different application ID, name and data folder, so they never touch real notes.
+- **INST-9** After an update, the app says once that it worked and which version is running now.
 
 ## 15. Speed
 

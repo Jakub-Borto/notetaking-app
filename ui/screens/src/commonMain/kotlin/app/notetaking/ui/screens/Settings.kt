@@ -158,6 +158,23 @@ private fun goBackDialog(m: AppModel): Unit = m.show { close ->
 
 private fun restartInto(m: AppModel, change: suspend () -> Unit) = m.run("The update could not be installed.", "installing an update") { if (m.s.audio?.recorder?.state?.value != null) m.toasts.show("Stop the recording first.") else if (m.saveEverything()) change() else m.toasts.show("Something is not saved yet. Please try again in a moment.") }
 
+/** Says once that an update worked (INST-9). Not after the first start, and not after going back to an older version. */
+suspend fun sayUpdated(m: AppModel) {
+    val now = m.s.updates.version; val settings = m.s.prefs.settings.value; val old = settings.lastVersion
+    val parts = versionParts(now) ?: return
+    if (now == old) return
+    m.s.prefs.update { it.copy(lastVersion = now) }
+    val before = versionParts(old) ?: listOf(0)
+    if (settings.firstStartDone && parts.zip(before + List(parts.size) { 0 }).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } == true) m.show { close ->
+        AppDialog("The update worked", close, buttons = { AppButton("OK", close, kind = ButtonKind.Primary) }) {
+            Label("You now have version $now. Your notes are just as you left them.", lineHeight = 24.sp)
+        }
+    }
+}
+
+/** Null for a development version without numbers. */
+private fun versionParts(v: String): List<Int>? = v.split('.').map { it.toIntOrNull() ?: return null }
+
 /** The new version did not start and the old one is back (INST-6). */
 fun updateFailedDialog(m: AppModel, version: String): Unit = m.show { close ->
     AppDialog("The update did not work", close, buttons = { AppButton("OK", close, kind = ButtonKind.Primary) }) {

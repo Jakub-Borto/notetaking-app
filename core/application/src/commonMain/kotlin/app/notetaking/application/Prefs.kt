@@ -28,6 +28,8 @@ data class DeviceSettings(
     val expanded: Set<Id> = emptySet(),
     val tipsSeen: Set<String> = emptySet(),
     val firstStartDone: Boolean = false,
+    /** The version that ran last on this device. Empty before 0.9.1. */
+    val lastVersion: String = "",
     val navigation: Navigation = Navigation(),
 )
 
