@@ -1,0 +1,99 @@
+package app.notetaking.application
+
+import app.notetaking.domain.edit.Edits
+import app.notetaking.domain.model.*
+
+/** Creating, naming, moving and deleting folders, lectures, notes and everything else in the hierarchy. */
+class Organizer(private val store: Store, private val nowMs: () -> Long) {
+    private val library get() = store.library.value
+
+    private suspend fun create(c: Change.NodeCreate, vararg more: (Id) -> Draft): Id {
+        val id = newId()
+        store.commit(listOf(nodeDraft(id, c.copy(createdMs = nowMs()))) + more.map { it(id) })
+        return id
+    }
+
+    suspend fun folder(name: String, parent: Id?, color: String) = create(Change.NodeCreate(NodeType.Folder, parent, name.trim().ifEmpty { "New folder" }, color))
+    suspend fun lecture(name: String, parent: Id?) = create(Change.NodeCreate(NodeType.Lecture, parent, name.trim().ifEmpty { "New lecture" }))
+    /** A note of type "Slides" starts with no pages (PDF-2). */
+    suspend fun note(name: String, parent: Id?, first: PageType): Id = create(
+        Change.NodeCreate(NodeType.Note, parent, name.trim().ifEmpty { "New note" }),
+        *(if (first == PageType.Slide) emptyArray() else arrayOf<(Id) -> Draft>({ note -> val p = newId(); Draft(note, p, p, Change.PageCreate(Order.between(null, null, store.device.take(3)), first, Edits.firstRect(first))) })),
+    )
+    suspend fun file(type: NodeType, name: String, parent: Id?, file: FileRef) = create(Change.NodeCreate(type, parent, name, file = file))
+    suspend fun aiNote(title: String, parent: Id, text: String) = create(Change.NodeCreate(NodeType.AiNote, parent, title.trim().ifEmpty { "AI note" }, text = text))
+    suspend fun savedShape(name: String, objects: List<Content>) = create(Change.NodeCreate(NodeType.Shape, null, name, objects = objects))
+
+    suspend fun rename(id: Id, name: String) { if (name.isNotBlank() && library[id]?.name != name.trim()) store.commit(listOf(nodeDraft(id, Change.NodeName(name.trim())))) }
+    suspend fun color(id: Id, color: String) { store.commit(listOf(nodeDraft(id, Change.NodeColor(color)))) }
+    /** An empty prompt removes it (ORG-6). */
+    suspend fun prompt(id: Id, prompt: String) { store.commit(listOf(nodeDraft(id, Change.NodePrompt(prompt.trim().ifEmpty { null })))) }
+    suspend fun aiText(id: Id, text: String) { library[id]?.let { n -> store.commit(listOf(nodeDraft(id, Change.TextSet(RichText(text), n.text.versions.keys.toList())))) } }
+
+    /** Where [n] can go. A lecture holds notes and files, never folders or other lectures, and nothing goes into itself (NAV-11). */
+    fun canMove(n: NodeState, to: NodeState?): Boolean = when {
+        library.parentOf(n)?.id == to?.id -> false
+        to == null -> n.type == NodeType.Folder || n.type == NodeType.Lecture || n.type == NodeType.Note
+        library.path(to).any { it.id == n.id } -> false
+        to.type == NodeType.Folder -> n.type == NodeType.Folder || n.type == NodeType.Lecture || n.type == NodeType.Note
+        to.type == NodeType.Lecture -> n.type != NodeType.Folder && n.type != NodeType.Lecture
+        else -> false
+    }
+    suspend fun move(id: Id, to: Id?) { val n = library[id] ?: return; if (canMove(n, library[to])) store.commit(listOf(nodeDraft(id, Change.NodeMove(to)))) }
+
+    // ---- the bin
+
+    suspend fun delete(id: Id) { store.commit(listOf(nodeDraft(id, Change.Bin(true, nowMs())))) }
+
+    /** Back to its place on both devices. When a folder above is in the bin too, it comes back as well (BIN-2). */
+    suspend fun restore(id: Id) {
+        val n = library.all[id] ?: return
+        store.commit(library.path(n).filter { it.isBinned }.map { nodeDraft(it.id, Change.Bin(false, nowMs())) })
+    }
+    suspend fun restorePage(p: PageState) {
+        val note = library.all[p.note]
+        store.commit(listOf(pageDraft(p, Change.Bin(false, nowMs()))) + note?.let(library::path).orEmpty().filter { it.isBinned }.map { nodeDraft(it.id, Change.Bin(false, nowMs())) })
+    }
+}
+
+/** One line in the bin. */
+class BinItem(val id: Id, val node: NodeState?, val page: PageState?, val pageNumber: Int, val daysLeft: Int)
+
+/**
+ * Knows how long things have been in the bin, and deletes them for good after 30 days (BIN-3).
+ *
+ * The time counts from when this device learned about the deletion, on its own clock, because the other device's clock
+ * can be wrong. Nothing is deleted for good while operations are missing.
+ */
+class BinKeeper(private val store: Store, private val prefs: Prefs, private val nowMs: () -> Long) {
+    private suspend fun since(ids: Collection<Id>): Map<Id, Long> {
+        val known = prefs.binnedSince()
+        val now = ids.associateWith { known[it] ?: nowMs() }
+        if (now != known) prefs.setBinnedSince(now)
+        return now
+    }
+
+    suspend fun items(): List<BinItem> {
+        val library = store.library.value; val nodes = library.bin
+        val pages = store.binnedPages().filter { p -> library.all[p.note] != null }
+        val since = since(nodes.map { it.id } + pages.map { it.id })
+        fun left(id: Id) = (DAYS - (nowMs() - since.getValue(id)) / DAY_MS).toInt().coerceIn(0, DAYS)
+        return (nodes.map { BinItem(it.id, it, null, 0, left(it.id)) to it.bin!!.value.atMs } + pages.map { p ->
+            BinItem(p.id, null, p, store.pages(p.note).count { it.isShown && PageState.PAGE_ORDER.compare(it, p) < 0 } + 1, left(p.id)) to p.bin!!.value.atMs
+        }).sortedByDescending { it.second }.map { it.first }
+    }
+
+    /** Returns how many items are gone for good now. Call at the start, once a day, and after a complete sync. */
+    suspend fun purgeOld(): Int {
+        val seen = store.seen
+        if (seen.hasGaps) return 0
+        val library = store.library.value; val old = items().filter { it.daysLeft <= 0 }
+        val drafts = old.flatMap { i ->
+            if (i.page != null) listOf(pageDraft(i.page, Change.Purge(seen))) else (listOf(i.node!!) + library.inside(i.node)).map { nodeDraft(it.id, Change.Purge(seen)) }
+        }.distinctBy { it.target }
+        store.commit(drafts)
+        return old.size
+    }
+
+    companion object { const val DAYS = 30; const val DAY_MS = 86_400_000L }
+}

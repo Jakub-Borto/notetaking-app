@@ -33,6 +33,10 @@ interface Store {
     suspend fun pages(note: Id): List<PageState>
     suspend fun page(id: Id): PageState?
     suspend fun objects(page: Id): List<ObjectState>
+    /** Changes whenever anything on the page changes. */
+    suspend fun pageVersion(page: Id): Long
+    /** Deleted pages. A page whose adding was undone is only listed when something is on it. */
+    suspend fun binnedPages(): List<PageState>
 
     /** This device's own operations with these numbers, for uploading. */
     suspend fun ownOps(fromSeq: Long, limit: Int): List<Op>

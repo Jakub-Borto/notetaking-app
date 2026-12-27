@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -62,6 +64,14 @@ fun Quiet(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) = Labe
 fun Icon(icon: ImageVector, size: Dp = 22.dp, color: Color = Colors.Text, modifier: Modifier = Modifier) =
     Image(icon, null, modifier.size(size), colorFilter = ColorFilter.tint(color))
 
+/** True while the user moves with the keyboard. Only then the focused button gets a ring. */
+class KeyboardUse { var active by mutableStateOf(false) }
+val LocalKeyboardUse = staticCompositionLocalOf { KeyboardUse() }
+
+/** Notices whether the user is using the keyboard or something else. Belongs to the outermost element. */
+fun Modifier.noticeKeyboard(use: KeyboardUse) = onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && (it.key == Key.Tab || it.key == Key.DirectionDown || it.key == Key.DirectionUp || it.key == Key.DirectionLeft || it.key == Key.DirectionRight)) use.active = true; false }
+    .pointerInput(use) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) use.active = false } }
+
 /** A press target with hover, a visible keyboard focus ring and a label for hovering and screen readers. */
 @Composable
 fun Pressable(
@@ -71,7 +81,7 @@ fun Pressable(
 ) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    val focused by source.collectIsFocusedAsState()
+    val hasFocus by source.collectIsFocusedAsState(); val focused = hasFocus && LocalKeyboardUse.current.active
     val shape = RoundedCornerShape(round)
     val line = if (hovered && hoverBorder != null && border != null) BorderStroke(border.width, hoverBorder) else border
     Box(
@@ -197,7 +207,7 @@ fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) =
 fun Slider(value: Float, onChange: (Float) -> Unit, label: String, modifier: Modifier = Modifier) {
     val now by rememberUpdatedState(onChange); val at by rememberUpdatedState(value)
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
+    val hasFocus by source.collectIsFocusedAsState(); val focused = hasFocus && LocalKeyboardUse.current.active
     BoxWithConstraints(
         modifier.height(MinTouch).hoverLabel(label)
             .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(at, 0f..1f); setProgress { now(it.coerceIn(0f, 1f)); true } }

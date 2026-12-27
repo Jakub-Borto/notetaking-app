@@ -1,0 +1,59 @@
+package app.notetaking.android
+
+import android.app.Application
+import android.os.Build
+import android.os.Looper
+import app.notetaking.application.Prefs
+import app.notetaking.application.errors.AppInfo
+import app.notetaking.application.errors.ErrorCenter
+import app.notetaking.data.files.*
+import app.notetaking.data.storage.AndroidConnections
+import app.notetaking.data.storage.OpenedStore
+import app.notetaking.data.storage.StoreFiles
+import app.notetaking.ui.screens.AppModel
+import app.notetaking.ui.screens.Services
+import kotlinx.coroutines.*
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
+
+/** One background thread with a name that says what it does. */
+fun thread(name: String, priority: Int = android.os.Process.THREAD_PRIORITY_DEFAULT) = Executors.newSingleThreadExecutor { r -> Thread({ android.os.Process.setThreadPriority(priority); r.run() }, name) }.asCoroutineDispatcher()
+
+/** Lives as long as the process, so rotating the tablet or leaving the app never closes a note. */
+class NotesApp : Application() {
+    lateinit var errors: ErrorCenter private set
+    lateinit var platform: AndroidPlatform private set
+    lateinit var files: StoreFiles private set
+    private lateinit var opening: Deferred<OpenedStore>
+    val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + errors.handler("Something in the background failed.", "running a task")) }
+    private var model: AppModel? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val info = packageManager.getPackageInfo(packageName, 0)
+        errors = ErrorCenter(
+            AppInfo(info.versionName ?: "?", info.longVersionCode.toString(), "Android ${Build.VERSION.RELEASE}", "${Build.MANUFACTURER} ${Build.MODEL}"),
+            FileReportStore(File(filesDir, "errors")), nowMs = System::currentTimeMillis, formatTime = ::formatLocalTime, newId = { UUID.randomUUID().toString().take(8) }, lock = JvmLock(),
+        )
+        errors.catchEverything(Looper.getMainLooper().thread)
+        platform = AndroidPlatform(this)
+        files = StoreFiles(File(filesDir, "notes"), { AndroidConnections(this, it.path) }, thread("writing"), thread("reading"), System::currentTimeMillis)
+        opening = scope.async(Dispatchers.IO) { errors.readSystemCrashes(this@NotesApp); files.open() }
+    }
+
+    /** Null when the notes cannot be opened. The error is on the screen then. */
+    suspend fun model(): AppModel? {
+        model?.let { return it }
+        val opened = try { opening.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { errors.report(e, "The notes could not be opened.", "opening the database", "Nothing was changed or deleted."); return null }
+        model?.let { return it }
+        val cores = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 4)
+        val workers = Executors.newFixedThreadPool(cores) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "drawing") }.asCoroutineDispatcher()
+        val m = AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), workers = workers, workerCount = cores), scope)
+        model = m
+        m.start()
+        opened.recovery?.let { r -> errors.report(IllegalStateException("Damaged database: ${r.cause}. Restored from ${r.backup ?: "nothing"}, rescued ${r.rescued} operations, damaged file kept in ${r.keptIn}"), "The file with your notes was damaged.", "opening the database", "Everything that could be read was brought back. The damaged file was kept.") }
+        m.run("The backup could not be made.", "making the daily backup") { delay(5000); files.dailyBackup(opened.store); opened.store.findDamage()?.let { throw IllegalStateException("Damaged database: $it") } }
+        return m
+    }
+}

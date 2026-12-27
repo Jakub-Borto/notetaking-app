@@ -1,0 +1,125 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.notetaking.application.Detail
+import app.notetaking.domain.ink.PenSettings
+import app.notetaking.ui.design.*
+import app.notetaking.ui.design.res.Res
+
+@Composable
+private fun SettingRow(title: String, text: String, button: @Composable () -> Unit) = Column {
+    FlowRow(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 10.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).widthIn(min = 200.dp)) { Label(title, weight = FontWeight.Bold); Quiet(text, maxLines = 3) }
+        button()
+    }
+    Line()
+}
+
+@Composable
+fun SettingsScreen(m: AppModel) = Column {
+    TopBar(m, { Title("Settings") })
+    val settings by m.s.prefs.settings.collectAsState()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).widthIn(max = 980.dp).testTag("content")) {
+        SettingRow("Pens and S Pen button", "${plural(settings.pens.size, "saved pen")}. Holding the button erases") { AppButton("Edit", { pensDialog(m) }) }
+        SettingRow("Drawing detail", "How much is simplified when you zoom out or scroll fast") {
+            Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))
+        }
+        SettingRow("Recent errors", "The last 100 error reports") { AppButton("Show", { recentErrorsDialog(m) }) }
+        SettingRow("Test the error pop-up", "Causes a real test error, so you can see what appears when something goes wrong") {
+            AppButton("Test", { m.run("This is only a test.", "testing the error pop-up") { error("Test error, caused on purpose in Settings") } })
+        }
+        SettingRow("Licenses", "The work of others that this app is built on") { AppButton("Show", { licensesDialog(m) }) }
+    }
+}
+
+fun kotlinx.coroutines.CoroutineScope.launchUpdate(m: AppModel, change: (app.notetaking.application.DeviceSettings) -> app.notetaking.application.DeviceSettings): kotlinx.coroutines.Job = m.run("The setting could not be saved.", "changing a setting") { m.s.prefs.update(change); applySettings(m) }
+
+/** Settings that open notes use at once. */
+fun applySettings(m: AppModel) { val s = m.s.prefs.settings.value; for (t in m.tabs.values) { t.controller.sensitivity = s.pressure; t.controller.eraserSize = s.eraserSize } }
+
+val PEN_COLORS = listOf(0xFF1B2233, 0xFF2456D6, 0xFFD0342C, 0xFF1E8E4E, 0xFFE07B00, 0xFF8A3FD1, 0xFFD6338A, 0xFF0F8B9D, 0xFF7A5230, 0xFF6B7384).map { it.toInt() }
+
+fun pensDialog(m: AppModel): Unit = m.show { close ->
+    val settings by m.s.prefs.settings.collectAsState()
+    AppDialog("Pens and S Pen button", close, buttons = {
+        AppButton("Add pen", { addPen(m) }, icon = Icons.Plus)
+        AppButton("Done", close, kind = ButtonKind.Primary)
+    }) {
+        Column {
+            settings.pens.forEachIndexed { i, p ->
+                Line()
+                Row(Modifier.heightIn(min = 56.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    PenLine(p, Modifier.width(60.dp)); Label(p.name, Modifier.weight(1f), maxLines = 1)
+                    AppButton("Edit", { penDialog(m, i) { pensDialog(m) } })
+                }
+            }
+        }
+        Label("Pressure sensitivity")
+        PressureTest(m)
+        Quiet("Holding the S Pen button erases. It stays an eraser until you let go and lift the pen.", maxLines = 3)
+    }
+}
+
+@Composable
+fun PenLine(p: PenSettings, modifier: Modifier = Modifier) = Box(modifier.height((p.width / 11f).coerceIn(3f, 18f).dp).clip(RoundedCornerShape(4.dp)).background(Color(p.color)).border(1.dp, if (Color(p.color).run { red + green + blue } < .9f) Colors.Quiet else Color.Transparent, RoundedCornerShape(4.dp)))
+
+fun addPen(m: AppModel) = m.scope.launchUpdate(m) { s -> val c = PEN_COLORS.firstOrNull { c -> s.pens.none { it.color == c } } ?: PEN_COLORS[0]; s.copy(pens = s.pens + PenSettings(app.notetaking.application.newId(), penName(c), c, 55)) }
+
+fun penName(color: Int) = when (color) { PEN_COLORS[0] -> "Black pen"; PEN_COLORS[1] -> "Blue pen"; PEN_COLORS[2] -> "Red pen"; PEN_COLORS[3] -> "Green pen"; PEN_COLORS[4] -> "Orange pen"; PEN_COLORS[5] -> "Purple pen"; PEN_COLORS[6] -> "Pink pen"; PEN_COLORS[7] -> "Teal pen"; PEN_COLORS[8] -> "Brown pen"; else -> "Grey pen" }
+
+/** Color and thickness of one pen. Only new ink changes (INK-3). */
+fun penDialog(m: AppModel, index: Int, after: () -> Unit = {}): Unit = m.show { close ->
+    val settings by m.s.prefs.settings.collectAsState()
+    val pen = settings.pens.getOrNull(index)
+    fun done() { close(); after() }
+    fun change(p: PenSettings) = m.scope.launchUpdate(m) { it.copy(pens = it.pens.mapIndexed { i, old -> if (i == index) p else old }) }
+    AppDialog(pen?.name ?: "Pen", ::done, buttons = {
+        if (settings.pens.size > 1) AppButton("Remove pen", { done(); m.scope.launchUpdate(m) { s -> s.copy(pens = s.pens.filterIndexed { i, _ -> i != index }, activePen = 0) } }, kind = ButtonKind.Destructive, icon = Icons.Trash2)
+        AppButton("Done", ::done, kind = ButtonKind.Primary)
+    }) {
+        if (pen == null) return@AppDialog
+        Label("Color")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (c in PEN_COLORS) Pressable({ change(pen.copy(color = c, name = penName(c))) }, Modifier.size(MinTouch), penName(c), round = 22.dp, background = Color(c), hover = Color(c), border = androidx.compose.foundation.BorderStroke(1.dp, Colors.Quiet)) { if (c == pen.color) Icon(Icons.Check, 22.dp, Color.White) }
+        }
+        Label("Thickness: ${pen.width / 100}.${(pen.width % 100 / 10)}${pen.width % 10} mm")
+        Slider((pen.width - 15) / 285f, { change(pen.copy(width = (15 + it * 285).toInt() / 5 * 5)) }, "Thickness", Modifier.fillMaxWidth())
+        Box(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(10.dp)).background(Colors.Page), Alignment.Center) { PenLine(pen, Modifier.fillMaxWidth(.7f)) }
+        Quiet("Only new writing changes. What is already on the pages stays as it is.", maxLines = 3)
+    }
+}
+
+fun recentErrorsDialog(m: AppModel): Unit = m.show { close ->
+    var open by remember { mutableStateOf<app.notetaking.application.errors.ErrorReport?>(null) }
+    val list = remember { m.errors.recent() }
+    val r = open
+    AppDialog("Recent errors", close, 860.dp, buttons = {
+        if (r != null) { AppButton("Back to the list", { open = null }); AppButton("Copy error", { m.s.reports.copy(r.asText()); m.toasts.show("Error copied. Paste it to Claude Code.") }, icon = Icons.ClipboardPaste) }
+        AppButton("Close", close, kind = ButtonKind.Primary)
+    }) {
+        if (r != null) androidx.compose.foundation.text.selection.SelectionContainer { androidx.compose.foundation.text.BasicText(r.asText(), Modifier.fillMaxWidth().background(Colors.Desk, RoundedCornerShape(10.dp)).padding(14.dp), textStyle(14.sp, lineHeight = 21.sp).copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)) }
+        else if (list.isEmpty()) Label("No errors so far.", color = Colors.Quiet)
+        else Column { for (e in list) { Line(); Pressable({ open = e }, Modifier.fillMaxWidth().heightIn(min = 56.dp), round = 6.dp, align = Alignment.CenterStart) { Column(Modifier.padding(6.dp)) { Label(e.trace.substringBefore('\n'), maxLines = 1); Quiet("${e.time}, ${e.doing}") } } } }
+    }
+}
+
+fun licensesDialog(m: AppModel): Unit = m.show { close ->
+    var text by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { text = listOf("Figtree" to "figtree", "Lucide icons" to "lucide", "Libraries" to "libraries").mapNotNull { (title, f) -> try { title + "\n\n" + Res.readBytes("files/licenses/$f.txt").decodeToString() } catch (e: org.jetbrains.compose.resources.MissingResourceException) { null } }.joinToString("\n\n\n") }
+    AppDialog("Licenses", close, 860.dp, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) { androidx.compose.foundation.text.selection.SelectionContainer { Label(text, size = 14.sp, color = Colors.Quiet, lineHeight = 20.sp) } }
+}

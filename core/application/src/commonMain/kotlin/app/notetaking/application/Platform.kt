@@ -1,0 +1,25 @@
+package app.notetaking.application
+
+/** A file the user has chosen. It was copied to [path], which the app may delete afterwards. */
+class PickedFile(val name: String, val path: String)
+
+enum class Pick { Pdf, Image, Audio }
+
+/** A finished file for the user, for example an exported PDF. */
+class OutFile(val name: String, val path: String)
+
+/** What only the tablet or only the laptop can do. */
+interface Platform {
+    val isTablet: Boolean
+    fun copyText(text: String)
+    fun copyPicture(png: ByteArray)
+    /** A picture from the system clipboard. */
+    suspend fun pastePicture(): PickedFile?
+    suspend fun pick(kind: Pick, many: Boolean = false): List<PickedFile>
+    /** Null when the device has no camera or the user cancelled. */
+    suspend fun takePhoto(): PickedFile?
+    /** The tablet opens the share menu, the laptop asks where to save. Returns a message for the user, or null when they cancelled. */
+    suspend fun deliver(files: List<OutFile>, title: String): String?
+    /** The tablet shares the files, the laptop opens the folder they are in (AI-3). */
+    suspend fun handOver(folder: String, files: List<OutFile>)
+}

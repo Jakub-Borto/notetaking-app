@@ -1,0 +1,179 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.notetaking.application.*
+import app.notetaking.domain.model.*
+import app.notetaking.ui.canvas.NoteCanvas
+import app.notetaking.ui.canvas.NoteController
+import app.notetaking.ui.canvas.Tool
+import app.notetaking.ui.design.*
+
+/** Panels next to the page. Kept per window, not per note. */
+class NotePanels { var side by mutableStateOf<String?>(null); var pages by mutableStateOf(false) }
+
+@Composable
+fun NoteScreen(m: AppModel, id: Id) {
+    val tab = m.tabs[id] ?: return; val c = tab.controller
+    val panels = remember { NotePanels() }
+    val settings by m.s.prefs.settings.collectAsState()
+    val labels = LocalHoverLabels.current
+    SideEffect { labels.drawing = c.penIsDown }
+    Column(Modifier.fillMaxSize().background(Colors.Sidebar).windowInsetsPadding(WindowInsets.safeDrawing).onPreviewKeyEvent { shortcut(m, tab, it) }) {
+        Tabs(m, id)
+        Toolbar(m, tab, panels, settings)
+        Row(Modifier.weight(1f).fillMaxWidth().background(Colors.Desk)) {
+            if (panels.pages) PageOverview(m, tab)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                key(id) { NoteCanvas(c, Modifier.fillMaxSize().testTag("canvas")) { NoteOverlay(m, tab, panels) } }
+                PageLabel(c)
+            }
+            SidePanel(m, tab, panels)
+        }
+    }
+}
+
+/** Windows shortcuts inside a note (NAV-13). */
+private fun shortcut(m: AppModel, tab: NoteTab, e: KeyEvent): Boolean {
+    if (e.type != KeyEventType.KeyDown || m.dialog != null) return false
+    val run = when {
+        e.isCtrlPressed && e.key == Key.Z && e.isShiftPressed || e.isCtrlPressed && e.key == Key.Y -> ({ redo(m, tab) })
+        e.isCtrlPressed && e.key == Key.Z -> ({ undo(m, tab) })
+        e.isCtrlPressed && e.key == Key.S -> ({ saveNow(m, tab) })
+        e.isCtrlPressed && e.key == Key.W -> ({ m.closeTab(tab.note.id) })
+        e.isCtrlPressed && e.key == Key.Tab -> ({ val t = m.nav.tabs; val i = t.indexOf(tab.note.id); m.go(Place.Note(t[(i + (if (e.isShiftPressed) t.size - 1 else 1)) % t.size])) })
+        e.key == Key.Escape && m.foldersOpen -> ({ m.foldersOpen = false })
+        else -> return false
+    }
+    run(); return true
+}
+
+fun undo(m: AppModel, tab: NoteTab) { m.run("Undo did not work.", "undo") { tab.note.undo()?.let { tab.controller.showIfHidden(it) } } }
+fun redo(m: AppModel, tab: NoteTab) { m.run("Redo did not work.", "redo") { tab.note.redo()?.let { tab.controller.showIfHidden(it) } } }
+
+/** Saves at once, confirms it, and marks a point in the version history (SAVE-2). */
+fun saveNow(m: AppModel, tab: NoteTab) { m.run("The note could not be saved.", "saving") { if (tab.note.flush()) { m.store.addHistory(tab.note.id, HistoryPoint.Reason.SavedByUser); m.toasts.show("Saved on this device") } } }
+
+@Composable
+private fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(54.dp).background(Colors.Sidebar).padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+    val library by m.store.library.collectAsState()
+    val low = Modifier.padding(bottom = 4.dp)
+    IconButton(Icons.ArrowLeft, m.backLabel, m::back, low, 24.dp, Colors.Text)
+    IconButton(Icons.House, "Home", { m.go(Place.Home) }, low, 23.dp, Colors.Text)
+    IconButton(Icons.PanelLeft, "Folders", { m.foldersOpen = !m.foldersOpen }, low, 24.dp, Colors.Text)
+    Spacer(Modifier.width(4.dp))
+    for (id in m.nav.tabs) {
+        val n = library[id] ?: continue; val on = id == active
+        key(id) {
+            Row(Modifier.weight(1f, fill = false).widthIn(min = 72.dp, max = 214.dp).height(46.dp).background(if (on) Colors.Toolbar else Color.Transparent, RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp)), verticalAlignment = Alignment.CenterVertically) {
+                Pressable({ m.go(Place.Note(id)) }, Modifier.weight(1f).fillMaxHeight().testTag("tab-${n.name}").semantics { selected = on }, hover = if (on) Color.Transparent else Colors.SidebarHover, round = 11.dp, align = Alignment.CenterStart) {
+                    Column(Modifier.padding(start = 14.dp)) { Label(n.name, weight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1); Label(library.path(n).dropLast(1).takeLast(2).joinToString(", ") { it.shortName }, size = 13.sp, color = Colors.Quiet, maxLines = 1) }
+                }
+                IconButton(Icons.X, "Close tab ${n.name}", { m.closeTab(id) }, Modifier.width(38.dp), 17.dp)
+            }
+        }
+    }
+    IconButton(Icons.Plus, "Open another note", { pickNoteDialog(m) }, low)
+}
+
+fun pickNoteDialog(m: AppModel): Unit = m.show { close ->
+    val library by m.store.library.collectAsState()
+    AppDialog("Open a note", close, buttons = { AppButton("Cancel", close); AppButton("New note", { newNoteDialog(m) }, icon = Icons.Plus) }) {
+        Column { for (n in library.recentNotes) key(n.id) { Line(); Pressable({ close(); m.open(n) }, Modifier.fillMaxWidth().height(46.dp), round = 6.dp, align = Alignment.CenterStart) { Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(Icons.FileText, 20.dp, Colors.Quiet); Label(n.name, Modifier.weight(1f), maxLines = 1); Quiet(if (n.id in m.nav.tabs) "open" else library.parentOf(n)?.shortName.orEmpty()) } } } }
+        if (library.recentNotes.isEmpty()) Label("There are no notes yet.", color = Colors.Quiet)
+    }
+}
+
+/** One button of the toolbar. */
+class ToolItem(val icon: ImageVector, val label: String, val text: String? = null, val on: Boolean = false, val shortcut: String? = null, val width: Int = if (text == null) 46 else if (text.length > 6) 72 else 50, val run: () -> Unit)
+
+@Composable
+private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: DeviceSettings) {
+    val c = tab.controller; val undo by tab.note.undoState.collectAsState()
+    val penOn = c.tool is Tool.Pen && !c.isErasing
+    LaunchedEffect(settings.pens, settings.activePen, penOn) { if (c.tool is Tool.Pen) c.tool = Tool.Pen(settings.pens.getOrElse(settings.activePen) { settings.pens[0] }) }
+    fun panel(name: String) { panels.side = if (panels.side == name) null else name }
+    // From the left; what does not fit moves into "More", from the right (UI-5).
+    val middle = listOf(
+        ToolItem(Icons.Type, "Text box", on = c.tool == Tool.Text) { c.tool = Tool.Text },
+        ToolItem(Icons.Image, "Add an image", shortcut = "Ctrl+V") { addImage(m, tab) },
+        ToolItem(Icons.Shapes, "Shapes", on = panels.side == "shapes") { panel("shapes") },
+        ToolItem(Icons.Presentation, "Add lecture slides", "Slides", panels.side == "slides") { panel("slides") },
+        ToolItem(Icons.Magnet, if (settings.snap) "Snapping is on" else "Snapping is off", "Snap", settings.snap) { m.scope.launchUpdate(m) { it.copy(snap = !it.snap) }; m.toasts.show("Snapping is ${if (settings.snap) "off" else "on"}") },
+        ToolItem(Icons.Files, "Show all pages", "Pages", panels.pages) { panels.pages = !panels.pages },
+    )
+    val right = listOf(
+        ToolItem(Icons.Save, "Save", shortcut = "Ctrl+S") { saveNow(m, tab) },
+        ToolItem(Icons.RefreshCw, "Sync only this note", "Sync note") { syncNow(m, tab.note.id, "note") },
+        ToolItem(Icons.Zap, if (settings.quickSync) "Quick sync is on" else "Quick sync is off", "Quick sync", settings.quickSync, width = 78) { toggleQuickSync(m) },
+        ToolItem(Icons.FileDown, "Export as PDF", "PDF") { exportDialog(m, tab) },
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth().height(64.dp).background(Colors.Toolbar).testTag("toolbar")) {
+        val fixed = 2 * 46 + 21 + settings.pens.size * 46 + 2 * 46 + 21 + 46 + 24
+        var room = maxWidth.value.toInt() - fixed
+        val status = room > 560; if (status) room -= 150
+        val shown = (middle + right).takeWhile { room -= it.width; room >= 0 }.toSet(); val hidden = (middle + right).filter { it !in shown }
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(0.dp), Alignment.CenterVertically) {
+            ToolButton(ToolItem(Icons.Undo2, "Undo", shortcut = "Ctrl+Z") { undo(m, tab) }, undo.first); ToolButton(ToolItem(Icons.Redo2, "Redo", shortcut = "Ctrl+Y") { redo(m, tab) }, undo.second)
+            Divider()
+            settings.pens.forEachIndexed { i, p ->
+                val on = penOn && settings.activePen == i
+                Pressable({ if (on) penDialog(m, i) else { c.tool = Tool.Pen(p); m.scope.launchUpdate(m) { it.copy(activePen = i) } } }, Modifier.size(46.dp, 50.dp).semantics { selected = on }, if (on) "${p.name}, press again to change it" else p.name, background = if (on) Colors.Active else Color.Transparent, hover = if (on) Colors.Active else Color(0xFF343B4B)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { Icon(Icons.Pen, 21.dp, if (on) Colors.OnActive else Colors.Text); PenLine(p, Modifier.width(26.dp)) }
+                }
+            }
+            ToolButton(ToolItem(Icons.Eraser, "Eraser: removes only what you touch", on = c.tool == Tool.Eraser || c.isErasing) { if (c.tool == Tool.Eraser) eraserDialog(m) else c.tool = Tool.Eraser })
+            ToolButton(ToolItem(Icons.Lasso, "Lasso: select, move, resize or copy", on = c.tool == Tool.Lasso) { c.tool = Tool.Lasso })
+            Divider()
+            for (t in middle) if (t in shown) ToolButton(t)
+            Spacer(Modifier.weight(1f))
+            if (status) StatusView(m, true)
+            for (t in right) if (t in shown) ToolButton(t)
+            var at by remember { mutableStateOf(Rect.Zero) }
+            Box(Modifier.onGloballyPositioned { at = it.boundsInRoot() }) { ToolButton(ToolItem(Icons.Ellipsis, "More") { m.menu = AppModel.Menu(at, hidden.map { MenuItem(it.icon, it.text ?: it.label) { it.run() } } + noteMenu(m, tab)) }) }
+        }
+    }
+    Line()
+}
+
+@Composable private fun Divider() = Box(Modifier.padding(horizontal = 10.dp).size(1.dp, 30.dp).background(Colors.Line))
+
+@Composable
+private fun ToolButton(t: ToolItem, enabled: Boolean = true) {
+    val color = if (t.on) Colors.OnActive else Colors.Text
+    Pressable(t.run, Modifier.size(t.width.dp, 50.dp).alpha(if (enabled) 1f else .35f).semantics { selected = t.on }, t.label, enabled, background = if (t.on) Colors.Active else Color.Transparent, hover = if (t.on) Colors.Active else Color(0xFF343B4B), shortcut = t.shortcut) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { Icon(t.icon, if (t.text != null) 21.dp else 23.dp, color); if (t.text != null) Label(t.text, size = 13.sp, weight = FontWeight.Medium, color = color, maxLines = 1) }
+    }
+}
+
+fun eraserDialog(m: AppModel): Unit = m.show { close ->
+    val s by m.s.prefs.settings.collectAsState()
+    AppDialog("Eraser", close, buttons = { AppButton("Done", close, kind = ButtonKind.Primary) }) {
+        Label("Size: ${s.eraserSize / 100} mm"); Slider((s.eraserSize - 100) / 1900f, { v -> m.scope.launchUpdate(m) { it.copy(eraserSize = (100 + v * 1900).toInt() / 50 * 50) } }, "Eraser size", Modifier.fillMaxWidth())
+        Box(Modifier.fillMaxWidth().height(110.dp).background(Colors.Page, RoundedCornerShape(10.dp)), Alignment.Center) { Box(Modifier.size((s.eraserSize * 880f / 21000).dp).background(Color(0x33A9B2C3), RoundedCornerShape(50)).then(Modifier)) }
+    }
+}
+
+/** "Page 3 of 6" (PAGE-11) */
+@Composable
+private fun BoxScope.PageLabel(c: NoteController) {
+    val n = c.layout.pages.size
+    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).background(Colors.Card, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp).testTag("page-label")) { Label(if (n == 0) "No pages yet" else "Page ${c.currentPage + 1} of $n", size = 15.sp, weight = FontWeight.SemiBold) }
+}

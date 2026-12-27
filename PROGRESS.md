@@ -16,10 +16,10 @@ A new session continues from here. Read CLAUDE.md first.
 | Stage | State |
 | --- | --- |
 | 0 Setup, error pop-up | done |
-| 1 Pen test | the user tried tests 1 to 3 on the tablet and likes the pen; test 4 fixes a flicker and waits for their result |
+| 1 Pen test | done. After four tests on the tablet the user said "works like a charm" |
 | 2 Notes that cannot get lost | done: domain, merge rules, undo, ink format, simulator, database, backups, damage recovery. Migrations are prepared; there is only one format so far |
-| 3 Menus | next |
-| 4 Writing | started: canvas with tiles, pens, eraser, zoom, open note with undo and saving |
+| 3 Menus | done: all screens and dialogs of the prototype on both devices |
+| 4 Writing | in progress |
 | 5 to 10 | not started |
 
 ## What was tested, and how
@@ -34,4 +34,4 @@ See `docs/decisions/`: our own low-latency ink instead of Jetpack Ink (chosen by
 
 ## Waiting for the user
 
-- Pen test 4 (HUMAN_TODO.md). Pen problems come before all other work.
+- Nothing at the moment. Pen problems come before all other work.

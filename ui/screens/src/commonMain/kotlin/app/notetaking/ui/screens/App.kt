@@ -1,0 +1,58 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.notetaking.application.Place
+import app.notetaking.domain.model.NodeType
+import app.notetaking.ui.design.*
+
+/** Android's own Back button and gesture. Does nothing on the laptop. */
+@Composable expect fun SystemBack(enabled: Boolean, onBack: () -> Unit)
+
+/** The whole window: hierarchy, the selected place, and everything that can lie on top. */
+@Composable
+fun App(m: AppModel) {
+    val labels = remember { HoverLabels() }; val keyboard = remember { KeyboardUse() }
+    CompositionLocalProvider(LocalHoverLabels provides labels, LocalKeyboardUse provides keyboard, LocalShowShortcuts provides !m.s.platform.isTablet) {
+        AppTheme {
+            SystemBack(m.dialog != null || m.menu != null || m.foldersOpen || m.nav.place != Place.Home) { if (m.menu != null) m.menu = null else if (m.dialog != null) m.dialog = null else if (m.foldersOpen) m.foldersOpen = false else m.back() }
+            BoxWithConstraints(Modifier.fillMaxSize().background(Colors.Screen).noticeKeyboard(keyboard)) {
+                val narrow = maxWidth < 860.dp
+                CompositionLocalProvider(LocalNarrow provides narrow) {
+                    val place = m.nav.place
+                    if (m.ready) {
+                        if (place is Place.Note) NoteScreen(m, place.id)
+                        else Row(Modifier.fillMaxSize()) {
+                            if (!narrow) Sidebar(m, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)))
+                            Box(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))) { Content(m, place) }
+                        }
+                        if (m.foldersOpen && (narrow || place is Place.Note)) {
+                            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))) {
+                                Pressable({ m.foldersOpen = false }, Modifier.fillMaxSize(), "Close folders", hover = Colors.Scrim, background = Colors.Scrim) {}
+                                if (place is Place.Note) SlideInFolders(m, Modifier.padding(top = 54.dp)) else Sidebar(m)
+                            }
+                        }
+                    }
+                    m.menu?.let { PopMenu(it.anchor, it.items) { m.menu = null } }
+                    m.dialog?.invoke()
+                    ToastHost(m.toasts)
+                    HoverLabelHost(labels)
+                    ErrorPopUp(m.errors, m.s.reports, m.toasts)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Content(m: AppModel, place: Place) {
+    val library by m.store.library.collectAsState()
+    when (place) {
+        Place.Home -> HomeScreen(m); Place.Bin -> BinScreen(m); Place.Settings -> SettingsScreen(m); Place.Help -> HelpScreen(m)
+        is Place.Inside -> library[place.id]?.let { n -> key(n.id) { if (n.type == NodeType.Lecture) LectureScreen(m, n) else FolderScreen(m, n) } }
+        is Place.Note -> Unit
+    }
+}

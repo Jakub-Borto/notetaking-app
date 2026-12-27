@@ -1,0 +1,280 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.notetaking.application.*
+import app.notetaking.domain.model.*
+import app.notetaking.ui.design.*
+
+/** Back, where the user is, the status and the sync button (NAV-1). */
+@Composable
+fun TopBar(m: AppModel, title: @Composable RowScope.() -> Unit, buttons: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 28.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    if (LocalNarrow.current) IconButton(Icons.PanelLeft, "Folders", { m.foldersOpen = true }, color = Colors.Text, size = 24.dp)
+    if (m.nav.place != Place.Home) IconButton(Icons.ArrowLeft, m.backLabel, m::back, Modifier.offset(x = (-10).dp), 24.dp, Colors.Text)
+    Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { title() }
+    StatusView(m)
+    buttons()
+}
+
+@Composable fun Title(text: String, modifier: Modifier = Modifier) = Label(text, modifier, 28.sp, FontWeight.Bold, maxLines = 1)
+
+@Composable
+private fun RowScope.Crumbs(m: AppModel, library: Library, n: NodeState) {
+    val path = library.path(n)
+    if (!LocalNarrow.current) for (p in path.dropLast(1).takeLast(2)) {
+        Pressable({ m.open(p) }, Modifier.weight(1f, fill = false), hover = Color.Transparent) { Label(p.name, Modifier.padding(vertical = 8.dp), 20.sp, FontWeight.SemiBold, Colors.Quiet, 1) }
+        Icon(Icons.ChevronRight, 18.dp, Colors.Quiet)
+    }
+    Title(n.name, Modifier.weight(3f, fill = false))
+}
+
+@Composable
+fun StatusView(m: AppModel, compact: Boolean = false) {
+    val sync by m.s.sync.state.collectAsState()
+    // Short states must not flicker while writing: "Saving" only appears when it takes longer (SAVE-3).
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(m.saving) { slow = false; if (m.saving == SaveState.Saving) { kotlinx.coroutines.delay(500); slow = true } }
+    val saving = if (m.saving == SaveState.Saving && !slow) SaveState.Saved else m.saving
+    val line = StatusLine.of(saving, sync, ::clock)
+    Pressable({ statusDialog(m) }, Modifier.testTag("status").widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(if (compact) 7.dp else 10.dp), Alignment.CenterVertically) {
+            Icon(when (line.kind) { StatusLine.Kind.Done -> Icons.CircleCheck; StatusLine.Kind.Busy -> Icons.RefreshCw; StatusLine.Kind.Problem -> Icons.TriangleAlert }, if (compact) 19.dp else 20.dp, when (line.kind) { StatusLine.Kind.Done -> Colors.Ok; StatusLine.Kind.Busy -> Colors.Quiet; StatusLine.Kind.Problem -> Colors.Bad })
+            Label(if (compact) line.text.replace(" to OneDrive at", "") else line.text, size = if (compact) 14.sp else 16.sp, color = Colors.Quiet, maxLines = if (compact) 2 else 2)
+        }
+    }
+    if (line.canRetry && !compact) AppButton("Try again", { if (m.saving == SaveState.Failed) m.tabs.values.forEach { it.note.saveNow() } else syncNow(m, null, "all") })
+}
+
+/** True when the window is too narrow for the hierarchy next to the content (UI-5). */
+val LocalNarrow = compositionLocalOf { false }
+
+/** A grid of 12 columns: notes take 3 and folders 4 where there is room (UI-5). */
+@Composable
+private fun Cards(content: LazyGridScope.(notes: Int, folders: Int) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val notes = if (maxWidth > 860.dp) 3 else if (maxWidth > 620.dp) 4 else 6; val folders = if (maxWidth > 860.dp) 4 else if (maxWidth > 560.dp) 6 else 12
+    val state = rememberLazyGridState()
+    // Something new above the first item, such as "Recent", must be visible when the user is at the top.
+    SideEffect { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0) }
+    LazyVerticalGrid(GridCells.Fixed(12), Modifier.fillMaxSize().testTag("content"), state, contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content(notes, folders) }
+}
+private fun LazyGridScope.whole(key: Any? = null, content: @Composable () -> Unit) = item(key, { GridItemSpan(12) }) { content() }
+private fun LazyGridScope.heading(text: String) = whole("h-$text") { Label(text, Modifier.padding(top = 12.dp), 18.sp, FontWeight.Bold) }
+private fun LazyGridScope.cards(nodes: List<NodeState>, span: Int, card: @Composable (NodeState) -> Unit) = items(nodes, { it.id }, { GridItemSpan(span) }) { card(it) }
+private fun LazyGridScope.add(key: String, span: Int, content: @Composable () -> Unit) = item(key, { GridItemSpan(span) }) { content() }
+
+@Composable
+fun HomeScreen(m: AppModel) {
+    val library by m.store.library.collectAsState()
+    Column {
+        TopBar(m, { Title("Home") }) { SyncButton("Sync all") { syncNow(m, null, "all") } }
+        Cards { notes, folders ->
+            val recent = library.recentNotes.take(if (notes == 3) 4 else if (notes == 4) 3 else 4)
+            if (recent.isNotEmpty()) { heading("Recent"); cards(recent, notes) { NoteCard(m, library, it) } }
+            heading("Folders"); cards(library.children(null, NodeType.Folder), folders) { FolderCard(m, library, it) }
+            add("new", folders) { DashedButton("New folder", Icons.FolderPlus, { newFolderDialog(m) }, Modifier.fillMaxWidth().height(82.dp)) }
+            // Lectures and notes usually are in folders. Whatever is not must still be visible.
+            val lectures = library.children(null, NodeType.Lecture); val loose = library.children(null, NodeType.Note)
+            if (lectures.isNotEmpty()) { heading("Lectures"); cards(lectures, folders) { FolderCard(m, library, it) } }
+            if (loose.isNotEmpty()) { heading("Notes"); cards(loose, notes) { NoteCard(m, library, it) } }
+        }
+    }
+}
+
+@Composable
+fun FolderScreen(m: AppModel, n: NodeState) {
+    val library by m.store.library.collectAsState()
+    Column {
+        TopBar(m, { Crumbs(m, library, n) }) { SyncButton("Sync folder") { syncNow(m, n.id, "folder") }; MoreButton(m, n) }
+        Cards { notes, folders ->
+            whole("prompt") { PromptBar(m, library, n) }
+            heading("Lectures"); cards(library.children(n.id, NodeType.Lecture), folders) { FolderCard(m, library, it) }
+            add("new-lecture", folders) { DashedButton("New lecture", Icons.Plus, { newLectureDialog(m) }, Modifier.fillMaxWidth().height(82.dp)) }
+            heading("Folders"); cards(library.children(n.id, NodeType.Folder), folders) { FolderCard(m, library, it) }
+            add("new-folder", folders) { DashedButton("New folder", Icons.FolderPlus, { newFolderDialog(m) }, Modifier.fillMaxWidth().height(82.dp)) }
+            heading("Notes"); cards(library.children(n.id, NodeType.Note), notes) { NoteCard(m, library, it) }
+            add("new-note", notes) { DashedButton("New note", Icons.Plus, { newNoteDialog(m) }, Modifier.fillMaxWidth().height(191.dp)) }
+        }
+    }
+}
+
+@Composable private fun SyncButton(text: String, onClick: () -> Unit) { if (LocalNarrow.current) IconButton(Icons.RefreshCw, text, onClick, color = Colors.Text) else AppButton(text, onClick, icon = Icons.RefreshCw) }
+
+@Composable
+fun MoreButton(m: AppModel, n: NodeState, bordered: Boolean = true) {
+    var at by remember { mutableStateOf(Rect.Zero) }
+    val place = Modifier.onGloballyPositioned { at = it.boundsInRoot() }
+    if (bordered) Pressable({ m.menu = AppModel.Menu(at, nodeMenu(m, n)) }, place.size(52.dp, MinTouch), "More for ${n.name}", background = Colors.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Colors.Line)) { Icon(Icons.Ellipsis, 20.dp) }
+    else IconButton(Icons.Ellipsis, "More for ${n.name}", { m.menu = AppModel.Menu(at, nodeMenu(m, n)) }, place, 20.dp)
+}
+
+/** "2 folders, 3 lectures", as on the cards of the prototype. */
+fun contents(library: Library, n: NodeState): String {
+    fun count(t: NodeType, word: String) = library.children(n.id, t).size.let { if (it == 0) null else plural(it, word) }
+    val parts = if (n.type == NodeType.Lecture) listOfNotNull(count(NodeType.Note, "note"), if (library.children(n.id, NodeType.Pdf).isEmpty()) null else "slides", count(NodeType.Recording, "recording"), count(NodeType.AiNote, "AI note"))
+        else listOfNotNull(count(NodeType.Folder, "folder"), count(NodeType.Lecture, "lecture"), count(NodeType.Note, "note"))
+    return parts.joinToString(", ").ifEmpty { "Empty" }
+}
+
+@Composable
+fun FolderCard(m: AppModel, library: Library, n: NodeState) {
+    val color = if (n.type == NodeType.Folder) FolderColor.of(n.color).color else Colors.Quiet
+    CardBox(Modifier.fillMaxWidth().height(82.dp)) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Pressable({ m.open(n) }, Modifier.weight(1f).fillMaxHeight().testTag("card-${n.name}"), round = 13.dp, hover = Color(0xFF272C38), align = Alignment.CenterStart) {
+                Row(Modifier.padding(start = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).background(color.copy(alpha = .18f), RoundedCornerShape(11.dp)), Alignment.Center) { Icon(if (n.type == NodeType.Folder) Icons.Folder else Icons.GraduationCap, 24.dp, color) }
+                    Column { Label(n.name, size = 17.sp, weight = FontWeight.Bold, maxLines = 1); Quiet(contents(library, n)) }
+                }
+            }
+            if (n.prompt != null) IconButton(Icons.MessageSquareText, "Has its own prompt", { promptDialog(m, n) }, size = 21.dp)
+            MoreButton(m, n, false); Spacer(Modifier.width(6.dp))
+        }
+    }
+}
+
+@Composable
+fun NoteCard(m: AppModel, library: Library, n: NodeState) {
+    var first by remember(n.id) { mutableStateOf<PageState?>(null) }
+    LaunchedEffect(n.id, n.changed) { first = m.store.pages(n.id).firstOrNull { it.isShown } }
+    CardBox(Modifier.fillMaxWidth()) {
+        Pressable({ m.open(n) }, Modifier.fillMaxWidth().testTag("card-${n.name}"), round = 13.dp, hover = Color(0xFF272C38)) {
+            Column {
+                Preview(m, first, Modifier.fillMaxWidth().height(128.dp))
+                Line()
+                Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Label(n.name, size = 17.sp, weight = FontWeight.Bold, maxLines = 1)
+                        Quiet(listOfNotNull(library.parentOf(n)?.shortName, relativeDay(HybridClock.ms(n.changed), m.s.nowMs())).joinToString(", "))
+                    }
+                    MoreButton(m, n, false)
+                }
+            }
+        }
+    }
+}
+
+/** The upper part of a page, as wide as there is room. */
+@Composable
+fun Preview(m: AppModel, page: PageState?, modifier: Modifier) {
+    val image = page?.let { m.previews.of(it.id) }
+    Canvas(modifier.clipToBounds().background(Colors.Page)) {
+        if (image != null) { val w = size.width.toInt(); drawImage(image, IntOffset.Zero, IntSize(image.width, image.height), IntOffset.Zero, IntSize(w, w * image.height / image.width), filterQuality = FilterQuality.Medium) }
+        else { val g = 12.dp.toPx(); var x = g; while (x < size.width) { drawLine(Colors.Grid, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height)); x += g }; var y = g; while (y < size.height) { drawLine(Colors.Grid, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y)); y += g } }
+    }
+}
+
+/** Says whose prompt applies here (ORG-6). */
+@Composable
+fun PromptBar(m: AppModel, library: Library, n: NodeState, button: @Composable () -> Unit = {}) {
+    val from = library.promptFor(n); val own = from?.id == n.id; val word = if (n.type == NodeType.Lecture) "lecture" else "folder"
+    CardBox(Modifier.fillMaxWidth()) {
+        FlowRow(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).widthIn(min = 220.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Icon(Icons.MessageSquareText, 24.dp, Colors.Highlight)
+                Column { Label(if (from == null) "No prompt yet" else if (own) "This $word’s own prompt" else "Prompt from: ${from.name}", weight = FontWeight.Bold, maxLines = 1); Quiet(from?.prompt?.replace('\n', ' ') ?: "Add one here, or in a folder above.") }
+            }
+            AppButton(if (own) "Edit prompt" else "Add own prompt", { promptDialog(m, n) })
+            button()
+        }
+    }
+}
+
+@Composable
+fun LectureScreen(m: AppModel, n: NodeState) {
+    val library by m.store.library.collectAsState()
+    Column {
+        TopBar(m, { Crumbs(m, library, n) }) { SyncButton("Sync lecture") { syncNow(m, n.id, "lecture") }; MoreButton(m, n) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val two = maxWidth > 720.dp
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
+                PromptBar(m, library, n) { AppButton("Get files for AI", { aiFilesDialog(m, n) }, icon = Icons.Sparkles, kind = ButtonKind.Primary) }
+                val sections = listOf<@Composable (Modifier) -> Unit>(
+                    { mod -> Section("My notes", mod, { AppButton("Note", { newNoteDialog(m) }, icon = Icons.Plus) }, "No notes yet", library.children(n.id, NodeType.Note)) { x -> NoteRow(m, x) } },
+                    { mod -> Section("Slides", mod, { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, "${x.file?.pages ?: 0} slides") { pdfDialog(m, x) } } },
+                    { mod -> Section("Recordings", mod, { AppButton("Import", { importRecording(m, n) }, icon = Icons.Upload); if (m.s.platform.isTablet) AppButton("Record", { recordDialog(m, n) }, icon = Icons.Mic) }, "No recordings yet", library.children(n.id, NodeType.Recording)) { x -> ItemRow(m, x, Icons.Play, duration(x.file?.durationMs ?: 0)) { playDialog(m, x) } } },
+                    { mod -> Section("AI notes", mod, { AppButton("Paste answer", { pasteAnswerDialog(m, n) }, icon = Icons.ClipboardPaste) }, "Nothing pasted yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { aiNoteDialog(m, x) } } },
+                )
+                for (row in sections.chunked(if (two) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Later("Flashcards (later)", Modifier.weight(1f)); Later("Quizzes (later)", Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable private fun Later(text: String, modifier: Modifier) = Box(modifier.dashedBorder(Colors.Line).padding(16.dp)) { Label(text, color = Colors.Quiet) }
+
+@Composable
+private fun Section(title: String, modifier: Modifier, buttons: @Composable RowScope.() -> Unit, empty: String, items: List<NodeState>, row: @Composable (NodeState) -> Unit) = CardBox(modifier) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 8.dp)) {
+        Row(Modifier.heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Label(title, Modifier.weight(1f), 17.sp, FontWeight.Bold, maxLines = 1); buttons() }
+        for (i in items) key(i.id) { Line(); row(i) }
+        if (items.isEmpty()) { Line(); Label(empty, Modifier.padding(vertical = 12.dp), color = Colors.Quiet) }
+    }
+}
+
+@Composable
+private fun NoteRow(m: AppModel, n: NodeState) {
+    var pages by remember(n.id) { mutableIntStateOf(0) }
+    LaunchedEffect(n.id, n.changed) { pages = m.store.pages(n.id).count { it.isShown } }
+    ItemRow(m, n, Icons.FileText, (if (pages == 0) "Empty" else plural(pages, "page")) + ", " + relativeDay(HybridClock.ms(n.changed), m.s.nowMs())) { m.open(n) }
+}
+
+@Composable
+private fun ItemRow(m: AppModel, n: NodeState, icon: ImageVector, note: String, onClick: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Pressable(onClick, Modifier.weight(1f).heightIn(min = 46.dp).testTag("row-${n.name}"), round = 6.dp, align = Alignment.CenterStart) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(icon, 20.dp, Colors.Quiet); Label(n.name, Modifier.weight(1f), maxLines = 1); Quiet(note) }
+    }
+    MoreButton(m, n, false)
+}
+
+@Composable
+fun BinScreen(m: AppModel) = Column {
+    val library by m.store.library.collectAsState()
+    TopBar(m, { Title("Bin") }) { SyncButton("Sync all") { syncNow(m, null, "all") } }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
+        Label("Deleted items stay here for 30 days on both devices, then they’re gone for good.", color = Colors.Quiet)
+        for (i in m.binItems) key(i.id) {
+            CardBox(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp, 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                    if (i.page != null) Preview(m, i.page, Modifier.size(44.dp, 56.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, Colors.Line, RoundedCornerShape(4.dp))) else Icon(Icons.Trash2, 22.dp, Colors.Quiet)
+                    Column(Modifier.weight(1f)) { Label(i.node?.name ?: "Page ${i.pageNumber}", weight = FontWeight.Bold, maxLines = 1); Quiet(binText(library, i)) }
+                    Label(plural(i.daysLeft, "day") + " left", color = Colors.Quiet, maxLines = 1)
+                    AppButton("Restore", { m.restore(i) }, icon = Icons.Undo2)
+                }
+            }
+        }
+        if (m.binItems.isEmpty()) Later("The bin is empty.", Modifier.fillMaxWidth())
+    }
+}
+
+/** "Lecture from Algorithms, 2 notes" */
+private fun binText(library: Library, i: BinItem): String {
+    if (i.page != null) return "Page from ${library.all[i.page!!.note]?.name}"
+    val n = i.node!!; val kind = when (n.type) { NodeType.AiNote -> "AI note"; NodeType.Pdf -> "PDF"; else -> n.type.name }
+    val notes = library.inside(n).count { it.type == NodeType.Note }
+    return kind + (library.parentOf(n)?.let { " from ${it.name}" } ?: "") + if (notes > 0) ", ${plural(notes, "note")}" else ""
+}

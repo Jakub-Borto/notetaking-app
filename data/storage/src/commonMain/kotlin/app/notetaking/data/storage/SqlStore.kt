@@ -74,6 +74,9 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     /** Deleted ones too: undo can bring them back. */
     override suspend fun objects(page: Id) = withContext(reading) { reads.objectsOn(page) { state, payload -> SqlTables.objectOf(state, payload) }.executeAsList() }
 
+    override suspend fun pageVersion(page: Id) = withContext(reading) { reads.pageVersion(page).executeAsOneOrNull()?.max ?: 0L }
+    override suspend fun binnedPages() = withContext(reading) { reads.binnedPages().executeAsList().map(SqlTables::pageOf).filter { it.bin?.value?.quiet != true || reads.shownCount(it.id).executeAsOne() > 0 } }
+
     override suspend fun ownOps(fromSeq: Long, limit: Int) = withContext(reading) { reads.opsOfDevice(device, fromSeq, limit.toLong()).executeAsList().map { it.toOp() } }
     override suspend fun noteOps(note: Id, other: Seen) = withContext(reading) { reads.opsOfNote(note).executeAsList().map { it.toOp() }.filter { it.id !in other } }
     override suspend fun noteOpsAt(note: Id, at: Seen) = withContext(reading) { reads.opsOfNote(note).executeAsList().map { it.toOp() }.filter { it.id in at } }

@@ -24,11 +24,7 @@ Claude Code keeps this list up to date, adds exact steps when an item becomes re
 - [x] Pen test 1. Result: Engine A (our own) is the choice. Engine B gets thinner when lifting. Found: nothing visible while writing after erasing, and lag with 5,000 strokes. Pressure stays a setting (light or normal). Wish: a circle that shows what is being erased.
 - [x] Pen test 2. Result: "feels really good", also fast on a full page. Wishes: pressure even lighter and as a slider; the S Pen button stays an eraser until it was let go and the pen was lifted.
 - [x] Pen test 3. Found: a stroke sometimes disappears for a split second when the pen lifts.
-- [ ] **Pen test 4 (2 minutes).** Install `builds/pen-test-4.apk` over the last one.
-  1. Write many short strokes. Does one still disappear for a moment when you lift the pen?
-  2. Find the pressure you like with the slider and tell Claude Code the number.
-  3. Hold the S Pen button, erase, let go while still touching: it must keep erasing until you lift.
-  4. Press "Copy results" and paste the text.
+- [x] Pen test 4. Result: "works like a charm". The pen is decided.
 - [ ] First sync between tablet and laptop through OneDrive.
 - [ ] Quick sync at home, on a phone hotspot and on campus.
 - [ ] Update from one version to the next on both devices.

@@ -9,3 +9,5 @@ local.properties
 *.jks
 builds/
 *.part
+app/desktop/build/
+__pycache__/

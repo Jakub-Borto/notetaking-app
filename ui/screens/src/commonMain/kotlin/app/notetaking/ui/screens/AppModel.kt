@@ -1,0 +1,149 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Rect
+import app.notetaking.application.*
+import app.notetaking.application.errors.ErrorCenter
+import app.notetaking.domain.model.*
+import app.notetaking.ui.canvas.NoteController
+import app.notetaking.ui.canvas.PictureSource
+import app.notetaking.ui.canvas.Previews
+import app.notetaking.ui.design.MenuItem
+import app.notetaking.ui.design.ReportActions
+import app.notetaking.ui.design.Toasts
+import kotlinx.coroutines.*
+
+/** Everything the screens use, put together by each app. */
+class Services(
+    val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
+    val cache: Cache = NoCache, val sync: SyncControl = NoSync, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
+) {
+    val organizer = Organizer(store, nowMs)
+    val bin = BinKeeper(store, prefs, nowMs)
+}
+
+/** A note with a tab, together with its pages on the screen. Undo lives here, so it survives switching tabs (INK-9). */
+class NoteTab(val note: OpenNote, val controller: NoteController)
+
+/** The state of the whole window. Screens read it and call its functions. Main thread only. */
+class AppModel(val s: Services, val scope: CoroutineScope) {
+    val store get() = s.store
+    val errors get() = s.errors
+    val toasts = Toasts()
+    var nav by mutableStateOf(Navigation()); private set
+    /** The dialog on top, if any. */
+    var dialog by mutableStateOf<(@Composable () -> Unit)?>(null)
+    class Menu(val anchor: Rect, val items: List<MenuItem>)
+    var menu by mutableStateOf<Menu?>(null)
+    var foldersOpen by mutableStateOf(false)
+    var binItems by mutableStateOf<List<BinItem>>(emptyList()); private set
+    var ready by mutableStateOf(false); private set
+    val tabs = mutableStateMapOf<Id, NoteTab>()
+    /** Failed or running saves of any open note, for the status line. */
+    var saving by mutableStateOf(SaveState.Saved); private set
+
+    val library get() = store.library.value
+    val previews = Previews(store, s.cache, scope, s.workers, { PictureSource.None }, { null }) { errors.report(it, "A preview could not be drawn.", "drawing a preview") }
+
+    /** Everything the user starts goes through here, so that no error can stay invisible. */
+    fun run(what: String, doing: String, block: suspend CoroutineScope.() -> Unit): Job = scope.launch {
+        try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { errors.report(e, what, doing) { run(what, doing, block) } }
+    }
+
+    fun start() {
+        run("The app could not start completely.", "starting") {
+            s.prefs.load()
+            nav = s.prefs.settings.value.navigation.repair(library)
+            (nav.place as? Place.Note)?.let { openTab(it.id) }
+            ready = true
+            shown()
+            s.bin.purgeOld(); refreshBin()
+        }
+        run("The list of folders could not be updated.", "watching for changes") {
+            store.library.collect { l ->
+                errors.redactor.setNames(l.all.values.associate { it.name to it.id })
+                if (ready) { val next = nav.repair(l); if (next != nav) setNavigation(next); for (id in tabs.keys.toList()) if (l[id] == null) closeNote(id) }
+                if (ready) refreshBin()
+            }
+        }
+        run("Changes from the other device could not be shown.", "merging into an open note") {
+            store.commits.collect { c ->
+                for (p in c.changes.ops.mapNotNullTo(HashSet()) { it.page.ifEmpty { null } }) previews.changed(p)
+                if (c.fromOther || c.changes.revivals.isNotEmpty()) for (t in tabs.values) t.note.merged(c); if (ready && c.changes.pages.isNotEmpty()) refreshBin() }
+        }
+    }
+
+    private suspend fun refreshBin() { binItems = s.bin.items() }
+
+    // ---- getting around
+
+    private fun setNavigation(n: Navigation) {
+        val before = nav; nav = n
+        if (before.place != n.place) { foldersOpen = false; menu = null; shown() }
+        scope.launch { s.prefs.update { it.copy(navigation = n) } }
+    }
+
+    private fun shown() {
+        val p = nav.place
+        errors.screen = when (p) { is Place.Inside -> "${library[p.id]?.type ?: "Folder"} ${p.id.take(8)}"; is Place.Note -> "Note ${p.id.take(8)}"; else -> p.toString() }
+        errors.event("open ${errors.screen}")
+        s.sync.entered((p as? Place.Inside)?.id ?: (p as? Place.Note)?.id)
+    }
+
+    fun go(p: Place) {
+        if (p is Place.Inside) expand(p.id)
+        if (p is Place.Note) openTab(p.id)
+        setNavigation(nav.go(p))
+    }
+    fun open(n: NodeState) = when (n.type) { NodeType.Folder, NodeType.Lecture -> go(Place.Inside(n.id)); NodeType.Note -> go(Place.Note(n.id)); else -> Unit }
+    fun back() { val n = nav.back(library); (n.place as? Place.Note)?.let { openTab(it.id) }; setNavigation(n) }
+    val backLabel get() = "Back to ${nav.previousName(library)}"
+
+    /** Folders above a place are opened in the hierarchy, so that the user sees where they are. */
+    private fun expand(id: Id) { val path = library[id]?.let(library::path)?.map { it.id }.orEmpty(); scope.launch { s.prefs.update { it.copy(expanded = it.expanded + path) } } }
+    fun toggle(id: Id) { scope.launch { s.prefs.update { it.copy(expanded = if (id in it.expanded) it.expanded - id else it.expanded + id) } } }
+
+    /** The folder or lecture where new things go (NAV-10). */
+    val here: NodeState? get() = when (val p = nav.place) { is Place.Inside -> library[p.id]; is Place.Note -> library[p.id]?.let(library::parentOf); else -> null }
+
+    // ---- open notes
+
+    fun openTab(id: Id): NoteTab = tabs.getOrPut(id) {
+        val note = OpenNote(id, store, scope, errors, s.nowMs)
+        val settings = s.prefs.settings.value
+        val c = NoteController(note, scope, s.workers, s.workerCount, errors, s.nowMs).apply { sensitivity = settings.pressure; eraserSize = settings.eraserSize }
+        run("The note could not be opened.", "opening a note") { note.load(); store.addHistory(id, HistoryPoint.Reason.SessionStart) }
+        scope.launch { note.saveState.collect { saving = tabs.values.map { t -> t.note.saveState.value }.maxOrNull() ?: SaveState.Saved } }
+        NoteTab(note, c)
+    }
+
+    fun closeTab(id: Id) { setNavigation(nav.closeTab(id, library)); (nav.place as? Place.Note)?.let { openTab(it.id) }; closeNote(id) }
+
+    /** Leaving a note saves it, then removes it from memory. If saving fails, it stays (PERF-6). */
+    private fun closeNote(id: Id) {
+        val t = tabs[id] ?: return
+        scope.launch { if (t.note.flush()) { t.controller.close(); tabs.remove(id) } }
+    }
+
+    /** Before the app goes to the background or closes. */
+    suspend fun saveEverything(): Boolean = tabs.values.toList().map { it.note.flush() }.all { it }
+
+    // ---- changing things
+
+    fun create(name: String, block: suspend () -> Id, then: (Id) -> Unit = {}) = run("“$name” could not be created.", "creating an item") {
+        val id = block(); here?.let { expand(it.id) }; then(id)
+    }
+
+    fun delete(n: NodeState) = run("The item could not be moved to the bin.", "deleting") {
+        s.organizer.delete(n.id)
+        toasts.show("“${n.name}” is in the bin", "Undo") { restore(n.id, n.name) }
+    }
+    fun restore(id: Id, name: String) = run("The item could not be restored.", "restoring") { s.organizer.restore(id); toasts.show("“$name” restored on both devices") }
+    fun restore(item: BinItem) = run("The page could not be restored.", "restoring") {
+        val p = item.page ?: return@run Unit.also { restore(item.id, item.node!!.name) }
+        s.organizer.restorePage(p); refreshBin(); toasts.show("“Page ${item.pageNumber}” restored on both devices")
+    }
+    fun move(id: Id, to: Id?) = run("The item could not be moved.", "moving") { val n = library[id] ?: return@run; s.organizer.move(id, to); toasts.show("“${n.name}” moved to ${library[to]?.name ?: "the top level"}") }
+
+    fun close() { for (t in tabs.values) t.controller.close(); tabs.clear() }
+}

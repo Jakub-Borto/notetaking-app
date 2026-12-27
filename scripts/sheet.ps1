@@ -7,6 +7,6 @@ $cut = foreach ($p in $parts) {
   $b = New-Object Drawing.Bitmap ([int]($w * [double]$s)), ([int]($h * [double]$s)); $g = [Drawing.Graphics]::FromImage($b); $g.InterpolationMode = 'HighQualityBicubic'
   $g.DrawImage($i, (New-Object Drawing.Rectangle 0, 0, $b.Width, $b.Height), $x, $y, $w, $h, 'Pixel'); $g.Dispose(); $i.Dispose(); $b
 }
-$x = 0; $y = 0; $row = 0; $at = foreach ($b in $cut) { if ($x -and $x + $b.Width -gt 1600) { $x = 0; $y += $row + 6; $row = 0 }; , @($b, $x, $y); $x += $b.Width + 6; $row = [Math]::Max($row, $b.Height) }
-$sheet = New-Object Drawing.Bitmap 1600, ($y + $row); $g = [Drawing.Graphics]::FromImage($sheet)
+$x = 0; $y = 0; $row = 0; $at = foreach ($b in $cut) { if ($x -and $x + $b.Width -gt 1602) { $x = 0; $y += $row + 6; $row = 0 }; , @($b, $x, $y); $x += $b.Width + 6; $row = [Math]::Max($row, $b.Height) }
+$sheet = New-Object Drawing.Bitmap 1602, ($y + $row); $g = [Drawing.Graphics]::FromImage($sheet)
 foreach ($a in $at) { $g.DrawImageUnscaled($a[0], $a[1], $a[2]) }; $sheet.Save($out)

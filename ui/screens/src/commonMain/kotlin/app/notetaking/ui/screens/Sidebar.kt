@@ -1,0 +1,150 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.notetaking.application.Place
+import app.notetaking.application.shortName
+import app.notetaking.domain.model.*
+import app.notetaking.ui.design.*
+
+/** Follows an item that is dragged onto another folder in the hierarchy (NAV-11). */
+class TreeDrag {
+    val rows = HashMap<Id?, Rect>()
+    var item by mutableStateOf<NodeState?>(null)
+    var at by mutableStateOf(Offset.Zero)
+    fun target(): Id? = rows.entries.firstOrNull { it.value.contains(at) }?.key
+    val isOver get() = rows.values.any { it.contains(at) }
+}
+
+@Composable
+fun Sidebar(m: AppModel, modifier: Modifier = Modifier) {
+    val drag = remember { TreeDrag() }
+    var newAt by remember { mutableStateOf(Rect.Zero) }
+    val library by m.store.library.collectAsState()
+    Box(modifier.width(268.dp).fillMaxHeight().background(Colors.Sidebar).testTag("sidebar")) {
+        Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {
+            Pressable({ m.menu = AppModel.Menu(newAt, newItems(m)) }, Modifier.fillMaxWidth().height(48.dp).onGloballyPositioned { newAt = it.boundsInRoot() }, "New", background = Colors.Highlight, hover = Colors.HighlightHover, round = 11.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Plus, 22.dp, Colors.OnHighlight); Label("New", size = 17.sp, weight = FontWeight.Bold, color = Colors.OnHighlight) }
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                HomeRow(m, drag)
+                Tree(m, library, null, 0, false, drag)
+            }
+            Spacer(Modifier.height(8.dp)); Line(); Spacer(Modifier.height(8.dp))
+            PlaceRow(m, Place.Bin, Icons.Trash2, "Bin", if (m.binItems.isEmpty()) "" else m.binItems.size.toString())
+            PlaceRow(m, Place.Settings, Icons.Settings, "Settings")
+            PlaceRow(m, Place.Help, Icons.CircleQuestionMark, "Help")
+        }
+        DragLabel(drag)
+    }
+}
+
+/** The same hierarchy with the notes, over the page of a note (NAV-7). */
+@Composable
+fun SlideInFolders(m: AppModel, modifier: Modifier = Modifier) {
+    val library by m.store.library.collectAsState(); val drag = remember { TreeDrag() }
+    Box(modifier.width(320.dp).fillMaxHeight().background(Colors.Sidebar).border(1.dp, Colors.Line).testTag("folders-panel")) {
+        Column(Modifier.fillMaxSize().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Folders and notes", Modifier.weight(1f).padding(start = 8.dp), 18.sp, FontWeight.Bold)
+                IconButton(Icons.X, "Close", { m.foldersOpen = false }, size = 20.dp)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { HomeRow(m, drag); Tree(m, library, null, 0, true, drag) }
+        }
+        DragLabel(drag)
+    }
+}
+
+@Composable
+private fun DragLabel(drag: TreeDrag) {
+    val n = drag.item ?: return
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+        Row(Modifier.offset { IntOffset((drag.at.x - origin.x).toInt() + 12, (drag.at.y - origin.y).toInt() + 8) }.background(Colors.SidebarSelected, RoundedCornerShape(9.dp)).padding(10.dp, 7.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { NodeIcon(n, 18.dp); Label(n.shortName, maxLines = 1) }
+    }
+}
+
+@Composable
+private fun HomeRow(m: AppModel, drag: TreeDrag) = Box(Modifier.onGloballyPositioned { drag.rows[null] = it.boundsInRoot() }) { PlaceRow(m, Place.Home, Icons.House, "Home", highlighted = drag.item != null && drag.isOver && drag.target() == null) }
+
+@Composable
+private fun PlaceRow(m: AppModel, p: Place, icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, note: String = "", highlighted: Boolean = false) {
+    val on = m.nav.place == p
+    Pressable({ m.go(p) }, Modifier.fillMaxWidth().height(MinTouch), background = if (on || highlighted) Colors.SidebarSelected else Color.Transparent, hover = if (on) Colors.SidebarSelected else Colors.SidebarHover, round = 9.dp, align = Alignment.CenterStart) {
+        Row(Modifier.padding(start = 28.dp, end = 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+            Icon(icon, 20.dp, Colors.Quiet); Label(text, Modifier.weight(1f), weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1); if (note.isNotEmpty()) Quiet(note)
+        }
+    }
+}
+
+@Composable
+fun NodeIcon(n: NodeState, size: androidx.compose.ui.unit.Dp = 20.dp) = when (n.type) {
+    NodeType.Folder -> Icon(Icons.Folder, size, FolderColor.of(n.color).color); NodeType.Lecture -> Icon(Icons.GraduationCap, size, Colors.Quiet)
+    NodeType.Pdf -> Icon(Icons.Presentation, size, Colors.Quiet); NodeType.Recording -> Icon(Icons.Play, size, Colors.Quiet); NodeType.AiNote -> Icon(Icons.Sparkles, size, Colors.Quiet)
+    else -> Icon(Icons.FileText, size, Colors.Quiet)
+}
+
+private fun kinds(withNotes: Boolean) = if (withNotes) arrayOf(NodeType.Folder, NodeType.Lecture, NodeType.Note) else arrayOf(NodeType.Folder, NodeType.Lecture)
+fun app.notetaking.application.Library.sorted(parent: Id?, vararg types: NodeType) = children(parent, *types).sortedBy { it.type.ordinal }
+
+@Composable
+private fun Tree(m: AppModel, library: app.notetaking.application.Library, parent: Id?, depth: Int, withNotes: Boolean, drag: TreeDrag) {
+    val settings by m.s.prefs.settings.collectAsState()
+    for (n in library.sorted(parent, *kinds(withNotes))) key(n.id) {
+        val inside = library.children(n.id, *kinds(withNotes)); val open = n.id in settings.expanded
+        val on = when (val p = m.nav.place) { is Place.Inside -> p.id == n.id; is Place.Note -> p.id == n.id; else -> false }
+        val over = drag.item != null && drag.target() == n.id && m.s.organizer.canMove(drag.item!!, n)
+        DisposableEffect(n.id) { onDispose { drag.rows.remove(n.id) } }
+        Row(
+            Modifier.fillMaxWidth().height(MinTouch).padding(start = (depth * 18).dp).background(if (on || over) Colors.SidebarSelected else Color.Transparent, RoundedCornerShape(9.dp))
+                .onGloballyPositioned { drag.rows[n.id] = it.boundsInRoot() }.dragging(m, n, drag),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (inside.isNotEmpty()) Pressable({ m.toggle(n.id) }, Modifier.width(28.dp).fillMaxHeight(), "${if (open) "Collapse" else "Expand"} ${n.name}", hover = Colors.Hover) { Icon(if (open) Icons.ChevronDown else Icons.ChevronRight, 16.dp, Colors.Quiet) }
+            else Spacer(Modifier.width(28.dp))
+            Pressable({ m.open(n) }, Modifier.weight(1f).fillMaxHeight().testTag("tree-${n.name}").semantics { if (on) stateDescription = "Open" }, hover = if (on) Color.Transparent else Colors.SidebarHover, round = 9.dp, align = Alignment.CenterStart) {
+                Row(Modifier.padding(end = 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                    NodeIcon(n); Label(n.shortName, Modifier.weight(1f), weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                    if (n.prompt != null) Box(Modifier.hoverLabel("Has its own prompt")) { Icon(Icons.MessageSquareText, 18.dp, Colors.Quiet) }
+                }
+            }
+        }
+        if (open) Tree(m, library, n.id, depth + 1, withNotes, drag)
+    }
+}
+
+/** With the mouse at once, with pen or finger after holding, so that scrolling still works. */
+private fun Modifier.dragging(m: AppModel, n: NodeState, drag: TreeDrag): Modifier {
+    fun start(o: Offset) { drag.item = n; drag.at = drag.rows[n.id]!!.topLeft + o }
+    fun end() { val to = if (drag.isOver) drag.target() else n.id; drag.item = null; if (to != n.id && m.s.organizer.canMove(n, m.library[to])) m.move(n.id, to) }
+    return if (m.s.platform.isTablet) pointerInput(n) { detectDragGesturesAfterLongPress(::start, ::end, { drag.item = null }) { c, d -> c.consume(); drag.at += d } }
+    else pointerInput(n) { detectDragGestures(::start, ::end, { drag.item = null }) { c, d -> c.consume(); drag.at += d } }
+}
+
+fun newItems(m: AppModel) = listOf(
+    MenuItem(Icons.FilePlus, "Note") { newNoteDialog(m) }, MenuItem(Icons.GraduationCap, "Lecture") { newLectureDialog(m) },
+    MenuItem(Icons.FolderPlus, "Folder") { newFolderDialog(m) }, MenuItem(Icons.FileUp, "Import a PDF") { importPdf(m) },
+)

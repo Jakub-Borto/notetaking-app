@@ -44,7 +44,7 @@ internal class SqlTables(private val db: NotesDb) : Tables {
     override fun page(id: Id) = q.page(id).executeAsOneOrNull()?.let(::pageOf)
     override fun obj(id: Id) = q.oneObject(id) { state, payload -> objectOf(state, payload) }.executeAsOneOrNull()
     override fun put(s: NodeState) { q.setNode(s.id, proto.encodeToByteArray(NodeState.serializer(), s)) }
-    override fun put(s: PageState) { q.setPage(s.id, s.note, proto.encodeToByteArray(PageState.serializer(), s)) }
+    override fun put(s: PageState) { q.setPage(s.id, s.note, s.exists && s.isBinned, proto.encodeToByteArray(PageState.serializer(), s)) }
     override fun put(s: ObjectState) { q.setObject(s.id, s.page, s.isShown, s.added?.op?.device, s.added?.op?.seq, proto.encodeToByteArray(ObjectState.serializer(), s)) }
     override fun nodes() = q.nodes().executeAsList().map { proto.decodeFromByteArray(NodeState.serializer(), it) }
     override fun pagesOf(note: Id) = q.pagesOf(note).executeAsList().map(::pageOf)

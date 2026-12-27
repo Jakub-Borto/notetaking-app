@@ -80,7 +80,6 @@ class NoteController(
 
     init {
         tiles.onShown = { o -> liveNumbers.remove(o.id)?.let { done -> shownNumbers += done; releaseShown() } }
-        scope.launch { note.pages.collect { relayout(it) } }
     }
 
     fun close() { stopListening(); live = null }
@@ -112,6 +111,7 @@ class NoteController(
     }
 
     private fun relayout(pages: List<PageState>) {
+        if (resizing != null) return
         val first = layout.pages.isEmpty()
         // The page the user looks at stays where it is, whatever happened above it.
         val anchor = layout.pages.getOrNull(currentPage)
@@ -171,6 +171,39 @@ class NoteController(
         val p = layout.pages.getOrNull(index) ?: return
         stopMoving()
         view = view.copy(y = TOP * density - p.rect.y0 * view.scale); clampView(); refresh(false)
+    }
+
+    /** After undo: shows the page where something changed, unless it is already visible. */
+    fun showIfHidden(page: Id) { val i = layout.pages.indexOfFirst { it.page.id == page }; if (i >= 0 && visiblePages().none { it.page.id == page }) showPage(i) }
+
+    // ---- resizing pages
+
+    class Resizing(val page: Id, val sides: String, val before: PageState, val placed: PlacedPage)
+    var resizing by mutableStateOf<Resizing?>(null); private set
+
+    fun startResize(p: PageState, sides: String) { val placed = layout.find(p.id) ?: return; stopMoving(); beforeMoving(); resizing = Resizing(p.id, sides, p, placed) }
+
+    /** The whole way since the start, in units. Only the edge moves; nothing is deleted yet (PAGE-5). */
+    fun resizeBy(dx: Int, dy: Int) {
+        val r = resizing ?: return
+        val now = r.before.copy(rect = Edits.dragged(r.before, r.sides, dx, dy))
+        layout = NoteLayout(note.pages.value.map { if (it.id == r.page) now else it }, r.placed)
+        refresh(false)
+    }
+
+    /** Returns true when something outside the new edge was deleted. */
+    fun endResize(): Boolean {
+        val r = resizing ?: return false; val now = layout.find(r.page)!!.page.rect
+        resizing = null
+        if (now == r.before.rect) { relayout(note.pages.value); return false }
+        val objects = note.objects(r.page) ?: run { relayout(note.pages.value); return false }
+        return resizeTo(r.before, Edits.resize(r.before, objects.all, now, note.seen))
+    }
+    fun cancelResize() { resizing = null; relayout(note.pages.value) }
+
+    fun resizeTo(p: PageState, drafts: List<Draft>): Boolean {
+        note.edit(drafts)
+        return drafts.any { it.change is Change.ObjectDelete || it.change is Change.ObjectErase }
     }
 
     fun docX(px: Float) = (px - view.x) / view.scale
@@ -340,6 +373,9 @@ class NoteController(
         // A tiny rest that was too small to be ink disappears together with the stroke.
         for (o in done) if (objects[o.id]?.isShown == false) tiles.changed(p.id, o.bounds)
     }
+
+    // Last in the class: this can start at once, and everything above must exist by then.
+    init { scope.launch { note.pages.collect { relayout(it) } } }
 
     companion object { /** The user prefers a light difference. */ const val DEFAULT_SENSITIVITY = 0.25f; private const val TOP = 22; private const val BOTTOM = 150; private val PREVIEW = OpId("preview", 0) }
 }

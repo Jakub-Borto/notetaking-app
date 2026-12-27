@@ -1,0 +1,23 @@
+package app.notetaking.ui.screens
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+private fun day(ms: Long): LocalDate = LocalDate.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
+private val WEEKDAY = DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)
+private val DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+private val CLOCK = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+
+actual fun relativeDay(ms: Long, nowMs: Long): String {
+    val d = day(ms)
+    return when (ChronoUnit.DAYS.between(d, day(nowMs))) {
+        // The other device's clock can be a little ahead.
+        in -1L..0L -> "today"; 1L -> "yesterday"; in 2L..6L -> WEEKDAY.format(d); in 7L..13L -> "last week"; else -> DATE.format(d)
+    }
+}
+
+actual fun clock(ms: Long): String = CLOCK.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))

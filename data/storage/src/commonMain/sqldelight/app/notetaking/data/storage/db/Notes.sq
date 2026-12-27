@@ -8,7 +8,7 @@ CREATE TABLE op (
 );
 CREATE UNIQUE INDEX op_id ON op(device, seq);
 CREATE INDEX op_target ON op(target);
-CREATE INDEX op_page ON op(page);
+CREATE INDEX op_page ON op(page, time);
 CREATE INDEX op_note ON op(note);
 CREATE INDEX op_tree ON op(kind) WHERE kind IN (1, 3);
 
@@ -18,7 +18,7 @@ CREATE TABLE voided (target TEXT NOT NULL PRIMARY KEY, seen BLOB NOT NULL);
 
 -- What the operations add up to.
 CREATE TABLE node (id TEXT NOT NULL PRIMARY KEY, state BLOB NOT NULL);
-CREATE TABLE page (id TEXT NOT NULL PRIMARY KEY, note TEXT NOT NULL, state BLOB NOT NULL);
+CREATE TABLE page (id TEXT NOT NULL PRIMARY KEY, note TEXT NOT NULL, binned INTEGER AS Boolean NOT NULL, state BLOB NOT NULL);
 CREATE INDEX page_note ON page(note);
 CREATE TABLE object (
   id TEXT NOT NULL PRIMARY KEY, page TEXT NOT NULL, shown INTEGER AS Boolean NOT NULL,
@@ -50,7 +50,10 @@ setNode: INSERT OR REPLACE INTO node VALUES (?, ?);
 deleteNode: DELETE FROM node WHERE id = ?;
 page: SELECT state FROM page WHERE id = ?;
 pagesOf: SELECT state FROM page WHERE note = ?;
-setPage: INSERT OR REPLACE INTO page VALUES (?, ?, ?);
+setPage: INSERT OR REPLACE INTO page VALUES (?, ?, ?, ?);
+binnedPages: SELECT state FROM page WHERE binned = 1;
+pageVersion: SELECT max(time) FROM op WHERE page = ?;
+shownCount: SELECT count(*) FROM object WHERE page = ? AND shown = 1;
 deletePage: DELETE FROM page WHERE id = ?;
 oneObject: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.id = ?;
 objectsOn: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.page = ?;

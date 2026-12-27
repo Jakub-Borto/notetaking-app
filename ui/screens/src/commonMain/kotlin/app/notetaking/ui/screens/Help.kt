@@ -1,0 +1,53 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.notetaking.ui.design.*
+
+/** One topic of the help page (HELP-1). */
+class HelpTopic(val title: String, val text: String)
+
+val HELP = listOf(
+    HelpTopic("Writing", "The pen draws, one finger scrolls and two fingers zoom. Your palm and fingers never leave marks. On the laptop, draw with the left mouse button."),
+    HelpTopic("Erasing", "Hold the button on the S Pen, or the right mouse button, to erase. It stays an eraser until you let go of the button and lift the pen. The circle shows what will be erased."),
+    HelpTopic("Pens", "Press a pen to use it. Press it again to change its color and thickness. Only new writing changes."),
+    HelpTopic("Undo", "Undo and redo work for everything on the pages. Every note has its own history until you close the app."),
+    HelpTopic("Page types", "A4 is a normal page. Endless A4 grows down while you write. Custom pages can be resized at every edge and corner. A slide page shows one slide with space around it."),
+    HelpTopic("Making a page smaller", "Writing outside the new edge is cut off, images and text boxes stay while any part is visible. Undo brings everything back."),
+    HelpTopic("Lasso", "Draw around things to select them. Then you can move, resize, rotate, copy or delete them. Nothing moves without being selected first."),
+    HelpTopic("Shapes", "Choose a shape and drag on the page to place it. You can also draw a shape by hand and hold the pen still at the end: it becomes a clean one."),
+    HelpTopic("Snapping", "Lines snap to every 45 degrees and to the edges of other things on the page. Handwriting never snaps."),
+    HelpTopic("Slides", "Import a PDF into a lecture. Then choose the slides you want in a note. Each slide gets its own page, and you can write on the slide and around it."),
+    HelpTopic("Syncing", "Open a folder, lecture or note and press its sync button. Your own changes are never overwritten."),
+    HelpTopic("Quick sync", "Turn it on inside a note to send ink straight to your other device on the same Wi-Fi or hotspot. University Wi-Fi may block it; a phone hotspot works."),
+    HelpTopic("Two versions of a text box", "When you changed the same text box on both devices, both versions stay on the page until you choose."),
+    HelpTopic("Version history", "Press Save to mark a point in the history of a note. You can go back to any point, and nothing is deleted by that."),
+    HelpTopic("Bin", "Deleted pages, notes, lectures and folders stay in the bin for 30 days on both devices."),
+    HelpTopic("Prompts", "A lecture uses its own prompt, or the closest one from the folders above it. The speech bubble shows which folders and lectures have their own."),
+    HelpTopic("Getting files for AI", "Press “Get files for AI” in a lecture. The prompt is copied and the files are prepared. Paste both into Claude, then come back and press “Paste answer”."),
+    HelpTopic("Recordings", "Record a lecture on the tablet and keep writing. The recording continues when the screen is off and is saved all the time."),
+    HelpTopic("Folder colors", "Press the three dots on a folder and choose “Change color”."),
+    HelpTopic("Moving things", "Press the three dots and choose “Move to…”, or drag a folder or lecture in the hierarchy. On the tablet, hold it first."),
+    HelpTopic("Backups", "The app makes a backup every day and before every update. Settings can also export everything as ordinary files."),
+    HelpTopic("When something goes wrong", "A window shows the exact error. Press “Copy error” and paste it to Claude Code. It never contains what you wrote."),
+)
+
+@Composable
+fun HelpScreen(m: AppModel) = Column {
+    var search by remember { mutableStateOf("") }
+    TopBar(m, { Title("Help") })
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).widthIn(max = 900.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
+        TextInput(search, { search = it }, Modifier.fillMaxWidth(), "Search the help page")
+        val words = search.trim().split(' ').filter { it.isNotEmpty() }
+        val found = HELP.filter { t -> words.all { t.title.contains(it, true) || t.text.contains(it, true) } }
+        for (t in found) CardBox(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) { Label(t.title, weight = FontWeight.Bold); Label(t.text, color = Colors.Quiet, lineHeight = 23.sp) } }
+        if (found.isEmpty()) Label("Nothing found for “$search”.", color = Colors.Quiet)
+    }
+}

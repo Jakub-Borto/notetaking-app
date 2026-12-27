@@ -21,6 +21,8 @@ import kotlin.math.floor
 
 /** A copy that the screen can show without copying it first. Called on a background thread. */
 expect fun ImageBitmap.forScreen(): ImageBitmap
+expect fun ImageBitmap.toPng(): ByteArray
+expect fun pictureOf(bytes: ByteArray): ImageBitmap?
 
 /** What the tiles need to know about the note. */
 interface TileContent {

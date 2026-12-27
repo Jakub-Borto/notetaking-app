@@ -65,17 +65,18 @@ fun Modifier.hoverLabel(text: String, shortcut: String? = null) = composed {
     val shown = if (shortcut != null && LocalShowShortcuts.current) "$text ($shortcut)" else text
     val scope = rememberCoroutineScope()
     var bounds by remember { mutableStateOf(Rect.Zero) }
-    DisposableEffect(shown) { onDispose { labels.hide(shown) } }
+    val waiting = remember { arrayOfNulls<Job>(1) }
+    // A button that disappears or changes its meaning takes its label with it, also one that would only appear later.
+    DisposableEffect(shown) { onDispose { waiting[0]?.cancel(); labels.hide(shown) } }
     onGloballyPositioned { bounds = it.boundsInRoot() }.pointerInput(shown) {
-        var job: Job? = null
         awaitPointerEventScope {
             while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val event = awaitPointerEvent(PointerEventPass.Initial); val job = waiting[0]
                 when (event.type) {
-                    PointerEventType.Enter -> if (event.changes.none { it.type == PointerType.Touch }) { job?.cancel(); job = scope.launch { delay(500); labels.show(shown, bounds) } }
+                    PointerEventType.Enter -> if (event.changes.none { it.type == PointerType.Touch }) { job?.cancel(); waiting[0] = scope.launch { delay(500); labels.show(shown, bounds) } }
                     PointerEventType.Press -> {
                         job?.cancel(); labels.hide(shown)
-                        if (event.changes.all { it.type == PointerType.Touch }) job = scope.launch { delay(500); labels.show(shown, bounds) }
+                        if (event.changes.all { it.type == PointerType.Touch }) waiting[0] = scope.launch { delay(500); labels.show(shown, bounds) }
                     }
                     PointerEventType.Exit, PointerEventType.Release -> { job?.cancel(); labels.hide(shown) }
                     else -> Unit
