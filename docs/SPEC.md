@@ -43,12 +43,12 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 - **NAV-2** The hierarchy shows only folders and lectures, with expand arrows. Notes appear in the center. Expanded folders are remembered.
 - **NAV-3** Home shows recent notes with page previews, then the top-level folders. Nothing can be pinned.
 - **NAV-4** A folder shows its prompt bar, lectures, subfolders and notes.
-- **NAV-5** Every screen except Home has a Back button at the top left that returns to the previous place. Its label names that place. Going Home clears the history.
-- **NAV-6** Inside a note, **Back and Home are always visible** at the left of the tab bar. Switching tabs does not count as a step, so Back leaves the note.
+- **NAV-5** Every screen except Home has a Back button at the top left that goes **one level up**, whatever was open before: from a note or PDF to its lecture or folder, from there to the folder around it, and at the end to Home. Bin, Settings and Help go to Home. Its label names that place. Android's own Back does the same, after closing what is open on top.
+- **NAV-6** Inside a note, **Back and Home are always visible** at the left of the tab bar. Back leaves the note, however many tabs were visited.
 - **NAV-7** Inside a note the hierarchy is hidden. The "Folders" button slides it in from the left, over the page. This version also lists the notes in each folder and lecture.
 - **NAV-8** Open notes and PDFs are tabs, like in a browser. They can come from any folder or lecture, and each tab shows the note's name and where it is from. "+" opens another note or a PDF of a lecture. Closing a tab never deletes anything. Opening a note that has a tab switches to it. Each device remembers its own tabs.
 - **NAV-9** Back, Slides and Sync follow the active tab.
-- **NAV-10** "New" offers: note, lecture, folder, import a PDF. New items go into the place you are in.
+- **NAV-10** "New" offers: note, whiteboard, lecture, folder, import a PDF. New items go into the place you are in.
 - **NAV-11** Folders, lectures and notes can be renamed, moved to another folder and deleted. Moving works through a menu with a folder picker, and by dragging in the hierarchy.
 - **NAV-12** Hovering the S Pen or mouse over any button for about half a second shows a label that says what it does. The laptop also shows the shortcut. Without a pen, holding a finger on the button shows it. The label never appears while the pen is drawing.
 - **NAV-13** Windows shortcuts: Ctrl+S, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, Ctrl+C, X and V, Delete, Ctrl+Tab, Ctrl+W, Escape, Ctrl+mouse wheel to zoom.
@@ -57,6 +57,7 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 ## 3. Folders, lectures and prompts
 
 - **ORG-1** Folders hold folders, lectures and notes, nested without a limit.
+- **ORG-7** Folders can be put in any order by dragging them in the hierarchy: near the upper or lower edge of another folder a line shows the place between, and on its middle the folder moves inside (NAV-11). It works across folders too. The order syncs and counts everywhere, also on Home. Folders that were never placed come after the placed ones, sorted by name, as do lectures and notes.
 - **ORG-2** A lecture belongs to a folder and holds notes, slide PDFs, recordings and AI notes. All four are on one screen. Below them are disabled "Flashcards (later)" and "Quizzes (later)" areas.
 - **ORG-3** Any folder or lecture can have its own prompt, written by the user.
 - **ORG-4** A lecture or folder without a prompt uses the closest one above it. Prompts are never combined. Moving an item changes which prompt applies.
@@ -87,6 +88,11 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **PAGE-12** A new note asks for a name and the first page type.
 - **PAGE-13** While a page is resized, its width and height snap to those of the other pages in the note and to A4. The label then says what the size is equal to. It only pulls within a small distance, and the "Snap" button turns it off.
 - **PAGE-14** An endless page has a wide, low plus button at its lower edge. It makes the page one A4 page longer. Undo takes it back. Growing by itself while writing near the end (PAGE-2) stays.
+- **PAGE-15** A whiteboard is a note of its own kind: one surface without edges, with the same grid, pens and tools as pages, but no slides and no other pages.
+  - It moves in every direction and can be zoomed out much further than pages. From far away the grid gets wider.
+  - It opens with everything on it in view. A bar shows the zoom, and "Show everything" brings everything into view again.
+  - Previews, the PDF export and the files for AI show the part that has something on it, as one page. A PDF is made smaller if it would be longer than 5 meters.
+  - "Without edges" means 50 meters in every direction from the middle.
 
 ## 5. Slides and PDFs
 

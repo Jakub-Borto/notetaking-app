@@ -29,13 +29,35 @@ import app.notetaking.application.shortName
 import app.notetaking.domain.model.*
 import app.notetaking.ui.design.*
 
-/** Follows an item that is dragged onto another folder in the hierarchy (NAV-11). */
+/** Where a dragged item would go: into [parent], or for a folder also to a place between others there (ORG-7). [line]: where that is on the screen. */
+class Drop(val parent: Id?, val before: Id? = null, val line: Rect? = null)
+
+/** Follows an item that is dragged onto another folder in the hierarchy (NAV-11), or between two folders. */
 class TreeDrag {
     val rows = HashMap<Id?, Rect>()
     var item by mutableStateOf<NodeState?>(null)
     var at by mutableStateOf(Offset.Zero)
     fun target(): Id? = rows.entries.firstOrNull { it.value.contains(at) }?.key
     val isOver get() = rows.values.any { it.contains(at) }
+
+    /** Null: nowhere. The upper and lower part of a folder mean "in front of it" and "behind it", its middle means "into it". */
+    fun drop(m: AppModel): Drop? {
+        val n = item ?: return null; if (!isOver) return null
+        val id = target(); val l = m.library; val t = l[id]
+        if (t != null && t.type == NodeType.Folder && n.type == NodeType.Folder && t.id != n.id) {
+            val r = rows.getValue(id); val part = (at.y - r.top) / r.height; val up = l.parentOf(t)
+            if (part < EDGE && m.s.organizer.canPlace(n, up)) return Drop(up?.id, t.id, Rect(r.left, r.top, r.right, r.top))
+            if (part > 1 - EDGE) {
+                // Below an open folder come the ones inside it.
+                val inside = l.children(t.id, NodeType.Folder).firstOrNull { it.id != n.id }?.takeIf { it.id in rows }
+                if (inside != null && m.s.organizer.canPlace(n, t)) return Drop(t.id, inside.id, Rect(rows.getValue(inside.id).left, r.bottom, r.right, r.bottom))
+                if (inside == null && m.s.organizer.canPlace(n, up)) { val beside = l.children(up?.id, NodeType.Folder); return Drop(up?.id, beside.drop(beside.indexOfFirst { it.id == t.id } + 1).firstOrNull { it.id != n.id }?.id, Rect(r.left, r.bottom, r.right, r.bottom)) }
+            }
+        }
+        return if (m.s.organizer.canMove(n, t)) Drop(id) else null
+    }
+
+    private companion object { const val EDGE = .3f }
 }
 
 @Composable
@@ -61,7 +83,7 @@ fun Sidebar(m: AppModel, modifier: Modifier = Modifier) {
             PlaceRow(m, Place.Settings, Icons.Settings, "Settings")
             PlaceRow(m, Place.Help, Icons.CircleQuestionMark, "Help")
         }
-        DragLabel(drag)
+        DragLabel(m, drag)
     }
 }
 
@@ -77,21 +99,22 @@ fun SlideInFolders(m: AppModel, modifier: Modifier = Modifier) {
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { HomeRow(m, drag); Tree(m, library, null, 0, true, drag) }
         }
-        DragLabel(drag)
+        DragLabel(m, drag)
     }
 }
 
 @Composable
-private fun DragLabel(drag: TreeDrag) {
+private fun DragLabel(m: AppModel, drag: TreeDrag) {
     val n = drag.item ?: return
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+        drag.drop(m)?.line?.let { l -> val wide = with(androidx.compose.ui.platform.LocalDensity.current) { l.width.toDp() }; Box(Modifier.offset { IntOffset((l.left - origin.x).toInt(), (l.top - origin.y).toInt() - 1.dp.roundToPx()) }.size(wide, 3.dp).background(Colors.Highlight, RoundedCornerShape(2.dp)).testTag("drop-line")) }
         Row(Modifier.offset { IntOffset((drag.at.x - origin.x).toInt() + 12, (drag.at.y - origin.y).toInt() + 8) }.background(Colors.SidebarSelected, RoundedCornerShape(9.dp)).padding(10.dp, 7.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { NodeIcon(n, 18.dp); Label(n.shortName, maxLines = 1) }
     }
 }
 
 @Composable
-private fun HomeRow(m: AppModel, drag: TreeDrag) = Box(Modifier.onGloballyPositioned { drag.rows[null] = it.boundsInRoot() }) { PlaceRow(m, Place.Home, Icons.House, "Home", highlighted = drag.item != null && drag.isOver && drag.target() == null) }
+private fun HomeRow(m: AppModel, drag: TreeDrag) = Box(Modifier.onGloballyPositioned { drag.rows[null] = it.boundsInRoot() }) { PlaceRow(m, Place.Home, Icons.House, "Home", highlighted = drag.drop(m)?.let { it.parent == null && it.line == null } == true) }
 
 @Composable
 private fun PlaceRow(m: AppModel, p: Place, icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, note: String = "", highlighted: Boolean = false) {
@@ -119,7 +142,7 @@ private fun Tree(m: AppModel, library: app.notetaking.application.Library, paren
     for (n in library.sorted(parent, *kinds(withNotes))) key(n.id) {
         val inside = library.children(n.id, *kinds(withNotes)); val open = n.id in settings.expanded
         val on = when (val p = m.nav.place) { is Place.Inside -> p.id == n.id; is Place.Note -> p.id == n.id; else -> false }
-        val over = drag.item != null && drag.target() == n.id && m.s.organizer.canMove(drag.item!!, n)
+        val over = drag.drop(m)?.let { it.parent == n.id && it.line == null } == true
         DisposableEffect(n.id) { onDispose { drag.rows.remove(n.id) } }
         // A finger needs more room than a mouse (UI-4).
         val arrow = if (m.s.platform.isTablet) MinTouch else 28.dp
@@ -143,13 +166,16 @@ private fun Tree(m: AppModel, library: app.notetaking.application.Library, paren
 
 /** With the mouse at once, with pen or finger after holding, so that scrolling still works. */
 private fun Modifier.dragging(m: AppModel, n: NodeState, drag: TreeDrag): Modifier {
-    fun start(o: Offset) { drag.item = n; drag.at = drag.rows[n.id]!!.topLeft + o }
-    fun end() { val to = if (drag.isOver) drag.target() else n.id; drag.item = null; if (to != n.id && m.s.organizer.canMove(n, m.library[to])) m.move(n.id, to) }
-    return if (m.s.platform.isTablet) pointerInput(n) { detectDragGesturesAfterLongPress(::start, ::end, { drag.item = null }) { c, d -> c.consume(); drag.at += d } }
-    else pointerInput(n) { detectDragGestures(::start, ::end, { drag.item = null }) { c, d -> c.consume(); drag.at += d } }
+    // Always the place itself. Adding up the way would count its first pixels twice.
+    fun follow(o: Offset) { drag.rows[n.id]?.let { drag.at = it.topLeft + o } }
+    fun start(o: Offset) { follow(o); drag.item = n }
+    fun end() { val to = drag.drop(m); drag.item = null; if (to != null) { if (to.line != null) m.placeFolder(n.id, to.parent, to.before) else m.move(n.id, to.parent) } }
+    return if (m.s.platform.isTablet) pointerInput(n) { detectDragGesturesAfterLongPress(::start, ::end, { drag.item = null }) { c, _ -> c.consume(); follow(c.position) } }
+    else pointerInput(n) { detectDragGestures(::start, ::end, { drag.item = null }) { c, _ -> c.consume(); follow(c.position) } }
 }
 
 fun newItems(m: AppModel) = listOf(
-    MenuItem(Icons.FilePlus, "Note") { newNoteDialog(m) }, MenuItem(Icons.GraduationCap, "Lecture") { newLectureDialog(m) },
+    MenuItem(Icons.FilePlus, "Note") { newNoteDialog(m) }, MenuItem(Icons.Infinity, "Whiteboard") { newBoardDialog(m) },
+    MenuItem(Icons.GraduationCap, "Lecture") { newLectureDialog(m) },
     MenuItem(Icons.FolderPlus, "Folder") { newFolderDialog(m) }, MenuItem(Icons.FileUp, "Import a PDF") { importPdf(m) },
 )

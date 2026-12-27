@@ -206,7 +206,7 @@ suspend fun AppModel.writePdf(note: Id, target: String, grid: Boolean, split: Bo
     val out = ArrayList<PdfPage>()
     for (p in pages) {
         val objects = store.objects(p.id)
-        if (split && p.type == PageType.Endless) { var y = p.rect.y0; while (y < p.rect.y1) { out += pdfPage(p, objects, grid, IntRect(p.rect.x0, y, p.rect.x1, y + A4_HEIGHT)); y += A4_HEIGHT } } else out += pdfPage(p, objects, grid)
+        if (split && p.type == PageType.Endless) { var y = p.rect.y0; while (y < p.rect.y1) { out += pdfPage(p, objects, grid, IntRect(p.rect.x0, y, p.rect.x1, y + A4_HEIGHT)); y += A4_HEIGHT } } else out += pdfPage(p, objects, grid, if (p.isBoard) Edits.used(objects) else p.rect)
     }
     s.pdf.write(out, library.all[note]?.name.orEmpty(), target) { progress(it, out.size) }
     return out.size
@@ -234,13 +234,14 @@ fun exportDialog(m: AppModel, tab: NoteTab) {
         AppDialog("Export note as PDF", ::stop, buttons = { AppButton("Cancel", ::stop); AppButton("Export PDF", ::start, icon = Icons.FileDown, kind = ButtonKind.Primary, enabled = job == null && (chosen == null || chosen.isNotEmpty())) }) {
             // No keyboard over the choices on the tablet: the name is usually right.
             if (m.s.platform.isTablet) TextInput(name, { name = it }, Modifier.fillMaxWidth(), "Name", "File name") else FirstInput(name, { name = it }, "File name", "Name")
+            val board = pages[0].isBoard
             Column {
-                CheckRow("Whole note", which == 0, { which = 0 }, plural(pages.size, "page"), true); CheckRow("This page", which == 1, { which = 1 }, "Page ${tab.controller.currentPage + 1}", true); CheckRow("Choose pages", which == 2, { which = 2 }, radio = true)
+                if (!board) { CheckRow("Whole note", which == 0, { which = 0 }, plural(pages.size, "page"), true); CheckRow("This page", which == 1, { which = 1 }, "Page ${tab.controller.currentPage + 1}", true); CheckRow("Choose pages", which == 2, { which = 2 }, radio = true) }
                 if (which == 2) TextInput(list, { list = it }, Modifier.fillMaxWidth().padding(bottom = 10.dp), "For example 1-3, 5")
                 CheckRow("Show the grid", grid, { grid = it }); if (pages.any { it.type == PageType.Endless }) CheckRow("Split endless pages into A4 pages", split, { split = it })
             }
             val d = done; if (job != null) { Label(if (d == null) "Preparing…" else "Page ${d.first} of ${d.second}", color = Colors.Quiet); ProgressBar(if (d == null) 0f else d.first.toFloat() / d.second, Modifier.fillMaxWidth()) }
-            Quiet("Every ${if (pages.any { it.type == PageType.Endless }) "other " else ""}page keeps its own size.")
+            if (board) Quiet("One page, as large as everything on the whiteboard.", maxLines = 2) else Quiet("Every ${if (pages.any { it.type == PageType.Endless }) "other " else ""}page keeps its own size.")
         }
     }
 }

@@ -53,7 +53,7 @@ class SimDevice(val name: String, val clock: () -> Long, val t: Tables = MemoryT
     /** Everything visible, as text. Two devices are identical when these texts are. */
     fun picture(): String = buildString {
         for (n in nodes().sortedBy { it.id }) {
-            appendLine("${n.id} ${n.type} '${n.name}' in ${n.parent} ${n.color} prompt=${n.prompt} binned=${n.isBinned} texts=${n.text.sorted.map { it.value.text }}")
+            appendLine("${n.id} ${n.type} '${n.name}' in ${n.parent} ${n.color} prompt=${n.prompt} binned=${n.isBinned} texts=${n.text.sorted.map { it.value.text }}${n.order?.let { " place=$it" }.orEmpty()}")
             if (n.type == NodeType.Note) for (p in t.pagesOf(n.id).filter { it.exists }.sortedWith(PageState.PAGE_ORDER)) appendLine(page(p))
         }
     }

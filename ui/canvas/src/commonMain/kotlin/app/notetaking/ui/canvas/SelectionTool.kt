@@ -125,7 +125,7 @@ class SelectionTool(private val c: NoteController) {
         // The whole page, also what is not on the screen. The pages next to it are shifted to where they are seen from here.
         fun things(q: PlacedPage) = c.note.objects(q.page.id)?.all.orEmpty().filter { it.isShown && (it.box != null || it.content?.shape != null) && it.id !in except }.map { it.snapBox } + listOfNotNull(q.page.slide?.rect)
         val beside = listOfNotNull(c.layout.pages.getOrNull(i - 1), c.layout.pages.getOrNull(i + 1)).flatMap { q -> things(q).map { r -> IntRect(r.x0 + q.x - p.x, r.y0 + q.y - p.y, r.x1 + q.x - p.x, r.y1 + q.y - p.y) } }
-        return Targets(things(p) + p.page.rect, beside).also { known = it }
+        return Targets(if (p.page.isBoard) things(p) else things(p) + p.page.rect, beside).also { known = it }
     }
     /** Collected once each time the pen touches the page, because a page can have thousands of things. */
     private var known: Targets? = null

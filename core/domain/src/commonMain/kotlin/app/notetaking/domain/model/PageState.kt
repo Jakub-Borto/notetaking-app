@@ -1,6 +1,7 @@
 package app.notetaking.domain.model
 
 import app.notetaking.domain.Ranges
+import app.notetaking.domain.edit.Edits
 import app.notetaking.domain.geometry.Affine
 import app.notetaking.domain.geometry.IntRect
 import app.notetaking.domain.ink.InkCodec
@@ -28,7 +29,12 @@ data class PageState(
     val isBinned get() = bin?.value?.binned == true
     val isShown get() = exists && !isBinned
     val order get() = orderSet?.value ?: ""
-    val type get() = typeSet?.value ?: PageType.A4
+    val type get() = if (isBoard) PageType.Custom else typeSet?.value ?: PageType.A4
+    /**
+     * A whiteboard: made with a size that no other page can have (PAGE-15). Version 0.11 shows it as a very large custom page.
+     * Its size never changes, whatever another version of the app says.
+     */
+    val isBoard get() = made?.value?.rect == Edits.BOARD
     val slide get() = made?.value?.slide
     /** The operation that set the size, for [Change.ObjectAdd.pageRect]. */
     val rectOp get() = rectSet?.stamp?.op
@@ -55,6 +61,7 @@ data class PageState(
 
     /** MERGE-6 and PAGE-4: the size that was set, grown by unseen writing and never smaller than the slide. */
     fun withRect(objects: Iterable<ObjectState>): PageState {
+        if (isBoard) return if (rect == Edits.BOARD) this else copy(rect = Edits.BOARD)
         var r = rectSet?.value?.rect ?: return this
         slide?.let { r = r.union(it.rect) }
         for (o in objects) if (o.isShown && isUnseen(o)) r = r.union(o.bounds)

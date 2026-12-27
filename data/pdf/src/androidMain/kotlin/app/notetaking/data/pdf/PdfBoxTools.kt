@@ -52,7 +52,7 @@ class PdfBoxTools(private val io: CoroutineDispatcher, private val fonts: (bold:
             doc.documentInformation.title = title
             PdfBoxParts(doc, fonts, fallbacks, asPng).use { parts ->
                 val content = PdfContent(parts)
-                pages.forEachIndexed { i, p -> ensureActive(); parts.begin(); parts.add((p.rect.width * POINTS).toFloat(), (p.rect.height * POINTS).toFloat(), content.page(p)); progress(i + 1) }
+                pages.forEachIndexed { i, p -> ensureActive(); parts.begin(); parts.add((p.rect.width * POINTS * p.shrink).toFloat(), (p.rect.height * POINTS * p.shrink).toFloat(), content.page(p)); progress(i + 1) }
                 // Under another name first: half a PDF must never look like a finished one.
                 val part = File("$target.part"); doc.save(part); java.nio.file.Files.move(part.toPath(), File(target).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             }

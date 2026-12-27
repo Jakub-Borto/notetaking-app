@@ -40,4 +40,4 @@ All positions are in 1/100 mm. `area` is the part of the content that the page s
 - `writtenAt`: milliseconds since 1970.
 - `corners`: top left, top right, bottom right, bottom left, after moving and rotating.
 - `versions` has more than one text when both devices changed the same text box and the user has not chosen yet.
-- Types of pages: `a4`, `endless`, `custom`, `slide`.
+- Types of pages: `a4`, `endless`, `custom`, `slide`, `whiteboard`. The area of a whiteboard is the part that has something on it.

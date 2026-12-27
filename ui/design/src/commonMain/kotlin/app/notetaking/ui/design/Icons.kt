@@ -86,4 +86,6 @@ object Icons {
     val Lightbulb by icon("lightbulb", "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5", "M9 18h6", "M10 22h4")
     val ArrowUp by icon("arrow-up", "m5 12 7-7 7 7", "M12 19V5")
     val ArrowDown by icon("arrow-down", "M12 5v14", "m19 12-7 7-7-7")
+    val Infinity by icon("infinity", "M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8")
+    val Maximize by icon("maximize", "M8 3H5a2 2 0 0 0-2 2v3", "M21 8V5a2 2 0 0 0-2-2h-3", "M3 16v3a2 2 0 0 0 2 2h3", "M16 21h3a2 2 0 0 0 2-2v-3")
 }

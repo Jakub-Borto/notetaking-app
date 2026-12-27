@@ -95,6 +95,16 @@ fun newNoteDialog(m: AppModel): Unit = m.show { close ->
     }
 }
 
+/** One surface without edges instead of pages (PAGE-15). */
+fun newBoardDialog(m: AppModel): Unit = m.show { close ->
+    var name by remember { mutableStateOf("") }
+    fun make() { close(); val parent = m.here; m.create(name, { m.s.organizer.board(name, parent?.id) }) { m.go(Place.Note(it)) } }
+    AppDialog("New whiteboard", close, buttons = { AppButton("Cancel", close); AppButton("Create whiteboard", ::make, kind = ButtonKind.Primary) }) {
+        FirstInput(name, { name = it }, "Name", "e.g. Brainstorming", onEnter = ::make)
+        Quiet("It has no edges: move and write in every direction, and zoom out to see everything.", maxLines = 3)
+    }
+}
+
 fun renameDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     var name by remember { mutableStateOf(n.name) }
     fun make() { close(); m.run("The name could not be changed.", "renaming") { m.s.organizer.rename(n.id, name) } }

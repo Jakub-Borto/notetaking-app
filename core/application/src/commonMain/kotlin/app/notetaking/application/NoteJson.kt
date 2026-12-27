@@ -1,5 +1,6 @@
 package app.notetaking.application
 
+import app.notetaking.domain.edit.Edits
 import app.notetaking.domain.edit.visibleLines
 import app.notetaking.domain.model.ObjectState
 import app.notetaking.domain.model.PageState
@@ -13,7 +14,8 @@ import kotlin.math.roundToInt
 fun noteJson(name: String, pages: List<Pair<PageState, List<ObjectState>>>, fileName: (String) -> String?): String = buildJsonObject {
     put("format", "notetaking-app-note"); put("version", 1); put("unit", "1/100 mm"); put("name", name)
     putJsonArray("pages") { for ((p, objects) in pages) addJsonObject {
-        put("type", p.type.name.lowercase()); putJsonObject("area") { put("left", p.rect.x0); put("top", p.rect.y0); put("right", p.rect.x1); put("bottom", p.rect.y1) }
+        val area = if (p.isBoard) Edits.used(objects) else p.rect
+        put("type", if (p.isBoard) "whiteboard" else p.type.name.lowercase()); putJsonObject("area") { put("left", area.x0); put("top", area.y0); put("right", area.x1); put("bottom", area.y1) }
         p.slide?.let { s -> putJsonObject("slide") { put("file", fileName(s.file)); put("page", s.index + 1); put("width", s.width); put("height", s.height) } }
         putJsonArray("objects") { for (o in objects.filter { it.isShown }.sortedWith(ObjectState.DRAW_ORDER)) addJsonObject {
             val c = o.content!!; fun color(v: Int) = "#" + (v and 0xFFFFFF).toString(16).padStart(6, '0')

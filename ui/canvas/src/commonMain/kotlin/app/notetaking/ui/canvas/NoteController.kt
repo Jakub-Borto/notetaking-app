@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -121,19 +122,41 @@ class NoteController(
 
     fun setSize(w: Int, h: Int) {
         if (w == width && h == height) return
-        val first = width == 0
+        val first = width == 0 || view.scale == 0.0
         val middle = if (first) null else docX(width / 2f) to docY(0f)
         width = w; height = h
         if (first) fitWidth() else { view = view.copy(x = w / 2 - middle!!.first * view.scale); clampView() }
     }
 
-    val minScale get() = 0.15 * normalScale
+    /** The whiteboard, when this note is one (PAGE-15). */
+    val board: PlacedPage? get() = layout.pages.firstOrNull()?.takeIf { it.page.isBoard }
+
+    /** For the parts of the screen that only want to know this, and not every movement. */
+    val isBoard by derivedStateOf { board != null }
+
+    val minScale get() = (if (board != null) 0.03 else 0.15) * normalScale
     val maxScale get() = 8.0 * normalScale
     /** The size of a page in the prototype: 880 for the width of A4. */
     private val normalScale get() = 880.0 * density / 21000
 
+    /** 1: a page has the size of the prototype. */
+    val zoom get() = view.scale / normalScale
+
+    private var fitting: Job? = null
+    /** Everything on the whiteboard at once, but nothing larger than usual. */
+    fun showEverything() {
+        val p = board ?: return; stopMoving(); fitting?.cancel()
+        fitting = launch("The whiteboard could not be shown.", "showing a whiteboard") {
+            // What is on it has to be known first.
+            val objects = note.loadPage(p.page.id); val r = Edits.used(objects.all); if (width == 0) return@launch
+            beforeMoving(); val s = min((width - 40.0 * density) / r.width, (height - 40.0 * density) / r.height).coerceIn(if (objects.shownCount == 0) normalScale else minScale, normalScale)
+            view = View(s, width / 2.0 - (p.x + r.centerX.toDouble()) * s, height / 2.0 - (p.y + r.centerY.toDouble()) * s); clampView(); refresh(false)
+        }
+    }
+
     fun fitWidth() {
         if (width == 0 || layout.pages.isEmpty()) return
+        if (board != null) { showEverything(); return }
         val s = min(normalScale, (width - 60.0 * density).coerceAtLeast(100.0) / max(21000, layout.width))
         val top = view.takeIf { it.scale > 0 }?.let { -it.y / it.scale } ?: 0.0
         view = View(s, width / 2.0, if (view.scale > 0) -top * s else (TOP * density).toDouble())
@@ -155,6 +178,7 @@ class NoteController(
 
     private fun clampView() {
         val v = view; if (v.scale == 0.0) return
+        board?.let { b -> val r = b.rect; view = v.copy(x = v.x.coerceIn(width - r.x1 * v.scale, -r.x0 * v.scale), y = v.y.coerceIn(height - r.y1 * v.scale, -r.y0 * v.scale)); return }
         val w = layout.width * v.scale; val side = 28 * density
         val x: Double = if (w + 2 * side <= width) width / 2.0 else v.x.coerceIn((width - side - w / 2).toDouble(), (side + w / 2).toDouble())
         val h = layout.height * v.scale; val top = TOP * density; val bottom = BOTTOM * density
@@ -197,13 +221,15 @@ class NoteController(
     var onPulled: () -> Unit = {}
     fun pullBy(pixels: Float) { pull = (pull + pixels / (130 * density)).coerceIn(0f, 1.2f) }
     /** The last page is as far up as it goes. */
-    val isAtEnd get() = layout.pages.isNotEmpty() && view.y <= height - BOTTOM * density - layout.height * view.scale + 2
+    val isAtEnd get() = board == null && layout.pages.isNotEmpty() && view.y <= height - BOTTOM * density - layout.height * view.scale + 2
     fun endPull(calm: Boolean) { val enough = pull >= 1f && calm; pull = 0f; if (enough) onPulled() }
 
     fun fling(vx: Float, vy: Float) {
         stopMoving()
         flinging = scope.launch {
-            val sideways = abs(vx) > abs(vy) * 2; var last = 0f
+            var last = 0f
+            if (board != null) { val v = hypot(vx, vy); AnimationState(0f, v).animateDecay(exponentialDecay(1.1f)) { val d = value - last; last = value; panBy(d * vx / v, d * vy / v) }; return@launch }
+            val sideways = abs(vx) > abs(vy) * 2
             AnimationState(0f, if (sideways) vx else vy).animateDecay(exponentialDecay(1.1f)) { val d = value - last; last = value; if (sideways) panBy(d, 0f) else panBy(0f, d) }
         }
     }
@@ -224,6 +250,7 @@ class NoteController(
         // A page that was added just now belongs to the layout from here on.
         if (resizing == null && layout.pages.map { it.page } != note.pages.value) relayout(note.pages.value)
         val p = layout.pages.getOrNull(index) ?: return
+        if (board != null) { showEverything(); return }
         stopMoving()
         view = view.copy(y = TOP * density - p.rect.y0 * view.scale); clampView(); refresh(false)
     }
@@ -243,6 +270,8 @@ class NoteController(
         val r = resizing ?: return
         val s = if (snap) r.sizes.pull(r.before, r.sides, dx, dy, 8 * density / view.scale) else PageSizes.Pulled(Edits.dragged(r.before, r.sides, dx, dy), null)
         if (s.match != r.match) resizing = Resizing(r.page, r.sides, r.before, r.placed, r.sizes, s.match)
+        // The same size again is no change. Otherwise the screen, which reports the resting pointer again after every change, would never come to rest.
+        if (layout.find(r.page)?.page?.rect == s.rect) return
         val now = r.before.copy(rect = s.rect)
         layout = NoteLayout(note.pages.value.map { if (it.id == r.page) now else it }, r.placed)
         refresh(false)

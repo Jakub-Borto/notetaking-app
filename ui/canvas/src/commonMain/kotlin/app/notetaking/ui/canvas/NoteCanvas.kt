@@ -109,11 +109,15 @@ private fun DrawScope.pages(c: NoteController, painter: ObjectPainter) {
     for (p in c.visiblePages()) {
         val part = c.visiblePart(p) ?: continue
         val x = c.originX(p); val y = c.originY(p); val r = p.page.rect
-        val left = x + (r.x0 * scale).toFloat(); val top = y + (r.y0 * scale).toFloat(); val right = x + (r.x1 * scale).toFloat(); val bottom = y + (r.y1 * scale).toFloat()
+        // Nothing is drawn far beyond the screen, where the numbers would get too large for the graphics chip.
+        fun near(v: Double, size: Float) = v.coerceIn(-100.0, size + 100.0).toFloat()
+        val board = p.page.isBoard
+        val left = if (board) near(x + r.x0 * scale, size.width) else x + (r.x0 * scale).toFloat(); val top = if (board) near(y + r.y0 * scale, size.height) else y + (r.y0 * scale).toFloat()
+        val right = if (board) near(x + r.x1 * scale, size.width) else x + (r.x1 * scale).toFloat(); val bottom = if (board) near(y + r.y1 * scale, size.height) else y + (r.y1 * scale).toFloat()
         drawRect(Colors.Page, Offset(left, top), androidx.compose.ui.geometry.Size(right - left, bottom - top))
         drawIntoCanvas { canvas ->
             canvas.save(); canvas.clipRect(left, top, right, bottom)
-            if (!c.tiles.isComplete(p.page, part)) c.preview(p.page.id)?.let { i ->
+            if (!board && !c.tiles.isComplete(p.page, part)) c.preview(p.page.id)?.let { i ->
                 // Not ready yet: a small picture of the page, stretched and therefore blurred (PERF-4).
                 val h = (bottom - top).coerceAtMost((right - left) * i.height / i.width + 1)
                 canvas.drawImageRect(i, androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(i.width, i.height), androidx.compose.ui.unit.IntOffset(left.toInt(), top.toInt()), androidx.compose.ui.unit.IntSize((right - left).toInt(), h.toInt()), BLUR)

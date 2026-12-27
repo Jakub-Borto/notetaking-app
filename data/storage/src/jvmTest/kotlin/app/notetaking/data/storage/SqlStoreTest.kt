@@ -25,6 +25,8 @@ class TestStore(val folder: File = Files.createTempDirectory("store").toFile(), 
     fun reopen() { store.close(); opened = files.open() }
     /** The visible state, read back from the disk. */
     fun picture(): String = runBlocking(writing) { val open = JdbcConnections(files.database).reader(); try { SimDevice("x", { now }, SqlTables(app.notetaking.data.storage.db.NotesDb(open)), { Seen() }).picture() } finally { open.close() } }
+    /** For one test: a folder as it was before something happened to it. */
+    lateinit var nodeBefore: NodeState
     override fun close() { store.close(); writing.close(); reading.close(); folder.deleteRecursively() }
 }
 
@@ -200,6 +202,30 @@ class SqlStoreTest {
         o.restore(other); val page = t.store.pages(other).single(); t.store.commit(listOf(pageDraft(page, Change.Bin(true, 1)))); assertEquals(1, bin.deleteForGood(setOf(page.id))); assertNotNull(t.store.library.value[other]); assertTrue(t.store.pages(other).none { it.exists })
         // Something from the other device is missing: it could have been about this.
         o.delete(other); val c = Change.NodeName("x"); t.store.merge(listOf(Op(OpId("far", 5), t.now shl 16, "g", "", "y", Change.kindOf(c), Change.encode(c)))); assertFailsWith<app.notetaking.application.errors.ExpectedProblem> { bin.deleteForGood(setOf(other)) }; assertNotNull(t.store.library.value.all[other])
+    }
+
+    @Test fun `ORG-7 folders in any order, in one step, and new ones come after them by name`() = test { t ->
+        val o = Organizer(t.store) { t.now }; val ids = HashMap<String, Id>(); for (n in listOf("Math", "Algebra", "Physics", "Chemistry")) ids[n] = o.folder(n, null, "blue"); val inside = o.folder("Exams", ids["Math"], "red"); val lecture = o.lecture("Aaa", null)
+        fun names(p: Id? = null) = t.store.library.value.children(p, NodeType.Folder).map { it.name }
+        assertEquals(listOf("Algebra", "Chemistry", "Math", "Physics"), names())
+        o.placeFolder(ids["Physics"]!!, null, ids["Algebra"]); assertEquals(listOf("Physics", "Algebra", "Chemistry", "Math"), names(), "Only one was placed, the others keep the order of their names")
+        o.placeFolder(ids["Math"]!!, null, ids["Chemistry"]); assertEquals(listOf("Physics", "Algebra", "Math", "Chemistry"), names()); o.placeFolder(ids["Physics"]!!, null, null); assertEquals(listOf("Algebra", "Math", "Chemistry", "Physics"), names())
+        ids["Biology"] = o.folder("Biology", null, "blue"); assertEquals("Biology", names().last(), "A new one comes after the placed ones"); val before = t.store.seen.devices.values.sumOf { it.ends.last() }; o.placeFolder(ids["Math"]!!, null, ids["Chemistry"]); assertEquals(before, t.store.seen.devices.values.sumOf { it.ends.last() }, "It is there already, so nothing is written")
+        // Into another folder and back again: it takes its old place, also when that was given away meanwhile.
+        o.placeFolder(ids["Math"]!!, null, ids["Algebra"]); o.placeFolder(ids["Chemistry"]!!, ids["Math"], inside); assertEquals(listOf("Chemistry", "Exams"), names(ids["Math"])); repeat(3) { o.placeFolder(ids["Physics"]!!, null, ids["Biology"]); o.placeFolder(ids["Biology"]!!, null, ids["Physics"]) }; o.move(ids["Chemistry"]!!, null); assertEquals(5, names().size)
+        for (a in ids.values) for (b in ids.values + null) if (a != b) { o.placeFolder(a, null, b); val l = t.store.library.value.children(null, NodeType.Folder).map { it.id }; assertEquals(if (b == null) l.size - 1 else l.indexOf(b) - 1, l.indexOf(a)) }
+        // Never into itself, never into a lecture, and lectures have no place.
+        val now = names(); o.placeFolder(ids["Math"]!!, inside, null); o.placeFolder(ids["Math"]!!, lecture, null); o.placeFolder(lecture, null, ids["Algebra"]); assertEquals(now, names()); val all = t.picture(); t.reopen(); assertEquals(all, t.picture()); assertEquals(now, names())
+    }
+
+    @Test fun `ORG-7 INST-6 what an older version kept without understanding it counts after the update`() = test { t ->
+        t.store.commit(listOf(nodeDraft("a", Change.NodeCreate(NodeType.Folder, null, "A")), nodeDraft("b", Change.NodeCreate(NodeType.Folder, null, "B")), nodeDraft("gone", Change.NodeCreate(NodeType.Folder, null, "C")), nodeDraft("gone", Change.NodeOrder(null, "zz")))); t.store.commit(listOf(nodeDraft("gone", Change.Purge(t.store.seen)))); val c = Change.NodeOrder(null, "i")
+        // As version 0.11 leaves it: the operation is in the log, the state knows nothing of it, and there is no note about looking again.
+        fun old(from: String) { t.store.close(); java.sql.DriverManager.getConnection("jdbc:sqlite:${t.files.database.path}").use { d -> d.createStatement().execute(from); val state = proto.encodeToByteArray(NodeState.serializer(), t.nodeBefore); d.prepareStatement("UPDATE node SET state = ? WHERE id = 'b'").use { it.setBytes(1, state); it.execute() } }; t.reopenClosed() }
+        t.nodeBefore = t.store.library.value["b"]!!; t.store.commit(listOf(nodeDraft("b", c))); assertEquals(listOf("b", "a"), t.store.library.value.children(null).map { it.id }); val want = t.picture()
+        old("DELETE FROM setting WHERE key = 'caught-up'"); assertEquals(want, t.picture()); assertNull(t.store.library.value.all["gone"])
+        // Back to the older version for a while, and forward again.
+        old("UPDATE setting SET value = '8:1' WHERE key = 'caught-up'"); assertEquals(want, t.picture()); val once = t.store.setting("caught-up"); t.reopen(); assertEquals(once, t.store.setting("caught-up"))
     }
 
     @Test fun `SAVE-5 a file that is not a database at all does not stop the start`() = test { t ->

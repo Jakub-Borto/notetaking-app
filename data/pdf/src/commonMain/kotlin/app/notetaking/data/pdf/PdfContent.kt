@@ -54,7 +54,7 @@ class PdfContent(private val parts: PdfParts) {
         out.setLength(0)
         val r = p.rect
         // From here on everything is in page units with y pointing down, like in the app.
-        out.append("q\n"); matrix(Affine(POINTS, 0.0, 0.0, -POINTS, -r.x0 * POINTS, r.y1 * POINTS))
+        out.append("q\n"); val k = POINTS * p.shrink; matrix(Affine(k, 0.0, 0.0, -k, -r.x0 * k, r.y1 * k))
         out.append("${r.x0} ${r.y0} ${r.width} ${r.height} re W n\n")
         if (p.grid) grid(r)
         val s = p.slide

@@ -21,6 +21,8 @@ class Organizer(private val store: Store, private val nowMs: () -> Long) {
         Change.NodeCreate(NodeType.Note, parent, name.trim().ifEmpty { "New note" }),
         *(if (first == PageType.Slide) emptyArray() else arrayOf<(Id) -> Draft>({ note -> val p = newId(); Draft(note, p, p, Change.PageCreate(Order.between(null, null, store.device.take(3)), first, Edits.firstRect(first))) })),
     )
+    /** A note that is one surface without edges (PAGE-15). */
+    suspend fun board(name: String, parent: Id?): Id = create(Change.NodeCreate(NodeType.Note, parent, name.trim().ifEmpty { "New whiteboard" }), { note -> val p = newId(); Draft(note, p, p, Change.PageCreate(Order.between(null, null, store.device.take(3)), PageType.Custom, Edits.BOARD)) })
     suspend fun file(type: NodeType, name: String, parent: Id?, file: FileRef) = create(Change.NodeCreate(type, parent, name, file = file))
     suspend fun aiNote(title: String, parent: Id, text: String) = create(Change.NodeCreate(NodeType.AiNote, parent, title.trim().ifEmpty { "AI note" }, text = text))
     suspend fun savedShape(name: String, objects: List<Content>) = create(Change.NodeCreate(NodeType.Shape, null, name, objects = objects))
@@ -42,6 +44,28 @@ class Organizer(private val store: Store, private val nowMs: () -> Long) {
         else -> false
     }
     suspend fun move(id: Id, to: Id?) { val n = library[id] ?: return; if (canMove(n, library[to])) store.commit(listOf(nodeDraft(id, Change.NodeMove(to)))) }
+
+    /** Whether folder [n] can be put between the things in [parent] (ORG-7). */
+    fun canPlace(n: NodeState, parent: NodeState?) = n.type == NodeType.Folder && (parent == null || parent.type == NodeType.Folder && library.path(parent).none { it.id == n.id })
+
+    /** Puts a folder in front of [before], or behind all other folders. Folders that nobody has placed keep the order of their names behind it, as far as possible. */
+    suspend fun placeFolder(id: Id, parent: Id?, before: Id?) {
+        val n = library[id] ?: return; if (!canPlace(n, library[parent])) return
+        val others = library.children(parent, NodeType.Folder).filter { it.id != id }; val at = others.indexOfFirst { it.id == before }.let { if (it < 0) others.size else it }
+        if (n.parent == parent && library.children(parent, NodeType.Folder).let { all -> val i = all.indexOfFirst { it.id == id }; i == at }) return
+        val drafts = ArrayList<Draft>(); if (n.parent != parent) drafts += nodeDraft(id, Change.NodeMove(parent))
+        // Everything in front needs a place too. Those that have one come first already.
+        val mark = store.device.take(3); val end = others.getOrNull(at)?.order; var last = others.take(at).lastOrNull { it.order != null }?.order
+        if (last != null && end != null && last >= end) {
+            // Two folders at the same place: one came back from somewhere else, or both devices chose alike. Then all get a new one.
+            last = null
+            for (x in others.take(at).map { it.id } + id + others.drop(at).map { it.id }) { last = Order.between(last, null, mark); drafts += nodeDraft(x, Change.NodeOrder(parent, last)) }
+        } else {
+            for (o in others.take(at)) if (o.order == null) { last = Order.between(last, null, mark); drafts += nodeDraft(o.id, Change.NodeOrder(parent, last)) }
+            drafts += nodeDraft(id, Change.NodeOrder(parent, Order.between(last, end, mark)))
+        }
+        store.commit(drafts)
+    }
 
     // ---- the bin
 

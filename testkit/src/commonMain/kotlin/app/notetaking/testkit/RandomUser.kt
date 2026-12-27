@@ -33,7 +33,7 @@ class RandomUser(private val d: SimDevice, private val rnd: Random) {
         when (rnd.nextInt(16)) {
             0, 1 -> d.act(nodeDraft(d.newId(), Change.NodeCreate(NodeType.Folder, folders.any1()?.id, word(), "blue")))
             2 -> d.act(nodeDraft(d.newId(), Change.NodeCreate(NodeType.Lecture, folders.any1()?.id, word())))
-            3, 4 -> { val id = d.newId(); d.act(nodeDraft(id, Change.NodeCreate(NodeType.Note, nodes.filter { it.type != NodeType.Note }.any1()?.id, word())), Draft(id, "p$id", "p$id", Change.PageCreate("i", PageType.A4, Edits.firstRect(PageType.A4)))) }
+            3, 4 -> { val id = d.newId(); d.act(nodeDraft(id, Change.NodeCreate(NodeType.Note, nodes.filter { it.type != NodeType.Note }.any1()?.id, word())), Draft(id, "p$id", "p$id", if (rnd.nextInt(5) == 0) Change.PageCreate("i", PageType.Custom, Edits.BOARD) else Change.PageCreate("i", PageType.A4, Edits.firstRect(PageType.A4)))) }
             5 -> nodes.any1()?.let { d.act(nodeDraft(it.id, Change.NodeName(word()))) }
             6, 7 -> nodes.any1()?.let { d.act(nodeDraft(it.id, Change.NodeMove(folders.any1()?.id))) }
             8 -> folders.any1()?.let { d.act(nodeDraft(it.id, Change.NodeColor(word()))) }
@@ -41,6 +41,7 @@ class RandomUser(private val d: SimDevice, private val rnd: Random) {
             10, 11 -> nodes.any1()?.let { d.act(nodeDraft(it.id, Change.Bin(rnd.nextInt(3) > 0, 0))) }
             12 -> nodes.filter { it.type == NodeType.AiNote }.any1()?.let { d.act(nodeDraft(it.id, Change.TextSet(RichText(word()), it.text.versions.keys.toList()))) } ?: d.act(nodeDraft(d.newId(), Change.NodeCreate(NodeType.AiNote, folders.any1()?.id, word(), text = word())))
             13 -> purge()
+            14 -> folders.any1()?.let { f -> val beside = folders.filter { it.parent == f.parent }.mapNotNull { it.order }.sorted(); val i = rnd.nextInt(beside.size + 1); val a = beside.getOrNull(i - 1); val b = beside.getOrNull(i); if (a == null || b == null || a < b) d.act(nodeDraft(f.id, Change.NodeOrder(f.parent, Order.between(a, b, d.name)))) }
             else -> inside()
         }
     }

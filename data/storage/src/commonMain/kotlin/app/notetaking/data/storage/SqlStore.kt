@@ -43,6 +43,16 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     private var moved = emptyList<Moved>()
     private val lock = Any()
 
+    init {
+        // Operations that an older version of the app received and could not understand yet. It only looks at what is new since the last start.
+        val known = Change.LATER.sorted().joinToString(","); val end = driver.long("SELECT coalesce(max(rowid), 0) FROM op"); val before = db.notesQueries.setting(CAUGHT_UP).executeAsOneOrNull(); val now = "$known:$end"
+        if (before != now) db.transaction {
+            val from = before?.takeIf { it.substringBefore(':') == known }?.substringAfter(':')?.toLong() ?: 0L
+            reducer.catchUp(db.notesQueries.laterOps(from, Change.LATER.map { it.toLong() }).executeAsList().map { it.toOp() }); tables.finish()
+            db.notesQueries.setSetting(CAUGHT_UP, now)
+        }
+    }
+
     override val library = MutableStateFlow(Library(tables.nodes()))
     override val commits = MutableSharedFlow<Committed>(extraBufferCapacity = 1024)
     override var seen: Seen = tables.seen(); private set
@@ -176,7 +186,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
 
     fun close() { readDriver.close(); driver.close() }
 
-    companion object { internal const val DEVICE = "device"; internal const val SENT = "sent"; internal const val FORMER = "former"; private const val PLACE = "place" }
+    companion object { internal const val DEVICE = "device"; internal const val SENT = "sent"; internal const val FORMER = "former"; private const val CAUGHT_UP = "caught-up"; private const val PLACE = "place" }
 }
 
 internal fun SqlDriver.strings(sql: String): List<String> = executeQuery(null, sql, { c ->

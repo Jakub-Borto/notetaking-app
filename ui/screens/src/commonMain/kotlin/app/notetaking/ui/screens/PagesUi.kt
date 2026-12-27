@@ -98,6 +98,7 @@ fun movePage(m: AppModel, tab: NoteTab, p: PageState, to: Int) {
 
 /** A copy of a page right behind it, or at the end of another open note. */
 fun copyPage(m: AppModel, tab: NoteTab, p: PageState, to: NoteTab = tab) = m.run("The page could not be copied.", "copying a page") {
+    if (m.store.pages(to.note.id).any { it.isBoard }) { m.toasts.show("A whiteboard has no pages. Copy with the lasso instead."); return@run }
     val objects = tab.note.loadPage(p.id).shown; val pages = to.note.pages.value; val at = if (to === tab) pages.indexOfFirst { it.id == p.id } else pages.size - 1
     val id = newId(); val order = Order.between(pages.getOrNull(at)?.order, pages.getOrNull(at + 1)?.order, m.store.device.take(3))
     val page = PageState(id, to.note.id)
@@ -107,15 +108,15 @@ fun copyPage(m: AppModel, tab: NoteTab, p: PageState, to: NoteTab = tab) = m.run
 
 fun noteMenu(m: AppModel, tab: NoteTab): List<MenuItem> {
     val n = m.library[tab.note.id] ?: return emptyList()
-    val page = tab.controller.layout.pages.getOrNull(tab.controller.currentPage)?.page
+    val board = tab.controller.board != null; val page = if (board) null else tab.controller.layout.pages.getOrNull(tab.controller.currentPage)?.page
     return listOfNotNull(
         MenuItem(Icons.History, "Version history") { historyDialog(m, tab) },
-        MenuItem(Icons.Files, "Change page type") { changeTypeDialog(m, tab) },
+        if (board) null else MenuItem(Icons.Files, "Change page type") { changeTypeDialog(m, tab) },
         page?.let { MenuItem(Icons.Copy, "Copy this page") { copyPageDialog(m, tab, it) } },
         MenuItem(Icons.Pencil, "Rename") { renameDialog(m, n) },
         MenuItem(Icons.FolderInput, "Move to…") { moveDialog(m, n) },
         page?.let { MenuItem(Icons.Trash2, "Delete this page", true) { deletePage(m, tab, it) } },
-        MenuItem(Icons.Trash2, "Move note to bin", true) { deleteDialog(m, n) },
+        MenuItem(Icons.Trash2, if (board) "Move whiteboard to bin" else "Move note to bin", true) { deleteDialog(m, n) },
     )
 }
 
@@ -168,7 +169,9 @@ private fun sideNames(s: String) = s.map { when (it) { 'n' -> "top"; 's' -> "bot
 
 @Composable
 fun BoxScope.NoteOverlay(m: AppModel, tab: NoteTab, panels: NotePanels) {
-    val c = tab.controller; val v = c.view; val loaded by tab.note.isLoaded.collectAsState()
+    val c = tab.controller; val v = c.view
+    if (c.board != null) { if (v.scale > 0) { SelectionBar(m, tab); VersionMarks(m, tab); TextEditor(m, tab); PasteButton(m, tab) }; return }
+    val loaded by tab.note.isLoaded.collectAsState()
     // A note that never had a page has no scale yet.
     if (v.scale == 0.0) { if (loaded && c.layout.pages.isEmpty()) EmptyNote(m, tab, panels); return }
     for (p in c.visiblePages()) if (p.page.type == PageType.Custom || p.page.type == PageType.Slide) key(p.page.id) { for (s in SIDES) Handle(m, tab, p, s) }

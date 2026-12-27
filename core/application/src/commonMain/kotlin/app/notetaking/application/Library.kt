@@ -18,9 +18,9 @@ class Library(nodes: Collection<NodeState>) {
     fun isBinned(n: NodeState) = path(n).any { it.isBinned }
     operator fun get(id: Id?): NodeState? = id?.let(all::get)?.takeIf { !isBinned(it) }
 
-    /** What is directly inside, without the bin, in the order of the names (numbers by value: Lecture 2 before Lecture 10). */
+    /** What is directly inside, without the bin: first the folders that were placed by hand (ORG-7), then by name (numbers by value: Lecture 2 before Lecture 10). */
     fun children(parent: Id?, vararg types: NodeType): List<NodeState> =
-        byParent[parent].orEmpty().filter { !it.isBinned && (types.isEmpty() || it.type in types) }.sortedWith(BY_NAME)
+        byParent[parent].orEmpty().filter { !it.isBinned && (types.isEmpty() || it.type in types) }.sortedWith(PLACED)
 
     fun inside(n: NodeState): List<NodeState> = byParent[n.id].orEmpty().flatMap { listOf(it) + inside(it) }
 
@@ -36,6 +36,11 @@ class Library(nodes: Collection<NodeState>) {
     val bin: List<NodeState> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { it.isBinned }.sortedByDescending { it.bin!!.value.atMs } }
 
     companion object {
+        private val NodeState.place get() = if (type == NodeType.Folder) order else null
+        private val PLACED = Comparator<NodeState> { a, b ->
+            val x = a.place; val y = b.place
+            if (x != null && y != null) compareValuesBy(a, b, { it.place }, { it.id }) else if (x != null) -1 else if (y != null) 1 else BY_NAME.compare(a, b)
+        }
         private val PARTS = Regex("""\d+|\D+""")
         val BY_NAME = Comparator<NodeState> { a, b ->
             val x = PARTS.findAll(a.name.lowercase()).map { it.value }.toList(); val y = PARTS.findAll(b.name.lowercase()).map { it.value }.toList()

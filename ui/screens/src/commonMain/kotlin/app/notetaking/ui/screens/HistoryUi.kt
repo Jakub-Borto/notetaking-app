@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import app.notetaking.application.HistoryPoint
+import app.notetaking.domain.edit.Edits
 import app.notetaking.domain.edit.Restoring
 import app.notetaking.domain.merge.MemoryTables
 import app.notetaking.domain.merge.Reducer
@@ -45,7 +46,7 @@ fun historyDialog(m: AppModel, tab: NoteTab): Unit = m.show { close ->
 }
 
 private fun previewDialog(m: AppModel, tab: NoteTab, p: HistoryPoint): Unit = m.show { close ->
-    val pages by produceState<List<ImageBitmap>?>(null) { value = m.stateAt(p).filter { it.page.isShown }.take(30).map { t -> withContext(m.s.workers) { ObjectPainter({ m.pictures }, { m.texts }).picture(t.page, t.objects.sortedWith(ObjectState.DRAW_ORDER), t.page.rect, 420).forScreen() } } }
+    val pages by produceState<List<ImageBitmap>?>(null) { value = m.stateAt(p).filter { it.page.isShown }.take(30).map { t -> withContext(m.s.workers) { ObjectPainter({ m.pictures }, { m.texts }).picture(t.page, t.objects.sortedWith(ObjectState.DRAW_ORDER), Edits.pictured(t.page, t.objects), 420).forScreen() } } }
     AppDialog("${name(p.reason)}, ${dayAndClock(p.atMs, m.s.nowMs())}", close, 760.dp, buttons = { AppButton("Back", { historyDialog(m, tab) }); AppButton("Restore this version", { close(); goBackTo(m, tab, p) }, kind = ButtonKind.Primary) }) {
         val list = pages
         if (list == null) Label("Loading…", color = Colors.Quiet) else if (list.isEmpty()) Label("The note had no pages then.", color = Colors.Quiet)

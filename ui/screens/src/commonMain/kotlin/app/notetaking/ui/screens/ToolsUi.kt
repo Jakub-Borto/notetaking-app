@@ -117,7 +117,7 @@ private suspend fun addText(m: AppModel, tab: NoteTab, pasted: String, at: Offse
     if (text.length > LONGEST_PASTE) throw app.notetaking.application.errors.ExpectedProblem("This text is too long for one text box. Copy a shorter part. Nothing was changed.")
     val x = at?.x ?: (c.width / 2f); val y = at?.y ?: (c.height / 2f)
     val p = c.layout.at(c.docX(x), c.docY(y)) ?: c.layout.pages.getOrNull(c.currentPage) ?: return m.toasts.show("Add a page first.")
-    val r = p.page.rect; val rich = RichText(text, size = m.textSize, color = 0xFF1B2233.toInt()); val w = min(if (text.length > 200) r.width * 3 / 4 else TextBox.DEFAULT_WIDTH, r.width - 400)
+    val r = p.page.rect; val rich = RichText(text, size = m.textSize, color = 0xFF1B2233.toInt()); val w = min(if (text.length > 200) min(r.width, app.notetaking.domain.geometry.A4_WIDTH) * 3 / 4 else TextBox.DEFAULT_WIDTH, r.width - 400)
     val texts = m.texts; val h = withContext(m.s.workers) { texts?.height(rich, w) } ?: 1000
     val x0 = (c.docX(x) - p.x - w / 2.0).roundToInt().coerceIn(r.x0, max(r.x0, r.x1 - w)); val y0 = (c.docY(y) - p.y - h / 2.0).roundToInt().coerceIn(r.y0, max(r.y0, r.y1 - h))
     tab.note.loadPage(p.page.id); val id = newId()

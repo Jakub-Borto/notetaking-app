@@ -28,6 +28,7 @@ import app.notetaking.ui.canvas.NoteCanvas
 import app.notetaking.ui.canvas.NoteController
 import app.notetaking.ui.canvas.Tool
 import app.notetaking.ui.design.*
+import kotlin.math.roundToInt
 
 /** Panels next to the page. Kept per window, not per note. */
 class NotePanels { var side by mutableStateOf<String?>(null); var pages by mutableStateOf(false); /** The PDF that was chosen in the slide panel. */ var pdf by mutableStateOf<Id?>(null) }
@@ -45,7 +46,7 @@ fun NoteScreen(m: AppModel, id: Id) {
         val key = when { panels.side == "slides" -> "slides"; panels.side == "shapes" -> "shapes"; panels.pages -> "pages"; c.tool == Tool.Eraser -> "eraser"; c.tool == Tool.Lasso -> "lasso"; c.tool == Tool.Laser -> "laser"; c.tool == Tool.Text -> "text"; m.s.platform.isTablet -> "write"; else -> "draw" }
         m.tip = null; m.showTip(key)
         // One thing at a time: resizing is explained when writing is known.
-        if (m.tip == null && tab.note.pages.value.getOrNull(c.currentPage)?.type.let { it == PageType.Custom || it == PageType.Slide }) m.showTip("resize")
+        if (m.tip == null && !c.isBoard && tab.note.pages.value.getOrNull(c.currentPage)?.type.let { it == PageType.Custom || it == PageType.Slide }) m.showTip("resize")
     }
     DisposableEffect(Unit) { onDispose { m.tip = null } }
     // Shortcuts work whenever no other part of the window has the keyboard.
@@ -56,12 +57,12 @@ fun NoteScreen(m: AppModel, id: Id) {
         Toolbar(m, tab, panels, settings)
         TipLine(m)
         Row(Modifier.weight(1f).fillMaxWidth().background(Colors.Desk)) {
-            if (panels.pages) PageOverview(m, tab)
+            if (panels.pages && !c.isBoard) PageOverview(m, tab)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 key(id) { NoteCanvas(c, Modifier.fillMaxSize().testTag("canvas").dropFiles { files, at -> files.forEach { addPicture(m, tab, it, at) } }) { NoteOverlay(m, tab, panels) } }
-                PageLabel(c)
+                if (c.isBoard) BoardBar(c) else PageLabel(c)
             }
-            when (panels.side) { "shapes" -> ShapesPanel(m, tab) { panels.side = null }; "slides" -> SlidesPanel(m, tab) { panels.side = null } }
+            when (panels.side) { "shapes" -> ShapesPanel(m, tab) { panels.side = null }; "slides" -> if (!c.isBoard) SlidesPanel(m, tab) { panels.side = null } }
         }
     }
 }
@@ -140,13 +141,13 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
     LaunchedEffect(settings.pens, settings.activePen, penOn) { if (c.tool is Tool.Pen) c.tool = Tool.Pen(settings.pens.getOrElse(settings.activePen) { settings.pens[0] }) }
     fun panel(name: String) { panels.side = if (panels.side == name) null else name }
     // From the left; what does not fit moves into "More", from the right (UI-5).
-    val middle = listOf(
+    val middle = listOfNotNull(
         ToolItem(Icons.Type, "Text box", on = c.tool == Tool.Text) { c.tool = Tool.Text },
         ToolItem(Icons.Image, "Add an image", shortcut = "Ctrl+V") { addImage(m, tab) },
         ToolItem(Icons.Shapes, "Shapes", on = panels.side == "shapes") { panel("shapes") },
-        ToolItem(Icons.Presentation, "Add lecture slides", "Slides", panels.side == "slides") { panel("slides") },
+        ToolItem(Icons.Presentation, "Add lecture slides", "Slides", panels.side == "slides") { panel("slides") }.takeIf { !c.isBoard },
         ToolItem(Icons.Magnet, if (settings.snap) "Snapping is on" else "Snapping is off", "Snap", settings.snap) { m.scope.launchUpdate(m) { it.copy(snap = !it.snap) }; m.toasts.show("Snapping is ${if (settings.snap) "off" else "on"}") },
-        ToolItem(Icons.Files, "Show all pages", "Pages", panels.pages) { panels.pages = !panels.pages },
+        ToolItem(Icons.Files, "Show all pages", "Pages", panels.pages) { panels.pages = !panels.pages }.takeIf { !c.isBoard },
     )
     val right = listOf(
         ToolItem(Icons.Save, "Save", shortcut = "Ctrl+S") { saveNow(m, tab) },
@@ -199,6 +200,16 @@ fun eraserDialog(m: AppModel): Unit = m.show { close ->
         Label("Size: ${s.eraserSize / 100} mm"); Slider((s.eraserSize - 100) / 1900f, { v -> m.scope.launchUpdate(m) { it.copy(eraserSize = (100 + v * 1900).toInt() / 50 * 50) } }, "Eraser size", Modifier.fillMaxWidth())
         Box(Modifier.fillMaxWidth().height(110.dp).background(Colors.Page, RoundedCornerShape(10.dp)), Alignment.Center) { Box(Modifier.size((s.eraserSize * 880f / 21000).dp).background(Color(0x33A9B2C3), RoundedCornerShape(50)).then(Modifier)) }
     }
+}
+
+/** How large everything is, and the way back to it (PAGE-15). */
+@Composable
+private fun BoxScope.BoardBar(c: NoteController) = Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).background(Colors.Card, RoundedCornerShape(24.dp)).padding(horizontal = 8.dp).testTag("board-bar"), verticalAlignment = Alignment.CenterVertically) {
+    fun zoom(by: Float) { c.stopMoving(); c.zoomBy(by, c.width / 2f, c.height / 2f) }
+    IconButton(Icons.Minus, "Smaller", { zoom(1 / 1.25f) }, color = Colors.Text, shortcut = "Ctrl+Mouse wheel")
+    Label("${(c.zoom * 100).roundToInt()}%", Modifier.widthIn(min = 48.dp), 15.sp, FontWeight.SemiBold, align = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+    IconButton(Icons.Plus, "Larger", { zoom(1.25f) }, color = Colors.Text, shortcut = "Ctrl+Mouse wheel")
+    Pressable(c::showEverything, Modifier.height(MinTouch), "Show everything", round = 20.dp) { Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Icons.Maximize, 18.dp); Label("Show everything", size = 15.sp, weight = FontWeight.SemiBold, maxLines = 1) } }
 }
 
 /** "Page 3 of 6" (PAGE-11) */

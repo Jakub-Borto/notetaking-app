@@ -23,7 +23,10 @@ sealed interface PdfItem {
 }
 
 /** One page of the exported PDF. [rect]: the part of the content that it shows; it gives the page its size. */
-class PdfPage(val rect: IntRect, val grid: Boolean, val slide: SlideRef?, val slidePath: String?, val items: List<PdfItem>)
+class PdfPage(val rect: IntRect, val grid: Boolean, val slide: SlideRef?, val slidePath: String?, val items: List<PdfItem>) {
+    /** PDF programs open pages of at most 5 meters. Only a whiteboard can be larger. */
+    val shrink: Double get() = minOf(1.0, 500_000.0 / maxOf(rect.width, rect.height, 1))
+}
 
 /** Reading and writing PDFs. The original files are only ever read. */
 interface PdfTools {

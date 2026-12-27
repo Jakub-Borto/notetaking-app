@@ -139,6 +139,9 @@ sealed interface Change {
     /** Null removes the prompt. */
     @Serializable data class NodePrompt(@ProtoNumber(1) val prompt: String?) : Change
 
+    /** The place of a folder among the others in [parent] (ORG-7). It no longer counts when the folder is moved somewhere else. */
+    @Serializable data class NodeOrder(@ProtoNumber(1) val parent: Id?, @ProtoNumber(2) val order: String) : Change
+
     /** To the bin and back, for nodes and pages. [atMs] is only for showing. [quiet]: an undone "add page", not listed while empty. */
     @Serializable data class Bin(@ProtoNumber(1) val binned: Boolean, @ProtoNumber(2) val atMs: Long, @ProtoNumber(3) val quiet: Boolean = false) : Change
     /**
@@ -181,7 +184,7 @@ sealed interface Change {
         private val KINDS: List<Kind<*>> = listOf(
             Kind(1, NodeCreate::class, NodeCreate.serializer()), Kind(2, NodeName::class, NodeName.serializer()), Kind(3, NodeMove::class, NodeMove.serializer()),
             Kind(4, NodeColor::class, NodeColor.serializer()), Kind(5, NodePrompt::class, NodePrompt.serializer()), Kind(6, Bin::class, Bin.serializer()),
-            Kind(7, Purge::class, Purge.serializer()),
+            Kind(7, Purge::class, Purge.serializer()), Kind(8, NodeOrder::class, NodeOrder.serializer()),
             Kind(10, PageCreate::class, PageCreate.serializer()), Kind(11, PageOrder::class, PageOrder.serializer()), Kind(12, PageKind::class, PageKind.serializer()), Kind(13, PageRect::class, PageRect.serializer()),
             Kind(20, ObjectAdd::class, ObjectAdd.serializer()), Kind(21, ObjectDelete::class, ObjectDelete.serializer()), Kind(22, ObjectRestore::class, ObjectRestore.serializer()),
             Kind(23, ObjectErase::class, ObjectErase.serializer()), Kind(24, ObjectMove::class, ObjectMove.serializer()), Kind(25, ObjectShape::class, ObjectShape.serializer()), Kind(26, TextSet::class, TextSet.serializer()),
@@ -193,6 +196,9 @@ sealed interface Change {
         fun encode(c: Change) = byType.getValue(c::class).encode(c)
         fun decode(kind: Int, payload: ByteArray): Change? = byNumber[kind]?.let { ProtoBuf.decodeFromByteArray(it.serializer, payload) }
         val TREE_KINDS = setOf(1, 3)
+        val KNOWN: Set<Int> = byNumber.keys
+        /** Kinds that came after version 0.11. An older version keeps such operations without understanding them, so they are looked at again after an update. */
+        val LATER = setOf(8)
     }
 }
 

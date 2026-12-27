@@ -47,13 +47,30 @@ class MenusTest {
         until("dropped") { named("Projects").parent == named("Algorithms").id }
     }
 
+    @Test fun `ORG-7 a folder is dragged between two others, and the line shows where it goes`() = appTest {
+        samples(); sees("Projects"); fun order() = library.children(null, NodeType.Folder).map { it.name }
+        assertEquals(listOf("Algorithms", "Digital systems", "Math", "Personal", "Projects"), order())
+        fun row(n: String) = test.onNodeWithTag("tree-$n").fetchSemanticsNode().boundsInRoot
+        fun drag(n: String, to: androidx.compose.ui.geometry.Offset, look: () -> Unit = {}) { val from = row(n).center; test.onNodeWithTag("window").performMouseInput { moveTo(from); press(); moveTo(from + androidx.compose.ui.geometry.Offset(10f, -10f)); moveTo(to) }; test.waitForIdle(); look(); test.onNodeWithTag("window").performMouseInput { release() }; test.waitForIdle() }
+        fun top(n: String) = row(n).let { androidx.compose.ui.geometry.Offset(it.center.x, it.top + 4) }
+        fun bottom(n: String) = row(n).let { androidx.compose.ui.geometry.Offset(it.center.x, it.bottom - 4) }
+        drag("Projects", top("Algorithms")) { assertEquals(1, test.onAllNodesWithTag("drop-line").fetchSemanticsNodes().size); picture("folder-order") }; until("first") { order().first() == "Projects" }; assertNull(named("Projects").parent)
+        drag("Algorithms", bottom("Math")); until("behind Math") { order() == listOf("Projects", "Digital systems", "Math", "Algorithms", "Personal") }; assertTrue(row("Math").top < row("Algorithms").top && row("Algorithms").top < row("Personal").top, "Also on the screen")
+        // Into an open folder, in front of the first one there. And the middle of a folder still means "into it".
+        press("Expand Math"); until("open") { test.onAllNodesWithTag("tree-Algebra").fetchSemanticsNodes().isNotEmpty() }; drag("Personal", bottom("Math")); until("inside, first") { library.children(named("Math").id, NodeType.Folder).map { it.name } == listOf("Personal", "Algebra", "Geometry") }; toast("moved to Math")
+        drag("Digital systems", row("Projects").center) { assertEquals(0, test.onAllNodesWithTag("drop-line").fetchSemanticsNodes().size) }; until("into it") { named("Digital systems").parent == named("Projects").id }
+        // Not next to itself inside of itself.
+        drag("Math", bottom("Algebra")); assertNull(named("Math").parent); assertEquals(listOf("Projects", "Math", "Algorithms"), order())
+    }
+
     @Test fun `NAV-5 NAV-6 NAV-8 Back, Home and tabs`() = appTest {
         samples(); press("Expand Math"); press("Expand Algebra"); pressTag("tree-Lecture 3: Eigenvalues"); pressTag("row-Eigenvalues"); until("note") { model.nav.place is Place.Note }
         press("Open another note"); sees("Open a note or PDF"); press("Graph search"); until("second tab") { model.nav.tabs.size == 2 }
         pressTag("tab-Eigenvalues"); until("first tab") { model.nav.place == Place.Note(named("Eigenvalues").id) }
         press("Back to Lecture 3"); sees("My notes"); assertEquals(Place.Inside(named("Lecture 3: Eigenvalues").id), model.nav.place)
+        press("Back to Algebra"); press("Back to Math"); press("Back to Home"); assertEquals(Place.Home, model.nav.place); test.runOnIdle { model.go(Place.Inside(named("Lecture 3: Eigenvalues").id)) }
         pressTag("row-Eigenvalues"); press("Close tab Eigenvalues"); until("neighbour") { model.nav.place == Place.Note(named("Graph search").id) }
-        press("Home"); sees("Recent"); assertTrue(model.nav.history.isEmpty()); assertNotNull(library[named("Eigenvalues").id], "Closing a tab deletes nothing")
+        press("Home"); sees("Recent"); assertNotNull(library[named("Eigenvalues").id], "Closing a tab deletes nothing")
     }
 
     @Test fun `BIN-1 BIN-2 deleting and restoring a lecture with its notes`() = appTest {

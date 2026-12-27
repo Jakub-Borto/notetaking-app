@@ -48,6 +48,26 @@ class ScenarioTest {
         assertEquals(a.picture(), b.picture())
     }
 
+    @Test fun `ORG-7 MERGE-7 both devices change the order of folders, and a folder that moves away loses its place`() {
+        val names = listOf("a", "b", "c", "d"); tablet.act(*names.map { nodeDraft(it, Change.NodeCreate(NodeType.Folder, null, it)) }.toTypedArray()); sync(tablet); sync(laptop)
+        fun order(d: SimDevice, id: Id, x: String?, y: String?, parent: Id? = null) { now += 10; d.act(nodeDraft(id, Change.NodeOrder(parent, Order.between(x, y, d.name)))) }
+        order(tablet, "d", null, null); order(laptop, "c", null, null); order(laptop, "d", laptop.t.node("c")!!.order, null); sync(tablet); sync(laptop); sync(tablet); same()
+        assertNotNull(tablet.t.node("c")!!.order); assertTrue(tablet.t.node("c")!!.order!! < tablet.t.node("d")!!.order!!, "The later one counts")
+        // One device moves it into another folder while the other one gives it a new place here.
+        now += 10; tablet.act(nodeDraft("d", Change.NodeMove("a"))); order(laptop, "d", null, laptop.t.node("c")!!.order); sync(laptop); sync(tablet); sync(laptop); same()
+        assertEquals("a", tablet.t.node("d")!!.parent); assertNull(tablet.t.node("d")!!.order, "A place among other folders does not count there")
+    }
+
+    @Test fun `PAGE-15 MERGE-6 nothing changes the size of a whiteboard, and work from both devices is on it`() {
+        start(); tablet.act(Draft(note, "b", "b", Change.PageCreate("a", PageType.Custom, Edits.BOARD))); sync(tablet); sync(laptop); fun SimDevice.far(id: Id, x: Int) { now += 10; act(listOf(Draft(note, "b", id, Change.ObjectAdd(now, stroke(x, x, 40, x + 900, x, 40), pageRect = t.page("b")!!.rectOp))), note) }
+        tablet.far("t", -4_000_000); laptop.far("l", 4_000_000)
+        // What version 0.11 would do when somebody drags an edge or changes the type of that large page.
+        now += 10; laptop.act(Draft(note, "b", "b", Change.PageRect(IntRect(0, 0, 21000, 29700), laptop.seen)), Draft(note, "b", "b", Change.PageKind(PageType.A4))); sync(laptop); sync(tablet); sync(laptop); same()
+        for (d in listOf(tablet, laptop)) { val p = d.t.page("b")!!; assertTrue(p.isBoard); assertEquals(Edits.BOARD, p.rect); assertEquals(PageType.Custom, p.type); assertEquals(setOf("t", "l"), d.objects("b").map { it.id }.toSet()) }
+        // It can be brought back from the bin of a device that was offline, and copied, and still is one.
+        val again = Edits.revive(null, listOf(tablet.t.page("b")!! to tablet.objects("b")), now); assertEquals(Edits.BOARD, (again[0].change as Change.PageCreate).rect); assertEquals(IntRect(-4_001_020, -4_001_020, 4_001_920, 4_001_020), Edits.used(tablet.objects("b")))
+    }
+
     @Test fun `MERGE-10 the user's own case, with both devices changing the same page`() {
         start()
         tablet.line("old1", 1000); tablet.line("old2", 2000); tablet.line("old3", 3000); tablet.add("text", textBox(1000, 9000, "old")); sync(tablet); sync(laptop); same()

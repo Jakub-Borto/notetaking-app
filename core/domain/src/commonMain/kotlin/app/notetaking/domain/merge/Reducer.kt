@@ -64,6 +64,9 @@ class Reducer(private val t: Tables, private val device: String, private val now
     /** Builds states again from operations that are in the log already. The old states must be gone. */
     fun rebuild(ops: List<Op>): Changes = Changes().also { build(ops, it) }
 
+    /** Operations that are in the log already, but that an older version of the app could not understand. Doing it twice changes nothing. */
+    fun catchUp(ops: List<Op>): Changes = rebuild(ops.filterNot(::isVoid))
+
     private fun isVoid(op: Op) = sequenceOf(op.target, op.page, op.note).any { it.isNotEmpty() && t.voided(it)?.contains(op.id) == true }
 
     private fun build(ops: List<Op>, done: Changes) {

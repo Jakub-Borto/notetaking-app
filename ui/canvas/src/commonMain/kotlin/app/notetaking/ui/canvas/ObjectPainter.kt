@@ -62,14 +62,16 @@ class ObjectPainter(private val pictures: () -> PictureSource, private val texts
     fun background(canvas: Canvas, area: IntRect, page: PageState?, scale: Double, grid: Boolean = true) {
         paint.color = Colors.Page
         canvas.drawRect(Rect(area.x0.toFloat(), area.y0.toFloat(), area.x1.toFloat(), area.y1.toFloat()), paint)
-        val gap = GRID * scale
+        // A whiteboard can be seen from far away: then only every fifth line is left, and so on.
+        var step = GRID; if (page?.isBoard == true) while (step * scale < 12) step *= 5
+        val gap = step * scale
         if (grid && gap >= 5) {
             // Lines sit exactly on pixels, otherwise some would look thicker than others.
             val thick = max(1.0, round(22 * scale)) / scale
             paint.color = Colors.Grid
             paint.isAntiAlias = false
-            for (i in area.x0.floorDiv(GRID)..area.x1.floorDiv(GRID) + 1) { val x = (round(i * gap) / scale).toFloat(); canvas.drawRect(x, area.y0.toFloat(), (x + thick).toFloat(), area.y1.toFloat(), paint) }
-            for (i in area.y0.floorDiv(GRID)..area.y1.floorDiv(GRID) + 1) { val y = (round(i * gap) / scale).toFloat(); canvas.drawRect(area.x0.toFloat(), y, area.x1.toFloat(), (y + thick).toFloat(), paint) }
+            for (i in area.x0.floorDiv(step)..area.x1.floorDiv(step) + 1) { val x = (round(i * gap) / scale).toFloat(); canvas.drawRect(x, area.y0.toFloat(), (x + thick).toFloat(), area.y1.toFloat(), paint) }
+            for (i in area.y0.floorDiv(step)..area.y1.floorDiv(step) + 1) { val y = (round(i * gap) / scale).toFloat(); canvas.drawRect(area.x0.toFloat(), y, area.x1.toFloat(), (y + thick).toFloat(), paint) }
             paint.isAntiAlias = true
         }
         val slide = page?.slide ?: return

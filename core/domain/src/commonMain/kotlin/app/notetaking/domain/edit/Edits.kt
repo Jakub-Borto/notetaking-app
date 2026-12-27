@@ -44,6 +44,20 @@ object Edits {
     val SLIDE_SPACE = IntRect(-3100, -600, 3100, 10000)
     const val SLIDE_WIDTH = 14300
 
+    /** 50 meters in every direction from the middle: nobody gets there, and numbers of this size are still exact on the screen. */
+    val BOARD = IntRect(-5_000_000, -5_000_000, 5_000_000, 5_000_000)
+
+    /** The part of a whiteboard that has something on it, for pictures and PDFs. [wide]: at least that many times as wide as high, and the other way round. */
+    fun used(objects: Iterable<ObjectState>, wide: Double? = null): IntRect {
+        val all = objects.filter { it.isShown }.map { it.bounds }.unionAll()?.grow(1000) ?: IntRect(-A4_WIDTH / 2, -A4_WIDTH * 9 / 32, A4_WIDTH / 2, A4_WIDTH * 9 / 32)
+        if (wide == null) return all
+        val w = maxOf(all.width, (all.height * wide).toInt()); val h = maxOf(all.height, (w / wide).toInt())
+        return IntRect(all.centerX - w / 2, all.centerY - h / 2, all.centerX - w / 2 + w, all.centerY - h / 2 + h)
+    }
+
+    /** What a picture of a whole page shows. */
+    fun pictured(page: PageState, objects: Iterable<ObjectState>): IntRect = if (page.isBoard) used(objects, 16.0 / 9) else page.rect
+
     /** The size of a new page (PAGE-2). */
     fun firstRect(type: PageType, slide: SlideRef? = null): IntRect = when (type) {
         PageType.A4, PageType.Custom -> IntRect(0, 0, A4_WIDTH, A4_HEIGHT)
@@ -131,6 +145,7 @@ object Edits {
             val made = node.made!!.value
             add(nodeDraft(node.id, made.copy(parent = node.parent, name = node.name, color = node.color, prompt = node.prompt, text = null)))
             node.text.sorted.firstOrNull()?.let { add(nodeDraft(node.id, Change.TextSet(it.value, node.text.versions.keys.toList()))) }
+            node.order?.let { add(nodeDraft(node.id, Change.NodeOrder(node.parent, it))) }
             add(nodeDraft(node.id, Change.Bin(true, atMs)))
         }
         for ((p, objects) in pages) {

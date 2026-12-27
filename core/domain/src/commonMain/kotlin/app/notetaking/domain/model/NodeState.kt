@@ -42,6 +42,7 @@ data class NodeState(
     @ProtoNumber(8) val parent: Id? = null,
     /** The newest change to it or, for a note, inside it. */
     @ProtoNumber(9) val changed: Long = 0,
+    @ProtoNumber(10) val orderSet: Latest<Change.NodeOrder>? = null,
 ) {
     val exists get() = made != null
     val isBinned get() = bin?.value?.binned == true
@@ -50,6 +51,8 @@ data class NodeState(
     val color get() = colorSet?.value
     val prompt get() = promptSet?.value?.value
     val file get() = made?.value?.file
+    /** Null: not placed by hand, so its name decides. */
+    val order get() = orderSet?.value?.takeIf { it.parent == parent }?.order
 
     /** Gives the same result in any order and any number of times. */
     fun apply(op: Op): NodeState {
@@ -65,6 +68,7 @@ data class NodeState(
             is Change.NodePrompt -> copy(promptSet = newer(promptSet, Maybe(c.prompt?.ifBlank { null }), s))
             is Change.TextSet -> copy(text = text.apply(op.id, c.text, s, c.replaces))
             is Change.Bin -> copy(bin = newer(bin, c, s))
+            is Change.NodeOrder -> copy(orderSet = newer(orderSet, c, s))
             else -> this
         }
         return if (op.time > next.changed) next.copy(changed = op.time) else next

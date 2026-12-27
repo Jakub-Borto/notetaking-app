@@ -2,6 +2,14 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## 0.12.0
+
+Install this on both devices before you use a whiteboard. On the tablet, turn off Samsung's Auto Blocker before you install it, and turn it on again afterwards.
+
+- New: whiteboards. Under "New", "Whiteboard" makes a note without edges that you can move and write on in every direction. "Show everything" brings back all you have written.
+- Put your folders in any order: drag one between two others in the list on the left. On the tablet, hold it first.
+- Back now goes one level up, for example from a note to its lecture and then to the folder, instead of to what was open before.
+
 ## 0.11.0
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

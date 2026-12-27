@@ -39,6 +39,7 @@ deleteOp: DELETE FROM op WHERE device = ? AND seq = ?;
 opsOfDevice: SELECT * FROM op WHERE device = ? AND seq >= ? ORDER BY seq LIMIT ?;
 opsOnTarget: SELECT * FROM op WHERE target = ?;
 opsOfNote: SELECT * FROM op WHERE note = ?;
+laterOps: SELECT * FROM op WHERE rowid > ? AND kind IN ?;
 
 received: SELECT * FROM received;
 setReceived: INSERT OR REPLACE INTO received VALUES (?, ?);

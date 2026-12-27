@@ -149,8 +149,9 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     fun nextTab(id: Id, back: Boolean) { val t = nav.tabs; go(Place.tab(t[(t.indexOf(id) + (if (back) t.size - 1 else 1)) % t.size], library)) }
     /** Android's Back first ends typing or a selection. */
     fun stepOutOfTool(): Boolean { val t = (nav.place as? Place.Note)?.let { tabs[it.id] } ?: return false; if (t.text != null) { finishText(this, t); return true }; if (t.controller.select.selection != null) { t.controller.select.clear(); return true }; return false }
-    fun back() { val n = nav.back(library); (n.place as? Place.Note)?.let { openTab(it.id) }; setNavigation(n) }
-    val backLabel get() = "Back to ${nav.previousName(library)}"
+    /** One level up (NAV-5). */
+    fun back() = setNavigation(nav.back(library))
+    val backLabel get() = "Back to ${nav.upName(library)}"
 
     /** Folders above a place are opened in the hierarchy, so that the user sees where they are. */
     private fun expand(id: Id) { val path = library[id]?.let(library::path)?.map { it.id }.orEmpty(); scope.launch { s.prefs.update { it.copy(expanded = it.expanded + path) } } }
@@ -197,6 +198,11 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     fun restore(item: BinItem) = run("The page could not be restored.", "restoring") {
         val p = item.page ?: return@run Unit.also { restore(item.id, item.node!!.name) }
         s.organizer.restorePage(p); refreshBin(); toasts.show("“Page ${item.pageNumber}” restored on both devices")
+    }
+    /** Between two other folders, here or in another folder (ORG-7). */
+    fun placeFolder(id: Id, parent: Id?, before: Id?) = run("The folder could not be moved.", "changing the order of folders") {
+        val n = library[id] ?: return@run; val away = library.parentOf(n)?.id != parent; s.organizer.placeFolder(id, parent, before)
+        if (away) toasts.show("“${n.name}” moved to ${library[parent]?.name ?: "the top level"}")
     }
     /** Not only into the bin but gone, on both devices (BIN-7). [ids]: what the user was asked about, and nothing that came into the bin since then. */
     fun deleteForGood(ids: Set<Id>, name: String?) = run("The bin could not be emptied.", "deleting for good") {

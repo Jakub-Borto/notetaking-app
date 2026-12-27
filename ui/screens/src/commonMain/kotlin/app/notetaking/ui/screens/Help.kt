@@ -21,6 +21,7 @@ val HELP = listOf(
     HelpTopic("Pens", "Press a pen to use it. Press it again to change its color and thickness. Only new writing changes."),
     HelpTopic("Undo", "Undo and redo work for everything on the pages. Every note has its own history until you close the app."),
     HelpTopic("Page types", "A4 is a normal page. Endless A4 grows down while you write. Custom pages can be resized at every edge and corner. A slide page shows one slide with space around it."),
+    HelpTopic("Whiteboard", "A note without edges, under “New”. Move and write in every direction. “Show everything” brings back whatever you have written, wherever you are."),
     HelpTopic("Making a page smaller", "Writing outside the new edge is cut off, images and text boxes stay while any part is visible. Undo brings everything back."),
     HelpTopic("Lasso", "Draw around things to select them. Then you can move, resize, rotate, copy or delete them. Nothing moves without being selected first. To paste on the tablet, hold a finger on the page."),
     HelpTopic("Shapes", "Choose a shape and drag on the page to place it. You can also draw a shape by hand and hold the pen still at the end: it becomes a clean one. Keep the pen down and move it to change the end of a line or the size of a shape."),
@@ -37,6 +38,7 @@ val HELP = listOf(
     HelpTopic("Recordings", "Record a lecture on the tablet and keep writing. The recording continues when the screen is off and is saved all the time."),
     HelpTopic("Folder colors", "Press the three dots on a folder and choose “Change color”."),
     HelpTopic("Moving things", "Press the three dots and choose “Move to…”, or drag a folder or lecture in the hierarchy. On the tablet, hold it first."),
+    HelpTopic("Order of folders", "Drag a folder in the hierarchy between two others. The blue line shows where it goes. On the tablet, hold it first. Dropping it on the middle of a folder moves it inside."),
     HelpTopic("Backups", "The app makes a backup every day and before every update. Settings can also export everything as ordinary files."),
     HelpTopic("When something goes wrong", "A window shows the exact error. Press “Copy error” and paste it to Claude Code. It never contains what you wrote."),
 )

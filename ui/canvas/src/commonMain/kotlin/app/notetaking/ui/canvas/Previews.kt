@@ -44,10 +44,11 @@ class Previews(private val store: Store, private val cache: Cache, private val s
             try {
                 delay(wait)
                 val state = store.page(page) ?: return@launch
-                val name = "$page-$LOOK-${store.pageVersion(page)}.png"
+                // Version 0.11 made previews of whiteboards too, as if they were pages.
+                val name = "$page-${if (state.isBoard) "w" else LOOK}-${store.pageVersion(page)}.png"
                 val image = cache.get(name)?.let { withContext(workers) { pictureOf(it) } } ?: run {
                     val objects = store.objects(page).filter { it.isShown }.sortedWith(ObjectState.DRAW_ORDER)
-                    val r = state.rect.let { if (it.height > it.width * 6) it.copy(y1 = it.y0 + it.width * 6) else it }
+                    val r = app.notetaking.domain.edit.Edits.pictured(state, objects).let { if (it.height > it.width * 6) it.copy(y1 = it.y0 + it.width * 6) else it }
                     val made = withContext(workers) { ObjectPainter(pictures, texts).picture(state, objects, r, WIDTH) }
                     cache.remove("$page-"); cache.put(name, withContext(workers) { made.toPng() })
                     made

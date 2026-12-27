@@ -246,9 +246,9 @@ private fun Section(title: String, modifier: Modifier, buttons: @Composable RowS
 
 @Composable
 private fun NoteRow(m: AppModel, n: NodeState) {
-    var pages by remember(n.id) { mutableIntStateOf(0) }
-    LaunchedEffect(n.id, n.changed) { pages = m.read { m.store.pages(n.id) }.count { it.isShown } }
-    ItemRow(m, n, Icons.FileText, (if (pages == 0) "Empty" else plural(pages, "page")) + ", " + relativeDay(HybridClock.ms(n.changed), m.s.nowMs())) { m.open(n) }
+    var pages by remember(n.id) { mutableStateOf(emptyList<PageState>()) }; val board = pages.any { it.isBoard }
+    LaunchedEffect(n.id, n.changed) { pages = m.read { m.store.pages(n.id) }.filter { it.isShown } }
+    ItemRow(m, n, if (board) Icons.Infinity else Icons.FileText, (if (pages.isEmpty()) "Empty" else if (board) "Whiteboard" else plural(pages.size, "page")) + ", " + relativeDay(HybridClock.ms(n.changed), m.s.nowMs())) { m.open(n) }
 }
 
 @Composable
