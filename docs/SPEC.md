@@ -194,6 +194,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **SYNC-6** Without internet, changes wait on the device and upload later. Nothing is ever lost because of a failed or interrupted sync.
 - **SYNC-7** Only changes are sent, never a whole note because of one stroke. Files are sent once. Interrupted large uploads continue where they stopped.
 - **SYNC-8** A connection on which nothing moves for 25 seconds is given up, and the next try uses a new one. A dead connection never holds up later syncs. Slow connections that still move are not cut.
+- **SYNC-9** A pressed sync button says at once that it works and what it is doing (checking, sending, getting 3 of 10), and after 8 seconds without an answer it says that too. The button turns meanwhile. At the end it always says how it went: what was sent and added, or why it did not work (no internet, no answer, busy, full, sign in again, error). "Details" shows the time of the last complete sync and the exact problem, which can be copied.
 
 ### Combining changes
 

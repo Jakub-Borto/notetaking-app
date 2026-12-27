@@ -45,6 +45,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     var foldersOpen by mutableStateOf(false)
     var binItems by mutableStateOf<List<BinItem>>(emptyList()); private set
     var ready by mutableStateOf(false); private set
+    /** A sync that the user started is running, and what it does right now. */
+    var syncing by mutableStateOf(false); var syncStep = ""
     val tabs = mutableStateMapOf<Id, NoteTab>()
     val panels = NotePanels()
     /** Failed or running saves of any open note, for the status line. */

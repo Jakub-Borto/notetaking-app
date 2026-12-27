@@ -15,7 +15,8 @@ class FakeSync : SyncControl, CloudAccount {
     override val devices = MutableStateFlow(emptyList<OtherDevice>()); override val lastSyncMs = MutableStateFlow(0L); override val account get() = this
     override val isConnected = MutableStateFlow(false); override val clientId = MutableStateFlow(""); override val redirect: String? = "msauth://app/abc"
     val asked = ArrayList<Id?>(); val entered = ArrayList<Id?>(); var result: () -> SyncResult = { SyncResult(state.value) }; var browser = CompletableDeferred<Unit>()
-    override suspend fun sync(scope: Id?): SyncResult { asked += scope; return result() }
+    override val problem = MutableStateFlow<SyncProblem?>(null); var silent = 0L; override fun silentMs() = silent; var wait: CompletableDeferred<Unit>? = null
+    override suspend fun sync(scope: Id?): SyncResult { asked += scope; wait?.await(); return result() }
     override fun entered(place: Id?) { entered += place }
     override suspend fun removeDevice(id: String) { devices.value = devices.value.filter { it.id != id } }
     override suspend fun leaving() = Unit
@@ -45,7 +46,23 @@ class SyncUiTest {
         test.runOnIdle { model.go(app.notetaking.application.Place.Inside(named("Lecture 2: Matrices").id)) }; press("Sync lecture"); until("lecture") { sync.asked.last() == named("Lecture 2: Matrices").id }
         test.runOnIdle { model.go(app.notetaking.application.Place.Note(named("Eigenvalues").id)) }; settled(); press("Sync only this note"); until("note") { sync.asked.last() == named("Eigenvalues").id }
         press("Home"); press("Bin"); press("Sync all"); until("bin") { sync.asked.last() == null }
-        sync.result = { SyncResult(SyncState.Offline) }; press("Sync all"); toast("No internet. Everything is saved here"); sync.result = { SyncResult(SyncState.Failed()) }; press("Sync all"); toast("Couldn't reach OneDrive")
+        sync.result = { SyncResult(SyncState.Offline) }; press("Sync all"); toast("No internet connection. Everything is saved here"); sync.result = { SyncResult(SyncState.Failed()) }; press("Sync all"); toast("Couldn't reach OneDrive")
+    }
+
+    @Test fun `SYNC-9 a pressed sync button says at once what happens, and at the end how it went`() = appTest(sync = sync) {
+        samples(); sync.state.value = SyncState.UpToDate(0); val wait = CompletableDeferred<Unit>(); sync.wait = wait; press("Sync all"); toast("Checking OneDrive…"); sees("Syncing…"); picture("syncing")
+        sync.state.value = SyncState.Uploading; toast("Sending your changes…"); sync.state.value = SyncState.Downloading(3, 10); toast("Getting notes… 3 of 10")
+        // It stays as long as it takes, and says when OneDrive is silent.
+        test.mainClock.advanceTimeBy(8000); toast("Getting notes… 3 of 10"); sync.silent = 12_300; toast("OneDrive hasn’t answered for 12 seconds. Still trying…"); picture("sync-silent"); sync.silent = 0; toast("Getting notes… 3 of 10")
+        // Pressing again does not begin a second one.
+        press("Sync all"); test.waitForIdle(); assertEquals(1, sync.asked.size); sync.result = { SyncResult(SyncState.UpToDate(0), sent = 2) }; sync.state.value = SyncState.UpToDate(0); wait.complete(Unit); toast("Synced. All 5 notes are up to date. Sent 2 changes."); sees("Sync all"); assertFalse(model.syncing)
+    }
+
+    @Test fun `SYNC-9 SAVE-3 a sync that did not work says why, with details to copy`() = appTest(sync = sync) {
+        samples(); sync.state.value = SyncState.UpToDate(0); sync.isConnected.value = true; sync.problem.value = SyncProblem(System.currentTimeMillis(), "OneDrive doesn’t answer.", "Offline: No connection, caused by WentSilent: The connection went silent"); sync.result = { sync.state.value = SyncState.Offline; SyncResult(SyncState.Offline) }
+        press("Sync all"); toast("OneDrive doesn’t answer. Everything is saved here and is sent as soon as it works again."); picture("sync-problem"); press("Details"); sees("caused by WentSilent", true); sees("The app keeps trying by itself", true); picture("sync-details"); press("Copy problem"); until("copied") { "WentSilent" in platform.clipboard && "version" in platform.clipboard }
+        press("Close"); sync.result = { sync.state.value = SyncState.Failed(reason = "Your OneDrive is full."); SyncResult(sync.state.value) }; press("Sync all"); toast("Your OneDrive is full. Your notes are safe on this device.")
+        sync.result = { sync.state.value = SyncState.Failed(needsSignIn = true); SyncResult(sync.state.value) }; press("Sync all"); toast("Microsoft wants you to sign in again."); sees("Sign in")
     }
 
     @Test fun `MERGE-9 MERGE-5 a manual sync shows what came and lets the user choose a version`() = appTest(sync = sync) {

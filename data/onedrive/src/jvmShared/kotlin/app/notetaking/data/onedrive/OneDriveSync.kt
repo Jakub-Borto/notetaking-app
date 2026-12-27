@@ -36,6 +36,8 @@ class OneDriveSync(
     var directly: () -> Boolean = { false }
     override val devices = MutableStateFlow<List<OtherDevice>>(emptyList())
     override val lastSyncMs = MutableStateFlow(0L)
+    override val problem = MutableStateFlow<SyncProblem?>(null)
+    override fun silentMs() = remote.silentMs()
     override var account: CloudAccount? = null
     private val json = Json { ignoreUnknownKeys = true }
     private val running = Mutex()
@@ -82,6 +84,8 @@ class OneDriveSync(
     override suspend fun sync(scope: Id?): SyncResult {
         if (!signedIn()) return SyncResult(SyncState.NotConnected)
         wanted = scope ?: wanted; timer?.cancel()
+        // An automatic sync that is stuck must not make the user wait (SYNC-9).
+        if (running.isLocked) remote.hurry()
         return round(scope, true)
     }
 
@@ -94,18 +98,28 @@ class OneDriveSync(
         val collected = Collected(place)
         val now = try {
             withContext(Dispatchers.Default) { exchange(collected) }
-            failures = 0; lastSyncMs.value = nowMs(); store.setSetting("synced", "${nowMs()}"); SyncState.UpToDate(nowMs())
+            failures = 0; problem.value = null; lastSyncMs.value = nowMs(); store.setSetting("synced", "${nowMs()}"); SyncState.UpToDate(nowMs())
         } catch (e: CancellationException) { throw e } catch (e: RemoteProblem) {
-            failures++
+            failures++; val why = reason(e); problem.value = SyncProblem(nowMs(), why, exact(e))
             when (e) {
                 is RemoteProblem.Offline -> SyncState.Offline; is RemoteProblem.SignIn -> SyncState.Failed(needsSignIn = true)
-                is RemoteProblem.Busy, is RemoteProblem.Full -> SyncState.Failed()
+                is RemoteProblem.Busy, is RemoteProblem.Full -> SyncState.Failed(reason = why)
             }.also { if (e !is RemoteProblem.SignIn) background(maxOf((e as? RemoteProblem.Busy)?.waitMs ?: 0, limits.retryMs * (1L shl failures.coerceAtMost(8)))) }
-        } catch (e: Exception) { failures++; onError(e, "syncing with OneDrive"); background(limits.retryMs * (1L shl failures.coerceIn(3, 9))); SyncState.Failed() }
+        } catch (e: Exception) { failures++; onError(e, "syncing with OneDrive"); background(limits.retryMs * (1L shl failures.coerceIn(3, 9))); SyncState.Failed(reason = "An error stopped the sync.").also { problem.value = SyncProblem(nowMs(), it.reason, exact(e)) } }
         state.value = now
         if (now is SyncState.UpToDate && lastChange > 0 && ownLeft() > 0) state.value = SyncState.Waiting(1)
         collected.report(now, byUser)
     }
+
+    private fun reason(e: RemoteProblem) = when (e) {
+        is RemoteProblem.Full -> "Your OneDrive is full."; is RemoteProblem.SignIn -> "Microsoft wants you to sign in again."; is RemoteProblem.Busy -> "OneDrive is busy right now."
+        is RemoteProblem.Offline -> { val all = generateSequence<Throwable>(e) { it.cause }.toList(); when {
+            all.any { it is WentSilent } -> "OneDrive doesn’t answer."
+            all.any { it is java.nio.channels.UnresolvedAddressException || it is java.net.UnknownHostException || it is java.net.ConnectException || it is java.net.NoRouteToHostException } -> "No internet connection."
+            else -> "The connection to OneDrive was cut."
+        } }
+    }
+    private fun exact(e: Throwable) = generateSequence(e) { it.cause }.take(5).joinToString(", caused by ") { "${it::class.simpleName}: ${it.message.orEmpty().take(200)}" }
 
     private fun own() = store.seen.devices[store.device] ?: Ranges.EMPTY
     private var uploaded = Ranges.EMPTY
@@ -304,7 +318,8 @@ class OneDriveSync(
                 if (working) notices.tryEmit(SyncNotice.DeletedWhileWorking(n.id, n.name))
             }
             for (n in back) notices.tryEmit(SyncNotice.CameBack(n))
-            return SyncResult(state, here.count { (it.change as? Change.NodeCreate)?.type == NodeType.Note }, here.count { it.change is Change.PageCreate }, here.distinctBy { it.group }.size, conflicts.distinct(), device)
+            val sent = if (state is SyncState.UpToDate) unsent.pairs().flatMap { (a, b) -> store.ownOps(a, 5000).filter { it.id.seq <= b } }.distinctBy { it.group }.size else 0
+            return SyncResult(state, here.count { (it.change as? Change.NodeCreate)?.type == NodeType.Note }, here.count { it.change is Change.PageCreate }, here.distinctBy { it.group }.size, conflicts.distinct(), device, sent)
         }
     }
 }

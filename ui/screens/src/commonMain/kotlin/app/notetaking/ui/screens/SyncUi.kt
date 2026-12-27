@@ -13,23 +13,44 @@ import androidx.compose.ui.unit.sp
 import app.notetaking.application.*
 import app.notetaking.domain.model.Id
 import app.notetaking.ui.design.*
+import kotlinx.coroutines.launch
 
-/** A sync that the user started. [what]: "all", "folder", "lecture" or "note". */
+/**
+ * A sync that the user started. [what]: "all", "folder", "lecture" or "note". From the first moment on, it says what is
+ * happening, and at the end how it went (SYNC-9).
+ */
 fun syncNow(m: AppModel, scope: Id?, what: String): kotlinx.coroutines.Job = m.run("The sync stopped unexpectedly.", "syncing $what") {
-    if (!m.saveEverything()) return@run
-    if (m.s.sync.state.value == SyncState.NotConnected) { m.toasts.show("OneDrive isn’t connected. Your notes are saved on this device.", "Connect") { m.go(Place.Settings) }; return@run }
-    val r = m.s.sync.sync(scope)
+    if (m.s.sync.state.value == SyncState.NotConnected) { if (m.saveEverything()) m.toasts.show("OneDrive isn’t connected. Your notes are saved on this device.", "Connect") { m.go(Place.Settings) }; return@run }
+    // Pressed again while it runs: show again what it does.
+    if (m.syncing) { m.toasts.busy(m.syncStep); return@run }
+    m.syncing = true; m.syncStep = "Checking OneDrive…"; var mine = m.toasts.busy(m.syncStep)
+    val watcher = launch {
+        while (true) {
+            val now = m.s.sync.state.value; val quiet = m.s.sync.silentMs() / 1000
+            val step = when {
+                quiet >= 8 -> "OneDrive hasn’t answered for $quiet seconds. Still trying…"
+                now is SyncState.Downloading -> "Getting notes… ${now.done} of ${now.total}"; now == SyncState.Uploading -> "Sending your changes…"; else -> "Checking OneDrive…"
+            }
+            // Another message that came in between is left alone until something new happens.
+            if (step != m.syncStep) { m.syncStep = step; mine = m.toasts.busy(step) }
+            kotlinx.coroutines.delay(200)
+        }
+    }
+    val r = try { if (!m.saveEverything()) return@run; m.s.sync.sync(scope) } finally { watcher.cancel(); m.syncing = false; if (m.toasts.current === mine) m.toasts.current = null }
+    val problem = m.s.sync.problem.value; fun details() = "Details" to { statusDialog(m) }
     when (val state = r.state) {
-        SyncState.Offline -> m.toasts.show("No internet. Everything is saved here and uploads later.")
-        is SyncState.Failed -> m.toasts.show(if (state.needsSignIn) "Please sign in to OneDrive again. Your notes are safe on this device." else "Couldn't reach OneDrive. Your notes are safe on this device.", "Try again") { syncNow(m, scope, what) }
+        SyncState.Offline -> details().let { (t, open) -> m.toasts.show("${problem?.text ?: "No internet connection."} Everything is saved here and is sent as soon as it works again.", t, open) }
+        is SyncState.Failed -> if (state.needsSignIn) m.toasts.show("Microsoft wants you to sign in again. Your notes are safe on this device.", "Sign in") { m.s.sync.account?.let { connectOneDrive(m, it) } }
+            else details().let { (t, open) -> m.toasts.show("${state.reason.ifEmpty { "Couldn't reach OneDrive." }} Your notes are safe on this device.", t, open) }
         else -> if (what == "note" && scope != null && r.changes > 0) syncResultDialog(m, scope, r) else m.toasts.show(syncText(m, what, r))
     }
 }
 
 private fun syncText(m: AppModel, what: String, r: SyncResult): String {
     val added = listOfNotNull(if (r.notes > 0) plural(r.notes, "note") else null, if (r.pages > 0) plural(r.pages, "page") else null, if (r.changes > 0) plural(r.changes, "change") else null).joinToString(" and ")
-    val start = if (what == "all") "All ${m.library.all.values.count { it.type == app.notetaking.domain.model.NodeType.Note }} notes are up to date." else "This $what is up to date."
-    return if (added.isEmpty()) start else "$start Added $added from your other device."
+    val notes = m.library.all.values.count { it.type == app.notetaking.domain.model.NodeType.Note }
+    val start = if (what == "all") (if (notes > 1) "Synced. All $notes notes are up to date." else "Synced. Everything is up to date.") else "Synced. This $what is up to date."
+    return listOfNotNull(start, if (r.sent > 0) "Sent ${plural(r.sent, "change")}." else null, if (added.isNotEmpty()) "Added $added from your other device." else null).joinToString(" ")
 }
 
 /** What a manual "Sync note" has brought (MERGE-9). */
@@ -48,7 +69,12 @@ private fun syncResultDialog(m: AppModel, note: Id, r: SyncResult): Unit = m.sho
 /** Pressing the status line shows where the work is in detail (SAVE-3). */
 fun statusDialog(m: AppModel): Unit = m.show { close ->
     val sync by m.s.sync.state.collectAsState()
-    AppDialog("Where your notes are", close, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
+    val problem by m.s.sync.problem.collectAsState(); val last by m.s.sync.lastSyncMs.collectAsState()
+    AppDialog("Where your notes are", close, buttons = {
+        problem?.let { p -> AppButton("Copy problem", { m.s.platform.copyText("Sync problem at ${dayAndClock(p.atMs, m.s.nowMs())}, version ${m.s.updates.version}: ${p.exact}"); m.toasts.show("Problem copied. Paste it to Claude Code.") }, icon = Icons.Copy) }
+        if (m.s.sync.state.value != SyncState.NotConnected) AppButton("Sync now", { close(); syncNow(m, null, "all") }, icon = Icons.RefreshCw)
+        AppButton("Close", close, kind = ButtonKind.Primary)
+    }) {
         val unsaved = m.tabs.values.filter { it.note.hasUnsaved }.mapNotNull { m.library.all[it.note.id]?.name }
         InfoRow("This device", if (unsaved.isEmpty()) "Everything is saved" else "Still saving: ${unsaved.joinToString()}")
         val quick by m.s.quick.state.collectAsState(); if (quick != QuickState.Off && quick != QuickState.NotPaired) InfoRow("Quick sync", quickText(quick))
@@ -59,6 +85,8 @@ fun statusDialog(m: AppModel): Unit = m.show { close ->
             is SyncState.Uploaded -> "Last upload ${dayAndClock(x.atMs, m.s.nowMs())}"; is SyncState.UpToDate -> "Up to date since ${dayAndClock(x.atMs, m.s.nowMs())}"
             else -> StatusLine.of(SaveState.Saved, x, ::clock).text
         })
+        if (sync != SyncState.NotConnected) InfoRow("Last complete sync", if (last > 0) dayAndClock(last, m.s.nowMs()) else "None yet")
+        problem?.let { p -> InfoRow("Problem at ${dayAndClock(p.atMs, m.s.nowMs())}", "${p.text} The app keeps trying by itself.\n${p.exact}") }
         if (waiting.isNotEmpty()) InfoRow("Waiting to upload", waiting.mapNotNull { m.library.all[it]?.name }.let { l -> l.take(5).joinToString() + if (l.size > 5) " and ${l.size - 5} more" else "" })
         for (d in devices) InfoRow(d.name, "Last sync ${dayAndClock(d.lastSyncMs, m.s.nowMs())}")
     }

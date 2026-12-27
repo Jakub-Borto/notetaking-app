@@ -15,11 +15,14 @@ sealed interface SyncState {
     data class UpToDate(val atMs: Long) : SyncState
     data object Offline : SyncState
     /** Expected problems. [needsSignIn]: only the user can solve it. */
-    data class Failed(val needsSignIn: Boolean = false) : SyncState
+    data class Failed(val needsSignIn: Boolean = false, /** In plain words, such as that OneDrive is full. */ val reason: String = "") : SyncState
 }
 
-/** What a sync the user started has brought (MERGE-9). */
-class SyncResult(val state: SyncState, val notes: Int = 0, val pages: Int = 0, val changes: Int = 0, val conflicts: List<Id> = emptyList(), val fromDevice: String = "")
+/** Why the last sync did not work (SYNC-9). [text]: in plain words. [exact]: for finding the cause, without anything from the notes. */
+class SyncProblem(val atMs: Long, val text: String, val exact: String)
+
+/** What a sync the user started has brought (MERGE-9). [sent]: changes of this device that were uploaded. */
+class SyncResult(val state: SyncState, val notes: Int = 0, val pages: Int = 0, val changes: Int = 0, val conflicts: List<Id> = emptyList(), val fromDevice: String = "", val sent: Int = 0)
 
 /** Something the user should hear about after an automatic sync (MERGE-9, BIN-4). */
 sealed interface SyncNotice {
@@ -64,6 +67,10 @@ interface SyncControl {
     suspend fun waitingNotes(): List<Id>
     /** Sends what is left, when the user leaves the app. */
     suspend fun leaving()
+    /** Null as soon as a sync has worked again. */
+    val problem: StateFlow<SyncProblem?>
+    /** How long OneDrive has not said anything although it was asked. 0 when nothing was asked. */
+    fun silentMs(): Long = 0
     /** Null where there is no OneDrive, as in tests. */
     val account: CloudAccount?
 }
@@ -76,6 +83,7 @@ object NoSync : SyncControl {
     override val devices = MutableStateFlow(emptyList<OtherDevice>())
     override suspend fun removeDevice(id: String) = Unit
     override val lastSyncMs = MutableStateFlow(0L)
+    override val problem = MutableStateFlow<SyncProblem?>(null)
     override suspend fun leaving() = Unit
     override suspend fun waitingNotes() = emptyList<Id>()
     override val account: CloudAccount? = null
@@ -98,7 +106,7 @@ class StatusLine(val text: String, val kind: Kind, val canRetry: Boolean = false
                 is SyncState.UpToDate -> StatusLine("Up to date", Kind.Done)
                 SyncState.Offline -> StatusLine("Offline, saved on this device", Kind.Done)
                 is SyncState.Failed -> if (sync.needsSignIn) StatusLine("Please sign in to OneDrive again. Your notes are safe on this device.", Kind.Problem, true)
-                    else StatusLine("Couldn't reach OneDrive. Your notes are safe on this device.", Kind.Problem, true)
+                    else StatusLine("${sync.reason.ifEmpty { "Couldn't reach OneDrive." }} Your notes are safe on this device.", Kind.Problem, true)
             }
         }
     }

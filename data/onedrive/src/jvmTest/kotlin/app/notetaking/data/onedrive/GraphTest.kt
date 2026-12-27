@@ -61,6 +61,17 @@ class GraphTest {
         } finally { scope.cancel() }
     }
 
+    @Test fun `SYNC-9 pressing the button cuts off a sync that is stuck, and works at once when OneDrive answers again`() = test {
+        val scope = CoroutineScope(Dispatchers.Default + Job()); val s = SyncDevice("s", Graph(::client, account, MemorySecrets(), Dispatchers.IO, g.base, silenceMs = 40_000), scope, { 1_800_000_000_000 })
+        try {
+            // Also when the stuck one has only just begun.
+            for (before in listOf(4500L, 200L)) {
+                g.trouble = { Trouble.Silent }; val stuck = async { s.sync() }; delay(before); g.trouble = { null }; val start = System.nanoTime()
+                assertIs<SyncState.UpToDate>(s.sync().state); assertTrue((System.nanoTime() - start) / 1e9 < 6, "Took ${(System.nanoTime() - start) / 1e9} s"); assertEquals(SyncState.Offline, stuck.await().state)
+            }
+        } finally { scope.cancel() }
+    }
+
     @Test fun `SYNC-8 a slow connection that still moves is not given up`() = test {
         val b = Random(1).nextBytes(8000); graph.write("v1/slow", b); g.trouble = { if ("content" in it || it.startsWith("GET /download")) Trouble.Drip(8, 400) else null }
         assertContentEquals(b, graph.read("v1/slow")); assertTrue(graph.download("v1/slow", File(folder, "s").path)); assertContentEquals(b, File(folder, "s").readBytes())
@@ -98,6 +109,10 @@ class GraphTest {
         // A new token is fetched once, without anyone noticing.
         g.capacity = Long.MAX_VALUE; g.token = "token-2"; graph.write("a", ByteArray(5)); assertEquals(5, g.files["a"]!!.size)
         account.signedOut = true; assertFailsWith<RemoteProblem.SignIn> { graph.read("a") }; account.signedOut = false
+        // The user is told the real reason (SYNC-9).
+        val scope = CoroutineScope(Dispatchers.Default + Job()); val d = SyncDevice("d", graph, scope, { 1_800_000_000_000 }); suspend fun why(t: Trouble): String { g.trouble = { t }; d.sync(); return d.sync.problem.value!!.text }
+        assertEquals("OneDrive is busy right now.", why(Trouble.Answer(503))); assertEquals("The connection to OneDrive was cut.", why(Trouble.CutBefore)); assertEquals("OneDrive doesn’t answer.", why(Trouble.Silent)); assertTrue("WentSilent" in d.sync.problem.value!!.exact); assertEquals("Your OneDrive is full.", why(Trouble.Answer(507)))
+        g.trouble = { null }; d.sync(); assertNull(d.sync.problem.value); scope.cancel()
         g.close(); assertFailsWith<RemoteProblem.Offline> { graph.read("a") }
         g.trouble = { null }
     }

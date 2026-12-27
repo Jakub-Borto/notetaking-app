@@ -16,6 +16,10 @@ class RemoteFile(val name: String, val size: Long, val isFolder: Boolean = false
  * after a lost connection changes nothing.
  */
 interface Remote {
+    /** How long nothing has come back although something was asked. */
+    fun silentMs(): Long = 0
+    /** The user does not want to wait for requests that are silent already. New ones get their full time. */
+    fun hurry() = Unit
     /** Empty when the folder does not exist yet. */
     suspend fun list(folder: String): List<RemoteFile>
     suspend fun read(path: String): ByteArray?

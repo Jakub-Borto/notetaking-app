@@ -51,8 +51,16 @@ class Graph(private val newClient: () -> HttpClient, private val account: Accoun
     /** A request that ends when nothing moves any more. The next one must not get the same dead connection again. */
     private suspend fun <T> alive(block: suspend (moved: () -> Unit) -> T): T {
         val used = http
-        try { return whileMoving(silenceMs, block) } catch (e: WentSilent) { synchronized(this) { if (http === used) { http = client(); used.close() } }; throw RemoteProblem.Offline(e) }
+        val began = System.nanoTime(); movedAt = began; asking.incrementAndGet()
+        try { return whileMoving(minOf(silenceMs / 10, 1000), { if (began < hurried) minOf(HURRY, silenceMs) else silenceMs }) { moved -> block { moved(); movedAt = System.nanoTime() } } }
+        catch (e: WentSilent) { synchronized(this) { if (http === used) { http = client(); used.close() } }; throw RemoteProblem.Offline(e) }
+        finally { asking.decrementAndGet(); movedAt = System.nanoTime() }
     }
+    @Volatile private var movedAt = 0L; private val asking = java.util.concurrent.atomic.AtomicInteger()
+    /** Requests from before this moment are not waited for much longer. */
+    @Volatile private var hurried = System.nanoTime()
+    override fun hurry() { hurried = System.nanoTime() }
+    override fun silentMs() = if (asking.get() == 0) 0 else (System.nanoTime() - movedAt) / 1_000_000
 
     private suspend fun send(block: suspend (moved: () -> Unit) -> HttpResponse): HttpResponse =
         try { alive(block) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) { throw RemoteProblem.Offline(e) } catch (e: java.nio.channels.UnresolvedAddressException) { throw RemoteProblem.Offline(e) } catch (e: HttpRequestTimeoutException) { throw RemoteProblem.Offline(e) }
@@ -151,5 +159,5 @@ class Graph(private val newClient: () -> HttpClient, private val account: Accoun
         true
     }
 
-    companion object { const val SMALL = 4_000_000L; /** 24 × 320 KiB, inside the recommended 5 to 10 MiB. */ const val CHUNK = 24 * 327_680 }
+    companion object { /** Milliseconds */ private const val HURRY = 3000L; const val SMALL = 4_000_000L; /** 24 × 320 KiB, inside the recommended 5 to 10 MiB. */ const val CHUNK = 24 * 327_680 }
 }

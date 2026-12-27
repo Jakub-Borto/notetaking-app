@@ -92,7 +92,7 @@ private fun LazyGridScope.add(key: String, span: Int, content: @Composable () ->
 fun HomeScreen(m: AppModel) {
     val library by m.store.library.collectAsState()
     Column {
-        TopBar(m, { Title("Home") }) { SyncButton("Sync all") { syncNow(m, null, "all") } }
+        TopBar(m, { Title("Home") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
         Cards { notes, folders ->
             val recent = library.recentNotes.take(if (notes == 3) 4 else if (notes == 4) 3 else 4)
             if (recent.isNotEmpty()) { heading("Recent"); cards("recent", recent, notes) { NoteCard(m, library, it) } }
@@ -110,7 +110,7 @@ fun HomeScreen(m: AppModel) {
 fun FolderScreen(m: AppModel, n: NodeState) {
     val library by m.store.library.collectAsState()
     Column {
-        TopBar(m, { Crumbs(m, library, n) }) { SyncButton("Sync folder") { syncNow(m, n.id, "folder") }; MoreButton(m, n) }
+        TopBar(m, { Crumbs(m, library, n) }) { SyncButton(m, "Sync folder") { syncNow(m, n.id, "folder") }; MoreButton(m, n) }
         Cards { notes, folders ->
             whole("prompt") { PromptBar(m, library, n) }
             heading("Lectures"); cards("l", library.children(n.id, NodeType.Lecture), folders) { FolderCard(m, library, it) }
@@ -123,7 +123,13 @@ fun FolderScreen(m: AppModel, n: NodeState) {
     }
 }
 
-@Composable private fun SyncButton(text: String, onClick: () -> Unit) { if (LocalNarrow.current) IconButton(Icons.RefreshCw, text, onClick, color = Colors.Text) else AppButton(text, onClick, icon = Icons.RefreshCw) }
+/** Turns while the sync runs, and says so (SYNC-9). */
+@Composable private fun SyncButton(m: AppModel, text: String, onClick: () -> Unit) = Pressable(onClick, Modifier.height(MinTouch).then(if (LocalNarrow.current) Modifier.width(MinTouch) else Modifier), text, background = if (LocalNarrow.current) Color.Transparent else Colors.Card, border = if (LocalNarrow.current) null else androidx.compose.foundation.BorderStroke(1.dp, Colors.Line)) {
+    Row(Modifier.padding(horizontal = if (LocalNarrow.current) 0.dp else 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+        if (m.syncing) Turning(Colors.Text, 20.dp) else Icon(Icons.RefreshCw, 20.dp)
+        if (!LocalNarrow.current) Label(if (m.syncing) "Syncing…" else text, weight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
 
 @Composable
 fun MoreButton(m: AppModel, n: NodeState, bordered: Boolean = true) {
@@ -209,7 +215,7 @@ fun PromptBar(m: AppModel, library: Library, n: NodeState, button: @Composable (
 fun LectureScreen(m: AppModel, n: NodeState) {
     val library by m.store.library.collectAsState()
     Column {
-        TopBar(m, { Crumbs(m, library, n) }) { SyncButton("Sync lecture") { syncNow(m, n.id, "lecture") }; MoreButton(m, n) }
+        TopBar(m, { Crumbs(m, library, n) }) { SyncButton(m, "Sync lecture") { syncNow(m, n.id, "lecture") }; MoreButton(m, n) }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val two = maxWidth > 720.dp
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
@@ -256,7 +262,7 @@ private fun ItemRow(m: AppModel, n: NodeState, icon: ImageVector, note: String, 
 @Composable
 fun BinScreen(m: AppModel) = Column {
     val library by m.store.library.collectAsState()
-    TopBar(m, { Title("Bin") }) { SyncButton("Sync all") { syncNow(m, null, "all") } }
+    TopBar(m, { Title("Bin") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
         Label("Deleted items stay here for 30 days on both devices, then they’re gone for good.", color = Colors.Quiet)
         for (i in m.binItems) key(i.id) {

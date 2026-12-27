@@ -1,5 +1,10 @@
 package app.notetaking.ui.design
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -20,6 +25,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -160,19 +166,29 @@ fun PopMenu(anchor: Rect, items: List<MenuItem>, onClose: () -> Unit) {
 
 /** A short message at the bottom, optionally with one action such as "Undo". */
 class Toasts {
-    class Toast(val text: String, val action: String?, val onAction: () -> Unit)
+    /** [busy]: something is still going on. It stays until it is replaced, with a sign that turns. */
+    class Toast(val text: String, val action: String?, val onAction: () -> Unit, val busy: Boolean = false)
     var current by mutableStateOf<Toast?>(null)
     fun show(text: String, action: String? = null, onAction: () -> Unit = {}) { current = Toast(text, action, onAction) }
+    fun busy(text: String): Toast = Toast(text, null, {}, true).also { current = it }
+}
+
+/** Says that something is going on. */
+@Composable
+fun Turning(color: Color, size: Dp = 18.dp) {
+    val turn by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)))
+    Icon(Icons.RefreshCw, size, color, Modifier.graphicsLayer { rotationZ = turn })
 }
 
 @Composable
 fun BoxScope.ToastHost(toasts: Toasts) {
     val toast = toasts.current ?: return
-    LaunchedEffect(toast) { delay(if (toast.action != null) 6000 else 2600); if (toasts.current === toast) toasts.current = null }
+    LaunchedEffect(toast) { if (toast.busy) return@LaunchedEffect; delay(if (toast.action != null) 6000 else 2600); if (toasts.current === toast) toasts.current = null }
     Row(
         Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 104.dp).shadow(12.dp, RoundedCornerShape(12.dp)).background(Colors.Text).padding(horizontal = 18.dp, vertical = 12.dp).testTag("toast"),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
+        if (toast.busy) Turning(Colors.Sidebar)
         Label(toast.text, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold, color = Colors.Sidebar)
         if (toast.action != null) Pressable({ toasts.current = null; toast.onAction() }, hover = Color(0xFFD3DAE8)) { Label(toast.action, Modifier.padding(8.dp, 4.dp), weight = FontWeight.Bold, color = Color(0xFF1C379C)) }
     }
