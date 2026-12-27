@@ -53,7 +53,9 @@ Not possible yet: killing the app during a change of the database format, becaus
 - Tablet app on the emulator: menus, writing, slides, recording with the screen off and killed in the middle, syncing, update from 0.9.0 to 0.9.1.
 - Windows app: syncing with the tablet app (the user's own test case MERGE-10), quick sync with pairing, AI notes, update, a broken update that was rolled back, start and close of the finished folder, nothing left outside of it, and every library with the small Java that is included.
 
-**Not tested, the user has to check** (steps in HUMAN_TODO.md): the pen in the final app over a longer time, quick sync on a hotspot and on campus, a real camera for the pairing code, a whole recorded lecture, a real release on GitHub.
+**Not tested, the user has to check** (steps in HUMAN_TODO.md): the pen in the final app over a longer time, quick sync on a hotspot and on campus, a real camera for the pairing code, a whole recorded lecture.
+
+**Released on GitHub:** 0.9.1 on 2026-12-27, the first one. The tag `v0.9.0` has no release, because the signing script was not marked as executable (fixed). `scripts/try_release.py 0.9.1 <zip of 0.9.0>` checked the published files and signature, and a separate copy of the real 0.9.0 updated itself on Windows from the real GitHub page. On the tablet the update was tried on the emulator with a local page only.
 
 ## Where the result differs from the documents
 
