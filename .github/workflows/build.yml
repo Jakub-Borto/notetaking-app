@@ -33,6 +33,10 @@ jobs:
       - name: Architecture and tests
         shell: bash
         run: ./gradlew checkArchitecture jvmTest :app:desktop:test --continue
+      - name: Failed tests, readable without signing in
+        if: failure()
+        shell: bash
+        run: python3 scripts/fails.py --github || python scripts/fails.py --github
       - name: Android builds
         if: matrix.os == 'ubuntu-latest'
         run: ./gradlew :app:pentest:assembleRelease
