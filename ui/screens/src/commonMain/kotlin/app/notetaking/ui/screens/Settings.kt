@@ -147,6 +147,8 @@ fun updateDialog(m: AppModel): Unit = m.show { close ->
         Label("Version ${u?.version.orEmpty()} was downloaded and checked. Your notes are saved and backed up first, and nothing in them changes.", lineHeight = 24.sp)
         if (!u?.notes.isNullOrBlank()) CardBox(Modifier.fillMaxWidth(), Colors.Screen) { Label(u!!.notes.trim(), Modifier.padding(16.dp, 14.dp), lineHeight = 22.sp) }
         Quiet(if (m.s.platform.isTablet) "The app closes for a moment. Open it again afterwards." else "The app restarts by itself. If the new version does not start, this one comes back.", maxLines = 3)
+        // Samsung has no exception for a single app, so the user has to switch it off for a moment.
+        if (m.s.platform.isTablet) Quiet("Is Samsung’s Auto Blocker on? Turn it off first in the tablet’s Settings, “Security and privacy”, “Auto Blocker”. Turn it on again afterwards.", maxLines = 4)
     }
 }
 

@@ -246,7 +246,7 @@ This matters a lot to the user, who will copy errors to Claude Code to fix them.
 - **INST-2** If the folder is inside a OneDrive folder, warn and suggest moving it, because syncing a live database can damage it.
 - **INST-3** Android: a signed APK. All data is in the app's private storage.
 - **INST-4** Both are built by GitHub Actions and published on the Releases page of the public code repository.
-- **INST-5** The app checks for new versions at start and once a day, downloads them in the background and shows "Update ready". The user decides when to install.
+- **INST-5** The app checks for new versions at start and once a day, downloads them in the background and shows "Update ready". The user decides when to install. On the tablet, it also reminds of Samsung's Auto Blocker, which stops updates from outside the stores.
 - **INST-6** An update never touches `data`. Notes are backed up first. If the new version does not start, Windows returns to the previous one, and "Go back to previous version" is available in Settings.
 - **INST-7** Downloads are verified before installing.
 - **INST-8** Development builds use a different application ID, name and data folder, so they never touch real notes.

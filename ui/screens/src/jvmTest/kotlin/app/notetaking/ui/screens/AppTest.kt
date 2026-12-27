@@ -101,7 +101,7 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: 
     fun close() { if (!failed) { var saved = false; test.runOnIdle { model.scope.launch { model.saveEverything(); model.finish(); saved = true } }; until("saved before closing") { saved } }; store.close(); writing.close(); reading.close() }
 }
 
-fun appTest(tablet: Boolean = false, width: Int = 1280, height: Int = 800, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, tips: Boolean = false, run: TestApp.() -> Unit) {
+fun appTest(tablet: Boolean = false, lastVersion: String? = null, width: Int = 1280, height: Int = 800, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, tips: Boolean = false, run: TestApp.() -> Unit) {
     val folder = Files.createTempDirectory("app").toFile()
     try {
         runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(width.toFloat(), height.toFloat()), density = Density(1f), testTimeout = kotlin.time.Duration.parse("300s")) {
@@ -111,7 +111,7 @@ fun appTest(tablet: Boolean = false, width: Int = 1280, height: Int = 800, sync:
                 val frames = androidx.compose.runtime.rememberCoroutineScope()
                 androidx.compose.runtime.remember { app.model = AppModel(app.services, CoroutineScope(frames.coroutineContext + SupervisorJob() + app.errors.handler("Something failed.", "test")))
                     // Before the start: afterwards the app writes its settings itself, and a test that blocks this thread would wait for it forever. The welcome and the tips have their own test.
-                    if (!tips) runBlocking { app.services.prefs.update { it.copy(tipsSeen = TIPS.keys, firstStartDone = true, lastVersion = updates.version) } }
+                    if (!tips) runBlocking { app.services.prefs.update { it.copy(tipsSeen = TIPS.keys, firstStartDone = true, lastVersion = lastVersion ?: updates.version) } }
                     app.model.start(); 0 }
                 App(app.model)
             } } }

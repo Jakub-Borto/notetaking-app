@@ -52,4 +52,4 @@ The finished files of version 0.9.0 are in the folder `builds/` on this computer
 - [x] Pair the devices: laptop, Settings, "Paired devices", "Pair new". Tablet, the same place, "Take a photo of the code". Then open the same note on both and write.
 - [x] Quick sync on a first real network. Result (2026-12-27): "nearly instant".
 - [ ] Quick sync on the other networks: at home, on a phone hotspot and on campus.
-- [ ] Update from one version to the next on both devices.
+- [x] Update from one version to the next on both devices. Result (2026-12-27, 0.9.0 to 0.9.1): both worked. Samsung's Auto Blocker has to be off while the tablet installs an update.

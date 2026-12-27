@@ -55,7 +55,9 @@ Not possible yet: killing the app during a change of the database format, becaus
 
 **Not tested, the user has to check** (steps in HUMAN_TODO.md): the pen in the final app over a longer time, quick sync on a hotspot and on campus, a real camera for the pairing code, a whole recorded lecture.
 
-**Released on GitHub:** 0.9.1 on 2026-12-27, the first one. The tag `v0.9.0` has no release, because the signing script was not marked as executable (fixed). `scripts/try_release.py 0.9.1 <zip of 0.9.0>` checked the published files and signature, and a separate copy of the real 0.9.0 updated itself on Windows from the real GitHub page. On the tablet the update was tried on the emulator with a local page only.
+**Released on GitHub:** 0.9.1 on 2026-12-27, the first one. The tag `v0.9.0` has no release, because the signing script was not marked as executable (fixed). `scripts/try_release.py 0.9.1 <zip of 0.9.0>` checked the published files and signature, and a separate copy of the real 0.9.0 updated itself on Windows from the real GitHub page. The user then updated both real devices. Samsung's Auto Blocker had blocked the tablet at first.
+
+**Next version:** the user wants fewer, bigger updates. Changes are collected under "Next" in CHANGELOG.md, which becomes the version number when it is published. Waiting for the user's list of wishes from GoodNotes.
 
 ## Where the result differs from the documents
 
