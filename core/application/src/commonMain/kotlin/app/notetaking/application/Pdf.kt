@@ -12,7 +12,7 @@ class PdfPageSize(val width: Int, val height: Int)
 class Pixels(val width: Int, val height: Int, val argb: IntArray)
 
 /** A piece of typed text with one look, at the place where it is on the screen. [baseline]: y of the line it stands on. */
-class PdfTextRun(val text: String, val x: Float, val baseline: Float, val size: Float, val bold: Boolean, val italic: Boolean, val color: Int)
+class PdfTextRun(val text: String, val x: Float, val baseline: Float, val size: Float, val bold: Boolean, val italic: Boolean, val color: Int, /** Above 0: only the outlines of the letters, that thick. */ val outline: Float = 0f)
 
 sealed interface PdfItem {
     val transform: Affine

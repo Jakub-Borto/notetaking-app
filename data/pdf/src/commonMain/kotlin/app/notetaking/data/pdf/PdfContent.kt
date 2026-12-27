@@ -82,12 +82,14 @@ class PdfContent(private val parts: PdfParts) {
             if (i.border != 0) { color(0xFFFFFF, "rg"); color(i.border, "RG"); out.append("24 w\n"); roundRect(b, 140); out.append("B\n") }
             for (t in i.runs) {
                 color(t.color, "rg"); var x = t.x.toDouble()
+                if (t.outline > 0) { color(t.color, "RG"); out.append(n(t.outline.toDouble())).append(" w 1 Tr\n") }
                 for ((font, bytes) in parts.encode(t.text, t.bold, t.italic)) {
                     out.append("BT\n/$font ").append(n(t.size.toDouble())).append(" Tf\n1 0 0 -1 ").append(n(x)).append(' ').append(n(t.baseline.toDouble())).append(" Tm\n<")
                     for (k in bytes) { val v = k.toInt() and 0xFF; out.append(HEX[v shr 4]).append(HEX[v and 15]) }
                     out.append("> Tj\nET\n")
                     x += parts.widthOf(font, bytes) * t.size
                 }
+                if (t.outline > 0) out.append("0 Tr\n")
             }
         }
     }

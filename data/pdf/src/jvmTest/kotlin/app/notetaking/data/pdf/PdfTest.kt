@@ -83,6 +83,14 @@ class PdfTest {
         val i = picture(file("t.pdf"), 0, 1000); save(i, "pdf-text"); assertTrue(near(i.at(5000.0 / A4_WIDTH, 10000.0 / A4_HEIGHT), 0, 255, 0))
     }
 
+    @Test fun `PDF-8 TXT-4 an empty bullet is only an outline, and what follows is filled again`() = runBlocking {
+        val black = 0xFF000000.toInt(); fun bullet(x: Float, line: Float) = PdfTextRun("•", x, 9000f, 8000f, false, false, black, line)
+        tools.write(listOf(PdfPage(IntRect(0, 0, A4_WIDTH, A4_HEIGHT), false, null, null, listOf(PdfItem.Text(IntRect(2000, 2300, 20000, 9400), 0, listOf(bullet(3000f, 440f), bullet(11000f, 0f)), Affine.IDENTITY)))), "T", file("b.pdf").path)
+        val i = picture(file("b.pdf"), 0, 1000); save(i, "pdf-bullets"); fun dark(x0: Int, x1: Int) = (x0 until x1).flatMap { x -> (100 until 500).filter { y -> i.getRGB(x, y) and 0xFF < 128 }.map { x to it } }
+        val empty = dark(100, 480); val full = dark(480, 950); fun middle(p: List<Pair<Int, Int>>) = (p.minOf { it.first } + p.maxOf { it.first }) / 2 to (p.minOf { it.second } + p.maxOf { it.second }) / 2
+        assertTrue(empty.size > 200 && middle(empty) !in empty, "The middle is empty"); assertTrue(middle(full) in full, "The next one is full")
+    }
+
     @Test fun `PDF-1 the original file is never changed`() = runBlocking {
         val s = samplePdf(file("s.pdf"), 3); val before = s.readBytes(); tools.pages(s.path); tools.render(s.path, 1, 300); tools.write(listOf(PdfPage(IntRect(0, 0, 14300, 8044), false, SlideRef("x", 0, 14300, 8044), s.path, emptyList())), "t", file("o.pdf").path); assertContentEquals(before, s.readBytes())
     }

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -56,13 +57,16 @@ class ComposeTexts(private val resolver: FontFamily.Resolver, private val family
             for (i in s.level until line.length) if (line[i] == '\t') wide(at + i, t.size * 2f)
             var rest = s.level * step
             if (s.kind != null) {
-                val sign = widthOf(plain.subSequence(at + s.level, at + s.length - 1), t); val column = maxOf(t.size * (if (s.kind == ListKind.Bullets) .95f else 1.4f), sign + space)
+                // The font has no empty bullet, and one from another font would change the height of the line. So the full one is drawn as an outline.
+                val empty = line[s.level] == Lists.EMPTY_BULLET; if (empty) spans += AnnotatedString.Range(SpanStyle(drawStyle = Stroke(t.size * HOLLOW_LINE)), at + s.level, at + s.level + 1)
+                val sign = widthOf(if (empty) AnnotatedString("•") else plain.subSequence(at + s.level, at + s.length - 1), t); val column = maxOf(t.size * (if (s.kind == ListKind.Bullets) .95f else 1.4f), sign + space)
                 wide(at + s.length - 1, column - sign); rest += column
             }
             paragraphs += AnnotatedString.Range(ParagraphStyle(textIndent = TextIndent(firstLine = (s.level * (step - space)).coerceAtLeast(0f).sp, restLine = minOf(rest, room * .7f).sp)), at, at + line.length + 1)
             at += line.length + 1
         }
-        return AnnotatedString(t.text.replace('\t', ' ').replace('\n', ' ') + " ", spans, paragraphs)
+        val letters = StringBuilder(t.text.replace('\t', ' ').replace('\n', ' ')).append(' '); for (i in emptyBullets(t.text)) letters[i] = '•'
+        return AnnotatedString(letters.toString(), spans, paragraphs)
     }
 
     fun layout(t: RichText, width: Int): TextLayoutResult = tools().measurer.measure(shown(t, width), style(t), constraints = Constraints(maxWidth = maxOf(200, width - 2 * TextBox.PAD_X)))
@@ -70,15 +74,16 @@ class ComposeTexts(private val resolver: FontFamily.Resolver, private val family
 
     /** The text in pieces with one look each, at the same places as on the screen, for the PDF. */
     fun runs(t: RichText, box: app.notetaking.domain.geometry.IntRect): List<app.notetaking.application.PdfTextRun> {
-        val l = layout(t, box.width); val out = ArrayList<app.notetaking.application.PdfTextRun>(); val cuts = (t.spans.flatMap { listOf(it.from, it.to) } + t.text.indices.filter { t.text[it] == '\t' || t.text[it] == '\n' }.flatMap { listOf(it, it + 1) } + markerEnds(t.text) + 0 + t.text.length).toSortedSet().toList()
+        val l = layout(t, box.width); val out = ArrayList<app.notetaking.application.PdfTextRun>(); val empty = emptyBullets(t.text).toSet(); val cuts = (t.spans.flatMap { listOf(it.from, it.to) } + t.text.indices.filter { t.text[it] == '\t' || t.text[it] == '\n' }.flatMap { listOf(it, it + 1) } + markerEnds(t.text) + 0 + t.text.length).toSortedSet().toList()
         for (line in 0 until l.lineCount) for ((a, b) in cuts.zipWithNext()) {
             val from = maxOf(a, l.getLineStart(line)); val to = minOf(b, l.getLineEnd(line, visibleEnd = true)); if (from >= to || t.text.substring(from, to).isBlank()) continue
             val look = t.spans.firstOrNull { from >= it.from && from < it.to }
-            out += app.notetaking.application.PdfTextRun(t.text.substring(from, to), box.x0 + TextBox.PAD_X + l.getHorizontalPosition(from, true), box.y0 + TextBox.PAD_Y + l.getLineBaseline(line), (look?.size?.takeIf { it != 0 } ?: t.size).toFloat(), look?.bold == true, look?.italic == true, look?.color?.takeIf { it != 0 } ?: t.color)
+            out += app.notetaking.application.PdfTextRun(if (from in empty) "•" else t.text.substring(from, to), box.x0 + TextBox.PAD_X + l.getHorizontalPosition(from, true), box.y0 + TextBox.PAD_Y + l.getLineBaseline(line), (look?.size?.takeIf { it != 0 } ?: t.size).toFloat(), look?.bold == true, look?.italic == true, look?.color?.takeIf { it != 0 } ?: t.color, if (from in empty) t.size * HOLLOW_LINE else 0f)
         }
         return out
     }
 
+    private fun emptyBullets(text: String): List<Int> { var at = 0; return text.split('\n').mapNotNull { l -> val s = Lists.startOf(l); val i = at + s.level; at += l.length + 1; i.takeIf { s.kind != null && l[s.level] == Lists.EMPTY_BULLET } } }
     /** What follows a marker begins at its own place. */
     private fun markerEnds(text: String): List<Int> { var at = 0; return text.split('\n').map { l -> (at + Lists.startOf(l).length).also { at += l.length + 1 } } }
 
@@ -90,6 +95,8 @@ class ComposeTexts(private val resolver: FontFamily.Resolver, private val family
 
     companion object {
         val BORDER = Color(0xFFB9C4D6)
+        /** How thick the outline of an empty bullet is, compared to the letters. */
+        private const val HOLLOW_LINE = .055f
         /** The white box with a thin border: around the text that is being typed, and around two versions of a text. */
         fun frame(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, p: Paint) {
             p.style = PaintingStyle.Fill; p.color = Color.White; canvas.drawRoundRect(x, y, x + w, y + h, 140f, 140f, p)

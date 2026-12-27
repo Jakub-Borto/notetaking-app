@@ -13,9 +13,10 @@ data class Edited(val text: RichText, val from: Int, val to: Int = from)
  */
 object Lists {
     const val DEEPEST = 6
-    private val BULLETS = listOf("•", "–", "›")
+    const val EMPTY_BULLET = '◦'
+    private val BULLETS = listOf("•", "$EMPTY_BULLET", "›")
     private const val ARROW = "→"
-    private val START = Regex("""^(\t*)(?:([•–›→]) |(\d{1,4}|[a-z]{1,6})([.)]) )?""")
+    private val START = Regex("""^(\t*)(?:([•◦›→]) |(\d{1,4}|[a-z]{1,6})([.)]) )?""")
 
     /** The start of a line. [length]: how many letters belong to it. [number]: its place in a numbered list. */
     data class Start(val level: Int, val kind: ListKind?, val number: Int, val length: Int)

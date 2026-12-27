@@ -131,8 +131,8 @@ class EditLogicTest {
     }
 
     @Test fun `TXT-4 Tab goes one level deeper with another marker, Shift+Tab goes back`() {
-        assertEquals("• a\n\t– b\n\t\t› c\n\t– d\n• e|", type("- a\n>b\n>c\n^d\n^e")); assertEquals("1. a\n\ta. b\n\tb. c\n\t\ti. d\n\t\tii. e\n2. f|", type("1. a\n>b\nc\n>d\ne\n^^f"))
-        assertEquals("a) a\n\t1) b\n\t2) c\nb) d|", type("a) a\n>b\nc\n^d")); assertEquals("• a\n\t– b\n• |", type("- a\n>b\n\n"), "Enter in an empty item goes back one level first")
+        assertEquals("• a\n\t◦ b\n\t\t› c\n\t◦ d\n• e|", type("- a\n>b\n>c\n^d\n^e")); assertEquals("1. a\n\ta. b\n\tb. c\n\t\ti. d\n\t\tii. e\n2. f|", type("1. a\n>b\nc\n>d\ne\n^^f"))
+        assertEquals("a) a\n\t1) b\n\t2) c\nb) d|", type("a) a\n>b\nc\n^d")); assertEquals("• a\n\t◦ b\n• |", type("- a\n>b\n\n"), "Enter in an empty item goes back one level first")
         assertEquals("→ a\n\t→ b|", type("\n>b", "→ a|")); assertEquals("\tfirst\n\tsecond|", type(">first\nsecond"), "Without a list the line is indented"); assertEquals("name\tvalue|", type("name>value"), "In the middle of a line it is a gap"); assertEquals("\t".repeat(6) + "x|", type(">".repeat(12) + "x"))
     }
 
