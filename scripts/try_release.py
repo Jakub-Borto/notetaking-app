@@ -4,7 +4,18 @@ import base64, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.requ
 sys.path.insert(0, os.path.dirname(__file__)); from laptop import Laptop
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..")); W = os.path.join(ROOT, "tools/downloads/release-trial"); V, OLD = sys.argv[1], sys.argv[2]; NAME = "Notetaking App"
 page = re.search(r"github\.com[/:](.+?)(\.git)?$", subprocess.run(["git", "remote", "get-url", "origin"], cwd=ROOT, capture_output=True, text=True).stdout.strip()).group(1); page = f"https://github.com/{page}/releases"
-get = lambda u: urllib.request.urlopen(u, timeout=60).read()
+def get(u):
+    # Continues where the connection was cut, like the app does.
+    have = b""
+    for i in range(30):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers={"Range": f"bytes={len(have)}-"} if have else {}), timeout=30) as r:
+                if have and r.status != 206: have = b""
+                size = len(have) + int(r.headers.get("Content-Length", "0"))
+                while b := r.read(1 << 16): have += b
+                if len(have) >= size: return have
+        except OSError as e: print("  connection:", str(e)[:70]); time.sleep(3)
+    raise SystemExit("no connection: " + u)
 shutil.rmtree(W, ignore_errors=True); os.makedirs(W); info, sig = get(page + "/latest/download/update.json"), get(page + "/latest/download/update.json.sig")
 key = re.search(r'UPDATE_KEY = "([^"]+)"', open(ROOT + "/data/update/src/jvmShared/kotlin/app/notetaking/data/update/UpdateKey.kt").read()).group(1)
 for n, b in (("i", info), ("s", sig), ("k", base64.b64decode(key))): open(f"{W}/{n}", "wb").write(b)
