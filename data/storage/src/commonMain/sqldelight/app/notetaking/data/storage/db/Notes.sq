@@ -1,0 +1,67 @@
+import kotlin.Boolean;
+
+-- The log. Rows are only added, never changed. Purging is the only thing that removes them.
+CREATE TABLE op (
+  device TEXT NOT NULL, seq INTEGER NOT NULL, time INTEGER NOT NULL, grp TEXT NOT NULL,
+  note TEXT NOT NULL, page TEXT NOT NULL, target TEXT NOT NULL,
+  kind INTEGER NOT NULL, version INTEGER NOT NULL, payload BLOB NOT NULL
+);
+CREATE UNIQUE INDEX op_id ON op(device, seq);
+CREATE INDEX op_target ON op(target);
+CREATE INDEX op_page ON op(page) WHERE page != '';
+CREATE INDEX op_note ON op(note) WHERE note != '';
+CREATE INDEX op_tree ON op(kind) WHERE kind IN (1, 3);
+
+-- Which operations were ever received, as ranges, because there can be gaps.
+CREATE TABLE received (device TEXT NOT NULL PRIMARY KEY, ranges BLOB NOT NULL);
+CREATE TABLE voided (target TEXT NOT NULL PRIMARY KEY, seen BLOB NOT NULL);
+
+-- What the operations add up to.
+CREATE TABLE node (id TEXT NOT NULL PRIMARY KEY, state BLOB NOT NULL);
+CREATE TABLE page (id TEXT NOT NULL PRIMARY KEY, note TEXT NOT NULL, state BLOB NOT NULL);
+CREATE INDEX page_note ON page(note);
+CREATE TABLE object (
+  id TEXT NOT NULL PRIMARY KEY, page TEXT NOT NULL, shown INTEGER AS Boolean NOT NULL,
+  -- The operation that holds the content.
+  add_device TEXT, add_seq INTEGER, state BLOB NOT NULL
+);
+CREATE INDEX object_page ON object(page);
+
+-- Only for this device.
+CREATE TABLE history (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, note TEXT NOT NULL, at INTEGER NOT NULL, reason TEXT NOT NULL, seen BLOB NOT NULL);
+CREATE INDEX history_note ON history(note);
+CREATE TABLE setting (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL);
+
+insertOp: INSERT INTO op VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+treeOps: SELECT * FROM op WHERE kind IN (1, 3);
+opsIn: SELECT * FROM op WHERE target = :id UNION SELECT * FROM op WHERE page = :id AND page != '' UNION SELECT * FROM op WHERE note = :id AND note != '';
+deleteOp: DELETE FROM op WHERE device = ? AND seq = ?;
+opsOfDevice: SELECT * FROM op WHERE device = ? AND seq >= ? ORDER BY seq LIMIT ?;
+opsOfNote: SELECT * FROM op WHERE note = ? AND note != '';
+opsAfterRow: SELECT rowid, op.* FROM op WHERE rowid > ? ORDER BY rowid LIMIT ?;
+
+received: SELECT * FROM received;
+setReceived: INSERT OR REPLACE INTO received VALUES (?, ?);
+voided: SELECT * FROM voided;
+setVoided: INSERT OR REPLACE INTO voided VALUES (?, ?);
+
+nodes: SELECT state FROM node;
+node: SELECT state FROM node WHERE id = ?;
+setNode: INSERT OR REPLACE INTO node VALUES (?, ?);
+deleteNode: DELETE FROM node WHERE id = ?;
+page: SELECT state FROM page WHERE id = ?;
+pagesOf: SELECT state FROM page WHERE note = ?;
+setPage: INSERT OR REPLACE INTO page VALUES (?, ?, ?);
+deletePage: DELETE FROM page WHERE id = ?;
+object: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.id = ?;
+objectsOn: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.page = ?;
+shownOn: SELECT o.state, op.payload FROM object o JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.page = ? AND o.shown = 1;
+setObject: INSERT OR REPLACE INTO object VALUES (?, ?, ?, ?, ?, ?);
+deleteObjects: DELETE FROM object WHERE page = ?;
+
+addHistory: INSERT INTO history(note, at, reason, seen) VALUES (?, ?, ?, ?);
+historyOf: SELECT * FROM history WHERE note = ? ORDER BY id DESC;
+deleteHistory: DELETE FROM history WHERE note = ?;
+setting: SELECT value FROM setting WHERE key = ?;
+setSetting: INSERT OR REPLACE INTO setting VALUES (?, ?);
+deleteSetting: DELETE FROM setting WHERE key = ?;

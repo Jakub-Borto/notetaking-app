@@ -1,0 +1,48 @@
+package app.notetaking.application
+
+import app.notetaking.domain.model.Id
+import app.notetaking.domain.model.NodeState
+import app.notetaking.domain.model.NodeType
+
+/** All folders, lectures, notes and files, ready for the screens. Never changes; every commit makes a new one. */
+class Library(nodes: Collection<NodeState>) {
+    val all: Map<Id, NodeState> = nodes.filter { it.exists }.associateBy { it.id }
+    private val byParent: Map<Id?, List<NodeState>> = all.values.groupBy { parentOf(it)?.id }
+
+    /** Where it is. Something whose folder is gone for good shows up at the top level instead of disappearing. */
+    fun parentOf(n: NodeState): NodeState? = n.parent?.let(all::get)
+
+    fun path(n: NodeState): List<NodeState> = buildList { var at: NodeState? = n; while (at != null && size < 1000) { add(0, at); at = parentOf(at) } }
+
+    /** In the bin, by itself or because of a folder above it. */
+    fun isBinned(n: NodeState) = path(n).any { it.isBinned }
+    operator fun get(id: Id?): NodeState? = id?.let(all::get)?.takeIf { !isBinned(it) }
+
+    /** What is directly inside, without the bin, in the order of the names (numbers by value: Lecture 2 before Lecture 10). */
+    fun children(parent: Id?, vararg types: NodeType): List<NodeState> =
+        byParent[parent].orEmpty().filter { !it.isBinned && (types.isEmpty() || it.type in types) }.sortedWith(BY_NAME)
+
+    fun inside(n: NodeState): List<NodeState> = byParent[n.id].orEmpty().flatMap { listOf(it) + inside(it) }
+
+    val recentNotes: List<NodeState> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { it.type == NodeType.Note && !isBinned(it) }.sortedByDescending { it.changed } }
+
+    /** The prompt that applies here: its own, or the closest one above it (ORG-4). */
+    fun promptFor(n: NodeState): NodeState? = path(n).lastOrNull { it.prompt != null }
+
+    /** Everything that was deleted by itself. Things inside a deleted folder are listed with it. */
+    val bin: List<NodeState> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { it.isBinned }.sortedByDescending { it.bin!!.value.atMs } }
+
+    companion object {
+        private val PARTS = Regex("""\d+|\D+""")
+        val BY_NAME = Comparator<NodeState> { a, b ->
+            val x = PARTS.findAll(a.name.lowercase()).map { it.value }.toList(); val y = PARTS.findAll(b.name.lowercase()).map { it.value }.toList()
+            for (i in 0 until minOf(x.size, y.size)) {
+                val m = x[i].toBigNumber(); val n = y[i].toBigNumber()
+                val c = if (m != null && n != null) m.compareTo(n) else x[i].compareTo(y[i])
+                if (c != 0) return@Comparator c
+            }
+            if (x.size != y.size) x.size - y.size else a.id.compareTo(b.id)
+        }
+        private fun String.toBigNumber() = if (first().isDigit()) take(18).toLongOrNull() else null
+    }
+}

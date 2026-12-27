@@ -1,0 +1,143 @@
+package app.notetaking.ui.canvas
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Matrix
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.input.motionprediction.MotionEventPredictor
+import app.notetaking.domain.ink.StrokeBuffer
+import kotlin.math.hypot
+
+/** Receives how long it took from the pen event to the screen, for the pen test. */
+val LocalPenTiming = staticCompositionLocalOf<(Float) -> Unit> { {} }
+/** Errors on the drawing thread. */
+val LocalPenErrors = staticCompositionLocalOf<(Throwable) -> Unit> { { throw it } }
+
+@Composable
+actual fun PenLayer(c: NoteController, modifier: Modifier) {
+    val timing = LocalPenTiming.current; val errors = LocalPenErrors.current
+    AndroidView({ PenView(it, timing, errors) }, modifier, update = { it.controller = c }, onRelease = { it.release() })
+    DisposableEffect(c) { onDispose { c.penCancel() } }
+}
+
+/**
+ * Turns touch events into what the controller understands. The pen draws, one finger scrolls, two fingers zoom,
+ * and while the pen is near the screen fingers and palms do nothing (INK-6).
+ */
+@SuppressLint("ViewConstructor")
+private class PenView(context: Context, timing: (Float) -> Unit, errors: (Throwable) -> Unit) : FrameLayout(context), LiveInk {
+    private val front = FrontInkView(context, { timing((System.nanoTime() - it) / 1e6f) }, errors)
+    private val predictor by lazy { MotionEventPredictor.newInstance(this) }
+    private val matrix = Matrix()
+    var controller: NoteController? = null
+        set(v) { if (field !== v) { field?.let { if (it.live === this) it.live = null }; field = v; v?.live = this } }
+
+    init { addView(front, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+    fun release() { controller = null }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); postDelayed({ front.warmUp() }, 250) }
+
+    // ---- live ink
+
+    override fun begin(color: Int, scale: Double, x: Float, y: Float): StrokeBuffer { matrix.setScale(scale.toFloat(), scale.toFloat()); matrix.postTranslate(x, y); return front.begin(color, matrix, scale.toFloat()) }
+    override fun clearGuess() = front.clearGuess()
+    override fun guess(x: Int, y: Int, width: Int) = front.guess(x, y, width)
+    override fun show(eventNanos: Long) = front.show(eventNanos)
+    override fun end() = front.end()
+    override fun cancel() = front.cancel()
+    override fun clear() = front.clear()
+
+    // ---- input
+
+    private var pen = -1
+    private var button = false
+
+    override fun onInterceptTouchEvent(e: MotionEvent) = true
+
+    /** Samsung sends numbers of its own while the S Pen button is held: 211 down, 212 up, 213 move, 214 cancel. */
+    private fun action(e: MotionEvent) = when (e.actionMasked) { 211 -> MotionEvent.ACTION_DOWN; 212 -> MotionEvent.ACTION_UP; 213 -> MotionEvent.ACTION_MOVE; 214 -> MotionEvent.ACTION_CANCEL; else -> e.actionMasked }
+    private fun isPen(e: MotionEvent, i: Int) = when (e.getToolType(i)) { MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER, MotionEvent.TOOL_TYPE_MOUSE -> true; else -> false }
+    private fun buttonHeld(e: MotionEvent, i: Int) = e.actionMasked in 211..213 || e.getToolType(i) == MotionEvent.TOOL_TYPE_ERASER ||
+        e.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_SECONDARY) != 0
+    private fun pressure(e: MotionEvent, i: Int, p: Float) = if (e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE) -1f else p
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val c = controller ?: return false
+        val a = action(e); val i = e.actionIndex.coerceAtMost(e.pointerCount - 1)
+        if (pen < 0 && !(isPen(e, i) && (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN))) { if (!isPen(e, 0)) fingers(e, c); return true }
+        c.penSeenAt = e.eventTime
+        if (e.actionMasked < 200) predictor.record(e)
+        when (a) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> if (pen < 0) {
+                requestUnbufferedDispatch(e); endFingers()
+                pen = e.getPointerId(i); button = buttonHeld(e, i)
+                c.penDown(e.getX(i), e.getY(i), pressure(e, i, e.getPressure(i)), button, e.eventTimeNanos)
+            }
+            MotionEvent.ACTION_MOVE -> move(e, c)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (e.getPointerId(i) == pen) {
+                if (e.flags and MotionEvent.FLAG_CANCELED != 0) c.penCancel() else { c.penMove(e.getX(i), e.getY(i), if (c.isErasing) -1f else pressure(e, i, lastPressure)); c.penUp() }
+                pen = -1
+            }
+            MotionEvent.ACTION_CANCEL -> { c.penCancel(); pen = -1 }
+        }
+        return true
+    }
+
+    private var lastPressure = 0.3f
+
+    private fun move(e: MotionEvent, c: NoteController) {
+        val i = e.findPointerIndex(pen); if (i < 0) return
+        val held = buttonHeld(e, i)
+        if (held != button) {
+            // The button was pressed or let go in the middle of a line: that ends it and the other tool continues.
+            c.penUp(); button = held
+            c.penDown(e.getX(i), e.getY(i), pressure(e, i, e.getPressure(i)), held, e.eventTimeNanos); return
+        }
+        for (h in 0 until e.historySize) c.penMove(e.getHistoricalX(i, h), e.getHistoricalY(i, h), pressure(e, i, e.getHistoricalPressure(i, h)))
+        lastPressure = e.getPressure(i)
+        c.penMove(e.getX(i), e.getY(i), pressure(e, i, lastPressure))
+        c.clearGuess()
+        if (!held && e.actionMasked < 200) predictor.predict()?.let { g ->
+            val k = g.findPointerIndex(pen)
+            if (k >= 0) { for (h in 0 until g.historySize) c.penGuess(g.getHistoricalX(k, h), g.getHistoricalY(k, h)); c.penGuess(g.getX(k), g.getY(k)) }
+            g.recycle()
+        }
+        c.penShow(e.eventTimeNanos)
+    }
+
+    private var count = 0; private var fx = 0f; private var fy = 0f; private var spread = 0f
+    private var speed: VelocityTracker? = null
+    private fun endFingers() { count = 0; speed?.recycle(); speed = null }
+
+    private fun fingers(e: MotionEvent, c: NoteController) {
+        // A palm that lands just before or after the pen must not move the page.
+        if (e.eventTime - c.penSeenAt < 300) { endFingers(); return }
+        val lifted = if (e.actionMasked == MotionEvent.ACTION_POINTER_UP) e.actionIndex else -1
+        var x = 0f; var y = 0f; var n = 0
+        for (i in 0 until e.pointerCount) if (i != lifted) { x += e.getX(i); y += e.getY(i); n++ }
+        if (n == 0) return
+        x /= n; y /= n
+        var s = 0f
+        for (i in 0 until e.pointerCount) if (i != lifted) s += hypot(e.getX(i) - x, e.getY(i) - y) / n
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { c.stopMoving(); speed = VelocityTracker.obtain() }
+            MotionEvent.ACTION_MOVE -> if (n == count) {
+                if (n > 1 && spread > 20 && s > 20) c.zoomBy(s / spread, x, y)
+                c.panBy(x - fx, y - fy)
+            }
+            MotionEvent.ACTION_UP -> { speed?.let { v -> v.addMovement(e); v.computeCurrentVelocity(1000); if (count == 1 && hypot(v.xVelocity, v.yVelocity) > 200) c.fling(v.xVelocity, v.yVelocity) }; endFingers(); return }
+            MotionEvent.ACTION_CANCEL -> { endFingers(); return }
+        }
+        speed?.addMovement(e)
+        count = n; fx = x; fy = y; spread = s
+    }
+}

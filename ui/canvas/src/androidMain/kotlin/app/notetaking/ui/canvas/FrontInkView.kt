@@ -14,7 +14,7 @@ import android.view.SurfaceView
 import androidx.graphics.lowlatency.CanvasFrontBufferedRenderer
 import app.notetaking.domain.ink.InkOutline
 import app.notetaking.domain.ink.StrokeBuffer
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -47,7 +47,10 @@ class FrontInkView(context: Context, private val onDrawn: (eventNanos: Long) -> 
 
     /** Two pens' worth of buffers would do; four allow very fast writing. */
     private val pool = ArrayDeque<StrokeBuffer>().apply { repeat(4) { add(StrokeBuffer()) } }
-    private val pending = AtomicBoolean(false)
+    /** When drawing was last asked for and has not happened yet, or 0. */
+    private val pending = AtomicLong(0)
+    /** The whole layer has to be emptied before anything else is drawn. */
+    private var wipe = false
     private val painter = Painter()
     private var renderer: CanvasFrontBufferedRenderer<Unit>? = null
 
@@ -87,7 +90,15 @@ class FrontInkView(context: Context, private val onDrawn: (eventNanos: Long) -> 
 
     fun show(eventNanos: Long) {
         synchronized(lock) { newestEvent = eventNanos }
-        if (pending.compareAndSet(false, true)) renderer?.renderFrontBufferedLayer(Unit) ?: pending.set(false)
+        request()
+    }
+
+    /** One request at a time: it always draws the newest state. A request that got lost, for example while the app was in the background, is repeated. */
+    private fun request() {
+        val now = System.nanoTime(); val asked = pending.get()
+        if (asked != 0L && now - asked < 50_000_000) return
+        pending.set(now)
+        renderer?.renderFrontBufferedLayer(Unit) ?: pending.set(0)
     }
 
     /** The pen was lifted. The stroke stays visible here until [clear]. */
@@ -97,20 +108,25 @@ class FrontInkView(context: Context, private val onDrawn: (eventNanos: Long) -> 
             active?.let { waiting += it; waitingColors += color }
             active = null
         }
-        if (pending.compareAndSet(false, true)) renderer?.renderFrontBufferedLayer(Unit) ?: pending.set(false)
+        request()
     }
 
     /** The stroke turned out to be something else, such as a palm. */
-    fun cancel() { synchronized(lock) { active?.let(pool::addLast); active = null; guesses = 0 }; if (waiting.isEmpty()) clear() }
+    fun cancel() {
+        synchronized(lock) { active?.let(pool::addLast); active = null; guesses = 0; wipe = true; strokeNumber++ }
+        request()
+    }
 
-    /** The page below now shows everything that was written. */
+    /**
+     * The page below now shows everything that was written. The layer is emptied by drawing on it. The library's own
+     * clear() must not be used: after several calls in a row it stops showing new strokes.
+     */
     fun clear() {
-        val r = renderer ?: return
         synchronized(lock) {
-            if (active != null) return
-            waiting.forEach(pool::addLast); waiting.clear(); waitingColors.clear(); strokeNumber++
+            if (active != null || waiting.isEmpty()) return
+            waiting.forEach(pool::addLast); waiting.clear(); waitingColors.clear(); wipe = true; strokeNumber++
         }
-        r.clear()
+        request()
     }
 
     /**
@@ -144,8 +160,16 @@ class FrontInkView(context: Context, private val onDrawn: (eventNanos: Long) -> 
         private var oldCount = 0
 
         fun draw(canvas: Canvas) {
-            pending.set(false)
             synchronized(lock) {
+                pending.set(0)
+                if (wipe) {
+                    wipe = false
+                    canvas.drawColor(Color.TRANSPARENT, BlendMode.CLEAR)
+                    last.clear()
+                    // After a cancelled stroke, earlier ones may still be waiting here.
+                    if (waiting.isNotEmpty()) { start(all = true); canvas.save(); canvas.concat(matrix); for (i in 0 until oldCount) { paint.color = waitingColors[i]; canvas.drawPath(old[i].path, paint) }; canvas.restore() }
+                    number = -1
+                }
                 val stroke = active ?: waiting.lastOrNull() ?: return
                 paint.color = if (active != null) color else waitingColors.last()
                 if (number != strokeNumber) start()
@@ -176,7 +200,7 @@ class FrontInkView(context: Context, private val onDrawn: (eventNanos: Long) -> 
                 drawnPoints = n
 
                 paintArea(canvas, floor(dirty.left).toInt(), floor(dirty.top).toInt(), ceil(dirty.right).toInt(), ceil(dirty.bottom).toInt())
-                onDrawn(event)
+                if (active != null) onDrawn(event)
             }
         }
 
@@ -234,9 +258,9 @@ class FrontInkView(context: Context, private val onDrawn: (eventNanos: Long) -> 
         }
 
         /** A new stroke begins: earlier ones that are still on this layer become fixed shapes. */
-        private fun start() {
+        private fun start(all: Boolean = false) {
             number = strokeNumber
-            val finished = if (active != null) waiting.size else waiting.size - 1
+            val finished = if (active != null || all) waiting.size else waiting.size - 1
             oldCount = max(0, finished)
             for (i in 0 until oldCount) {
                 if (i == old.size) old += AndroidPathSink()

@@ -1,6 +1,6 @@
 # 1. Our own renderer on the front buffer, with Jetpack Ink as the alternative
 
-**Status:** waiting for the pen test on the real tablet.
+**Status:** decided. The user tried both on the Galaxy Tab S10+ and chose our own renderer, because the stroke of Jetpack Ink got thinner when the pen lifted.
 
 ## Context
 
@@ -20,4 +20,4 @@ ARCHITECTURE.md planned Jetpack Ink for the stroke under the pen and our own ren
 
 - Ink looks the same while writing, afterwards, on Windows and in PDFs.
 - We maintain the low-latency code ourselves (one file).
-- If the user prefers Engine B, `FrontInkView` can be replaced without touching anything else.
+- The library's `clear()` must not be used: after several calls in a row it stops showing new strokes (found in pen test 1). The layer is emptied by drawing on it.

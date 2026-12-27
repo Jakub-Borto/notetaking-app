@@ -8,6 +8,9 @@ import app.notetaking.domain.model.*
  * never copies of whole pages, so undo costs the same on a page with 5,000 strokes.
  */
 class UndoStep(private val parts: List<Part>) {
+    /** The pages that must be in memory before this step can run. */
+    val pages: Set<Id> get() = parts.mapTo(LinkedHashSet()) { it.page }
+
     /** [last]: the operation that this step made most recently for this part. */
     class Part(val note: Id, val page: Id, val target: Id, val before: Change?, val after: Change, var last: OpId)
 

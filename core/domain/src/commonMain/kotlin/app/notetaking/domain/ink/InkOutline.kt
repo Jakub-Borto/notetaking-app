@@ -52,6 +52,13 @@ class InkOutline(capacity: Int = 4096) {
         finish(sink, tolerance)
     }
 
+    /** Straight lines between the points, with round corners as wide as the line. For shapes. */
+    fun buildStraight(p: InkPoints, sink: PathSink, tolerance: Float = DEFAULT_TOLERANCE) {
+        n = 0
+        for (i in 0 until p.size) sample(p.x[i].toFloat(), p.y[i].toFloat(), p.width[i] / 2f, true)
+        finish(sink, tolerance)
+    }
+
     private fun curve(ax: Float, ay: Float, ar: Float, cx: Float, cy: Float, cr: Float, ex: Float, ey: Float, er: Float, tolerance: Float) {
         val bend = hypot(ax - 2 * cx + ex, ay - 2 * cy + ey) / 4
         val steps = ceil(sqrt(bend / tolerance)).toInt().coerceIn(1, 24)
