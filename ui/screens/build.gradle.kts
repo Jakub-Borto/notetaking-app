@@ -6,6 +6,7 @@ kotlin {
             api(project(":core:application"))
             api(project(":ui:design"))
             api(project(":ui:canvas"))
+            implementation(libs.markdown)
         }
         androidMain.dependencies { implementation(libs.activity.compose) }
         jvmTest.dependencies {

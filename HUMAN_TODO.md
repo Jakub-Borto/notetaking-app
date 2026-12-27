@@ -45,5 +45,6 @@ Both apps can already be installed without this (see "Installing"). This part ma
 - [x] Pen test 3. Found: a stroke sometimes disappears for a split second when the pen lifts.
 - [x] Pen test 4. Result: "works like a charm". The pen is decided.
 - [ ] First sync between tablet and laptop through OneDrive.
+- [ ] Record something for a longer time on the tablet, with the screen off, and listen to it on the laptop after a sync. If Samsung stops the recording in the background: Settings, Apps, Notetaking App, Battery, "Unrestricted".
 - [ ] Quick sync at home, on a phone hotspot and on campus.
 - [ ] Update from one version to the next on both devices.

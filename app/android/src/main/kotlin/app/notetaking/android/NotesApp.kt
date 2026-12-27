@@ -10,6 +10,7 @@ import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.data.files.*
 import app.notetaking.data.onedrive.*
 import app.notetaking.data.pdf.PdfBoxTools
+import app.notetaking.data.recording.TabletAudio
 import app.notetaking.data.secrets.androidSecrets
 import app.notetaking.data.storage.AndroidConnections
 import app.notetaking.data.storage.OpenedStore
@@ -73,13 +74,14 @@ class NotesApp : Application() {
             else OneDriveAccount(secrets, HttpClient(OkHttp), Dispatchers.IO, redirectAddress(this@NotesApp), { TabletAccount(this@NotesApp, it) { platform.current } }) }
         val version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         lateinit var m: AppModel
+        val audio = TabletAudio(this, File(filesDir, "recordings"), platform::allowMicrophone) { errors.report(it, "Something about the recording did not work.", "recording", "What was recorded so far is saved.") }
         val updates = BuildConfig.UPDATES.takeIf { it.isNotEmpty() }?.let { url ->
             val installer = ApkInstaller(this, { platform.current }) { files.updateBackup(opened.store, "before-update") }
             Updater(version, BuildConfig.VERSION_CODE, url, HttpClient(OkHttp), File(cacheDir, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }
         }
         val sync = oneDrive(opened.store, store, prefs, account, tasks, File(filesDir, "tmp").path, { "Tablet" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> m.scope.launch { m.fileArrived(f) } }
         m = AppModel(Services(opened.store, prefs, errors, platform, platform, System::currentTimeMillis, store,
-            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), sync, updates ?: NoUpdates, null, workers, cores), scope)
+            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), sync, updates ?: NoUpdates, null, audio, FilePacker(File(filesDir, "tmp"), Dispatchers.IO), workers, cores), scope)
         model = m
         m.start(); sync.start()
         opened.recovery?.let { r -> errors.report(IllegalStateException("Damaged database: ${r.cause}. Restored from ${r.backup ?: "nothing"}, rescued ${r.rescued} operations, damaged file kept in ${r.keptIn}"), "The file with your notes was damaged.", "opening the database", "Everything that could be read was brought back. The damaged file was kept.") }

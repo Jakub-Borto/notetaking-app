@@ -13,7 +13,7 @@ dependencyResolutionManagement {
 rootProject.name = "notetaking-app"
 
 include(
-    ":core:domain", ":core:application", ":data:files", ":ui:design", ":ui:canvas", ":app:pentest", ":testkit", ":data:storage", ":ui:screens", ":app:desktop", ":app:android", ":data:pdf", ":data:secrets", ":data:onedrive", ":data:update",
+    ":core:domain", ":core:application", ":data:files", ":ui:design", ":ui:canvas", ":app:pentest", ":testkit", ":data:storage", ":ui:screens", ":app:desktop", ":app:android", ":data:pdf", ":data:secrets", ":data:onedrive", ":data:update", ":data:recording",
 )
 /* later
 include(

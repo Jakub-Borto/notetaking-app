@@ -60,6 +60,7 @@ fun StatusView(m: AppModel, compact: Boolean = false) {
     LaunchedEffect(m.saving) { slow = false; if (m.saving == SaveState.Saving) { kotlinx.coroutines.delay(500); slow = true } }
     val saving = if (m.saving == SaveState.Saving && !slow) SaveState.Saved else m.saving
     val line = StatusLine.of(saving, sync, ::clock)
+    RecordingSign(m)
     Pressable({ statusDialog(m) }, Modifier.testTag("status").widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(if (compact) 7.dp else 10.dp), Alignment.CenterVertically) {
             Icon(when (line.kind) { StatusLine.Kind.Done -> Icons.CircleCheck; StatusLine.Kind.Busy -> Icons.RefreshCw; StatusLine.Kind.Problem -> Icons.TriangleAlert }, if (compact) 19.dp else 20.dp, when (line.kind) { StatusLine.Kind.Done -> Colors.Ok; StatusLine.Kind.Busy -> Colors.Quiet; StatusLine.Kind.Problem -> Colors.Bad })

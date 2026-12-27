@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
 // ---- bringing PDFs in (PDF-1)
 
 /** Copies a PDF in and lists it. The original is never changed. */
-private suspend fun AppModel.importInto(parent: Id?, f: PickedFile): Id {
+suspend fun AppModel.importInto(parent: Id?, f: PickedFile): Id {
     val pages = s.pdf.pages(f.path)
     val ref = s.files.add(f.path, "pdf").copy(pages = pages.size)
     return s.organizer.file(NodeType.Pdf, f.name.removeSuffix(".pdf").removeSuffix(".PDF"), parent, ref)

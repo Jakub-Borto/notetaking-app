@@ -69,7 +69,7 @@ class DesktopPlatform(private val folders: Folders) : Platform, ReportActions {
     override suspend fun pick(kind: Pick, many: Boolean): List<PickedFile> = when (kind) {
         Pick.Pdf -> ask("Choose a PDF", FileDialog.LOAD, null, setOf("pdf"), many)
         Pick.Image -> ask("Choose an image", FileDialog.LOAD, null, PICTURES, many)
-        Pick.Audio -> ask("Choose a recording", FileDialog.LOAD, null, setOf("m4a", "mp3", "wav", "aac", "ogg", "opus", "flac", "mp4"), many)
+        Pick.Audio -> ask("Choose a recording", FileDialog.LOAD, null, setOf("m4a", "mp3", "wav", "mp4", "aif", "aiff"), many)
     }.map { PickedFile(it.name, it.path) }
 
     override suspend fun takePhoto(): PickedFile? = null

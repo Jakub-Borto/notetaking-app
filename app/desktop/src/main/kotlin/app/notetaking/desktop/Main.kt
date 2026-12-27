@@ -14,6 +14,7 @@ import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.data.files.*
 import app.notetaking.data.onedrive.*
 import app.notetaking.data.pdf.PdfBoxTools
+import app.notetaking.data.recording.LaptopAudio
 import app.notetaking.data.secrets.windowsSecrets
 import app.notetaking.data.storage.JdbcConnections
 import app.notetaking.data.storage.StoreFiles
@@ -84,7 +85,7 @@ fun main() {
                 } }
                 val sync = oneDrive(opened.store, store, prefs, account, tasks, folders.tmp.path, { "Windows laptop" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> model.scope.launch { model.fileArrived(f) } }
                 model = AppModel(Services(opened.store, prefs, errors, platform, platform, System::currentTimeMillis, store,
-                    PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("segoeui.ttf", "seguisym.ttf").map { File(System.getenv("WINDIR") ?: "C:/Windows", "Fonts/$it") }.filter { it.exists() }, ::asPng), folders.tmp.path, FolderCache(File(folders.data, "cache"), Dispatchers.IO), sync, updates ?: NoUpdates, folders.inOneDrive(), workers, cores), CoroutineScope(scope.coroutineContext + SupervisorJob() + errors.handler("Something in the background failed.", "running a task")))
+                    PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("segoeui.ttf", "seguisym.ttf").map { File(System.getenv("WINDIR") ?: "C:/Windows", "Fonts/$it") }.filter { it.exists() }, ::asPng), folders.tmp.path, FolderCache(File(folders.data, "cache"), Dispatchers.IO), sync, updates ?: NoUpdates, folders.inOneDrive(), LaptopAudio(folders.tmp), FilePacker(folders.tmp, Dispatchers.IO), workers, cores), CoroutineScope(scope.coroutineContext + SupervisorJob() + errors.handler("Something in the background failed.", "running a task")))
                 sync.start()
                 if (fake != null && !account.isConnected.value) tasks.launch { account.setClientId("11111111-2222-3333-4444-555555555555"); account.signIn() }
                 model

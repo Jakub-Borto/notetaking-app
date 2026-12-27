@@ -25,8 +25,9 @@ A new session continues from here. Read CLAUDE.md first.
 | 5 PDFs and slides | done: import, slide panel, writing on slides and whole PDFs, export with vector ink and selectable text |
 | 6 OneDrive | done against a pretended OneDrive. **The real one was never used yet**: the user has to connect it (HUMAN_TODO.md) |
 | 7 Installing and updating | done: portable Windows folder, signed APK, signed updates, return to the previous version. The release workflow has never run, because it needs three secrets from the user (HUMAN_TODO.md) |
-| 8 Lecture tools | in progress |
-| 9 to 10 | not started |
+| 8 Lecture tools | done: recording that survives a crash, import, playing, files for AI, AI notes with tables, code and formulas |
+| 9 Quick sync | in progress |
+| 10 Polish | not started |
 
 ## Real notes
 
@@ -40,6 +41,7 @@ A new session continues from here. Read CLAUDE.md first.
 - **PDF:** rotated pages, crop boxes, mixed sizes, protected and damaged files, 200 pages. The exported page and the screen differ in 0.005% of the pixels (Windows).
 - **OneDrive:** the real HTTP client against a pretended server that cuts connections, limits and forgets (`:data:onedrive`). 400 random histories with failures and restarts per run. The user's own test case (MERGE-10) by hand with the real Windows app and the emulator. Not tested: Microsoft's real servers and the real sign-in.
 - **Updating:** by hand with real files on Windows (0.7.0 to 0.7.1, and a broken version that was rolled back, `scripts/try_update.py`) and on the emulator (0.9.0 to 0.9.1, `scripts/try_update_tablet.py`). Notes stayed, a backup was made. `scripts/try_portable.ps1` shows that the Windows app leaves nothing outside its folder.
+- **Recording:** on the emulator with the screen off and killed in the middle: everything up to that moment was there at the next start (`scripts/try_recording.py`). Windows plays the same file. Not tested: a whole lecture on the real tablet.
 - **Pen:** on the emulator with a virtual stylus. On the real tablet by the user (HUMAN_TODO.md).
 
 ## Decisions that differ from ARCHITECTURE.md

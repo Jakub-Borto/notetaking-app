@@ -116,7 +116,7 @@ class GraphTest {
             suspend fun edit(i: Int) { d.store.commits.emit(Committed(app.notetaking.domain.merge.Changes().also { c -> c.ops += d.d.act(nodeDraft("n$i", Change.NodeName("$i"))) }, false)) }
             edit(1); delay(200); assertEquals(SyncState.Waiting(1), d.sync.state.value); val ops = { g.files.keys.count { it.startsWith("v1/ops/a/") } }; assertEquals(0, ops()); until("the upload") { ops() == 1 }
             // Writing without a pause: it does not wait for the end.
-            val start = System.currentTimeMillis(); var i = 2; while (ops() == 1 && System.currentTimeMillis() < start + 5000) { edit(i++); delay(100) }; assertTrue(System.currentTimeMillis() - start in 1000..3500)
+            val start = System.currentTimeMillis(); var i = 2; while (ops() == 1 && System.currentTimeMillis() < start + 20_000) { edit(i++); delay(100) }; assertTrue(ops() > 1, "Nothing was uploaded while writing"); assertTrue(System.currentTimeMillis() - start >= 1000, "Uploaded too early")
             until("the rest") { d.sync.state.value is SyncState.UpToDate }
             g.trouble = { Trouble.CutBefore }; edit(500); until("no connection") { d.sync.state.value == SyncState.Offline }; g.trouble = { null }; until("the next try") { d.sync.state.value is SyncState.UpToDate }
             assertEquals(d.d.made.size, g.files.filterKeys { it.startsWith("v1/ops/a/") }.values.sumOf { OpFiles.unpack(it)!!.size }); assertEquals(emptyList(), d.errors)

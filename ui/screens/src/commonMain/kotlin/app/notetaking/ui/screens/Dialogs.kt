@@ -113,11 +113,12 @@ fun deleteDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     }
 }
 
-fun promptDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
+/** [after]: where the user came from. */
+fun promptDialog(m: AppModel, n: NodeState, after: () -> Unit = {}): Unit = m.show { close ->
     var text by remember { mutableStateOf(n.prompt.orEmpty()) }
     AppDialog("Prompt for “${n.name}”", close, buttons = {
-        AppButton("Cancel", close)
-        AppButton("Save prompt", { close(); m.run("The prompt could not be saved.", "saving a prompt") { m.s.organizer.prompt(n.id, text); m.toasts.show(if (text.isBlank()) "Prompt removed" else "Prompt saved") } }, kind = ButtonKind.Primary)
+        AppButton("Cancel", { close(); after() })
+        AppButton("Save prompt", { close(); m.run("The prompt could not be saved.", "saving a prompt") { m.s.organizer.prompt(n.id, text); after(); m.toasts.show(if (text.isBlank()) "Prompt removed" else "Prompt saved") } }, kind = ButtonKind.Primary)
     }) {
         FirstInput(text, { text = it }, "Prompt", "What should Claude do with these files?", singleLine = false, minHeight = 130.dp)
         Quiet("Everything inside uses this prompt, unless it has its own. Leave it empty to use the one from the folder above.", maxLines = 4)

@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 /** Everything the screens use, put together by each app. */
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
-    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
+    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
@@ -80,6 +80,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
             s.bin.purgeOld(); refreshBin()
             s.placeWarning?.let { w -> show { close -> PlaceWarning(w, close) } }
             delay(3000); warnIfNotSynced(this@AppModel)
+        }
+        run("An interrupted recording could not be saved.", "saving an interrupted recording") { rescueRecordings(this@AppModel)
         }
         run("A message about syncing could not be shown.", "showing what a sync brought") { s.sync.notices.collect { showNotice(this@AppModel, it) } }
         run("The bin could not be cleaned up.", "deleting old things from the bin") {

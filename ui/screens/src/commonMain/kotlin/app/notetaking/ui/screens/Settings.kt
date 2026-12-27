@@ -152,7 +152,7 @@ private fun goBackDialog(m: AppModel): Unit = m.show { close ->
     }
 }
 
-private fun restartInto(m: AppModel, change: suspend () -> Unit) = m.run("The update could not be installed.", "installing an update") { if (m.saveEverything()) change() else m.toasts.show("Something is not saved yet. Please try again in a moment.") }
+private fun restartInto(m: AppModel, change: suspend () -> Unit) = m.run("The update could not be installed.", "installing an update") { if (m.s.audio?.recorder?.state?.value != null) m.toasts.show("Stop the recording first.") else if (m.saveEverything()) change() else m.toasts.show("Something is not saved yet. Please try again in a moment.") }
 
 /** The new version did not start and the old one is back (INST-6). */
 fun updateFailedDialog(m: AppModel, version: String): Unit = m.show { close ->
