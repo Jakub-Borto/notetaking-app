@@ -26,6 +26,9 @@ class Raster(val r: IntRect, val cell: Int) : PathSink {
 }
 
 class InkTest {
+    /** The remaining pieces, or null when nothing was cut. */
+    private fun cut(p: InkPoints, m: Affine, step: Double, keep: Keep) = InkCut.removed(p, m, step, keep).takeIf { !it.isEmpty }?.let { InkCut.pieces(p, it) }
+
     private fun random(rnd: Random, n: Int): InkPoints {
         var x = rnd.nextInt(20000); var y = rnd.nextInt(29000)
         return InkPoints(IntArray(n) { x += rnd.nextInt(-120, 121); x }, IntArray(n) { y += rnd.nextInt(-120, 121); y }, IntArray(n) { rnd.nextInt(10, 200) })
@@ -50,7 +53,7 @@ class InkTest {
 
     @Test fun `INK-4 erasing the middle of a line leaves two pieces with unchanged thickness`() {
         val line = InkPoints(IntArray(101) { it * 100 }, IntArray(101) { 1000 }, IntArray(101) { 40 })
-        val pieces = assertNotNull(InkCut.cut(line, Affine.IDENTITY, 50.0, InkCut.eraser(5000.0, 900.0, 5000.0, 1100.0, 300.0)))
+        val pieces = assertNotNull(cut(line, Affine.IDENTITY, 50.0, InkCut.eraser(5000.0, 900.0, 5000.0, 1100.0, 300.0)))
         assertEquals(2, pieces.size)
         assertEquals(0, pieces[0].x.first()); assertEquals(4680, pieces[0].x.last(), "The cut is exactly where the eraser touches the ink")
         assertEquals(5320, pieces[1].x.first()); assertEquals(10000, pieces[1].x.last())
@@ -59,19 +62,29 @@ class InkTest {
 
     @Test fun `INK-4 the eraser also finds a long line between two distant points`() {
         val line = InkPoints.of(0, 0, 40, 100_000, 0, 40)
-        assertEquals(2, InkCut.cut(line, Affine.IDENTITY, 100.0, InkCut.eraser(50_000.0, 0.0, 50_000.0, 0.0, 200.0))!!.size)
-        assertNull(InkCut.cut(line, Affine.IDENTITY, 100.0, InkCut.eraser(50_000.0, 500.0, 50_000.0, 500.0, 200.0)), "Ink that is not touched stays as it is")
+        assertEquals(2, cut(line, Affine.IDENTITY, 100.0, InkCut.eraser(50_000.0, 0.0, 50_000.0, 0.0, 200.0))!!.size)
+        assertNull(cut(line, Affine.IDENTITY, 100.0, InkCut.eraser(50_000.0, 500.0, 50_000.0, 500.0, 200.0)), "Ink that is not touched stays as it is")
     }
 
     @Test fun `INK-4 erasing works on a stroke that was moved and scaled`() {
         val m = Affine.scale(2.0, 2.0, 0.0, 0.0).then(Affine.move(1000.0, 500.0))
-        val pieces = InkCut.cut(InkPoints.of(0, 0, 40, 1000, 0, 40), m, 50.0, InkCut.eraser(2000.0, 500.0, 2000.0, 500.0, 160.0))!!
+        val pieces = cut(InkPoints.of(0, 0, 40, 1000, 0, 40), m, 50.0, InkCut.eraser(2000.0, 500.0, 2000.0, 500.0, 160.0))!!
         assertEquals(listOf(400, 600), listOf(pieces[0].x.last(), pieces[1].x.first()))
+    }
+
+    @Test fun `MERGE-3 parts erased on both devices are all gone, in any order`() {
+        val line = InkPoints(IntArray(101) { it * 100 }, IntArray(101) { 0 }, IntArray(101) { 40 })
+        fun gone(x: Double) = InkCut.removed(line, Affine.IDENTITY, 50.0, InkCut.eraser(x, 0.0, x, 0.0, 280.0))
+        val tablet = gone(3000.0); val laptop = gone(7000.0)
+        assertEquals(tablet.union(laptop), laptop.union(tablet))
+        assertEquals(listOf(0 to 2700, 3300 to 6700, 7300 to 10000), InkCut.pieces(line, tablet.union(laptop)).map { it.x.first() to it.x.last() })
+        val everything = InkCut.removed(line, Affine.IDENTITY, 50.0) { _, _, _ -> false }
+        assertTrue(InkCut.isAllGone(line, everything)); assertTrue(InkCut.isAllGone(InkPoints.of(5, 5, 9), InkCut.removed(InkPoints.of(5, 5, 9), Affine.IDENTITY, 9.0) { _, _, _ -> false }))
     }
 
     @Test fun `PAGE-5 ink is cut exactly at the page edge`() {
         val zigzag = InkPoints.of(-1000, 100, 30, 1000, 100, 30, 1000, 200, 30, -1000, 200, 30)
-        val pieces = InkCut.cut(zigzag, Affine.IDENTITY, 25.0, InkCut.insideOf(IntRect(0, 0, 500, 500)))!!
+        val pieces = cut(zigzag, Affine.IDENTITY, 25.0, InkCut.insideOf(IntRect(0, 0, 500, 500)))!!
         assertEquals(2, pieces.size)
         for (p in pieces) { assertEquals(setOf(0, 500), setOf(p.x.first(), p.x.last())); assertTrue(p.x.all { it in 0..500 }) }
     }

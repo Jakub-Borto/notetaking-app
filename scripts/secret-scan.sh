@@ -7,8 +7,11 @@ bad=0
 # Made-up values that tests and documents may contain.
 allowed='00000000-0000-0000-0000-|11111111-2222-3333-4444-|example\.(com|org)|noreply@|users\.noreply\.github\.com|/home/someone/|Users[\\/]+someone'
 skip=(':!scripts/secret-scan.sh' ':!gradlew' ':!gradlew.bat')
+# A check that cannot run counts as a finding. It must never look like "nothing found".
+broken() { echo "BLOCKED, this check could not run: $1"; bad=1; }
 rule() {
-  local hits; hits=$(git grep --cached -I -n -o -E -e "$2" -- . "${skip[@]}" | grep -vE "$allowed" | cut -d: -f1,2 | sort -u | head -5)
+  local all hits; all=$(git grep --cached -I -n -o -E -e "$2" -- . "${skip[@]}"); [ $? -gt 1 ] && broken "$1"
+  hits=$(grep -vE "$allowed" <<<"$all" | cut -d: -f1,2 | sort -u | head -5)
   [ -n "$hits" ] && { echo "BLOCKED, $1:"; echo "$hits"; bad=1; }
 }
 rule "private key" '-----BEGIN [A-Z ]*PRIVATE KEY'
@@ -20,7 +23,10 @@ rule "password in a file" '(storePassword|keyPassword|client_secret)["'"'"' ]*[=
 files=$(git ls-files -- '*.keystore' '*.jks' '*.p12' '*.pem' 'secrets/*' '*local.properties')
 [ -n "$files" ] && { echo "BLOCKED, these files must stay on the computer:"; echo "$files"; bad=1; }
 if [ -f secrets/private-terms.txt ]; then
-  hits=$(git grep --cached -I -l -i -F -f <(tr -d '\r' < secrets/private-terms.txt | grep -v '^$') -- .)
+  terms="$(git rev-parse --git-dir)/private-terms.tmp"
+  tr -d '\r' < secrets/private-terms.txt | grep -v '^$' > "$terms"
+  hits=$(git grep --cached -I -l -i -F -f "$terms" -- .); [ $? -gt 1 ] && broken "private words"
+  rm -f "$terms"
   [ -n "$hits" ] && { echo "BLOCKED, a word from secrets/private-terms.txt:"; echo "$hits"; bad=1; }
 fi
 [ $bad = 0 ] && echo "Secret scan: nothing private found."

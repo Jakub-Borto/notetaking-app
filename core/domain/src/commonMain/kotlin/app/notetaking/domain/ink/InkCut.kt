@@ -1,5 +1,6 @@
 package app.notetaking.domain.ink
 
+import app.notetaking.domain.Ranges
 import app.notetaking.domain.geometry.Affine
 import app.notetaking.domain.geometry.IntRect
 import app.notetaking.domain.geometry.distanceToSegment
@@ -10,53 +11,78 @@ import kotlin.math.roundToInt
 /** Decides which places of a stroke stay. Called with a position on the page and the thickness there. */
 fun interface Keep { fun keeps(x: Double, y: Double, width: Double): Boolean }
 
+/**
+ * Erased parts are stored as ranges on the original stroke. A place on a stroke is `point number · 65536 + fraction`.
+ * Ranges from both devices are simply united, so nothing that was erased can come back (MERGE-3).
+ */
 object InkCut {
+    const val ONE = 65536L
+
     /**
-     * Keeps the parts of a stroke that pass [keep] and cuts at the exact crossing points (INK-4, PAGE-5).
-     * Returns null when nothing was cut. The pieces keep their thickness.
-     *
-     * [step]: the smallest gap that has to be noticed between two points.
+     * The parts of a stroke that do not pass [keep], cut at the exact crossing points (INK-4, PAGE-5).
+     * [step]: the smallest gap that has to be noticed between two points, on the page.
      */
-    fun cut(p: InkPoints, m: Affine, step: Double, keep: Keep): List<InkPoints>? {
-        if (p.size == 0) return null
+    fun removed(p: InkPoints, m: Affine, step: Double, keep: Keep): Ranges {
+        if (p.size == 0) return Ranges.EMPTY
         val scale = m.scale
-        fun ok(x: Double, y: Double, w: Double) = keep.keeps(m.x(x, y), m.y(x, y), w * scale)
-
-        val pieces = ArrayList<InkPoints>()
-        val xs = ArrayList<Int>(); val ys = ArrayList<Int>(); val ws = ArrayList<Int>()
-        fun put(x: Double, y: Double, w: Double) {
-            val a = x.roundToInt(); val b = y.roundToInt()
-            if (xs.isNotEmpty() && xs.last() == a && ys.last() == b) return
-            xs += a; ys += b; ws += w.roundToInt().coerceAtLeast(1)
+        fun ok(i: Int, t: Double): Boolean {
+            val j = if (i + 1 < p.size) i + 1 else i
+            val x = p.x[i] + (p.x[j] - p.x[i]).toDouble() * t; val y = p.y[i] + (p.y[j] - p.y[i]).toDouble() * t
+            return keep.keeps(m.x(x, y), m.y(x, y), (p.width[i] + (p.width[j] - p.width[i]) * t) * scale)
         }
-        fun end() { if (xs.isNotEmpty()) pieces += InkPoints(xs.toIntArray(), ys.toIntArray(), ws.toIntArray()); xs.clear(); ys.clear(); ws.clear() }
-
-        var cut = false
-        var before = ok(p.x[0].toDouble(), p.y[0].toDouble(), p.width[0].toDouble())
-        if (before) put(p.x[0].toDouble(), p.y[0].toDouble(), p.width[0].toDouble()) else cut = true
-        for (i in 1 until p.size) {
-            val ax = p.x[i - 1].toDouble(); val ay = p.y[i - 1].toDouble(); val aw = p.width[i - 1].toDouble()
-            val dx = p.x[i] - ax; val dy = p.y[i] - ay; val dw = p.width[i] - aw
-            val steps = ceil(hypot(dx, dy) * scale / step).toInt().coerceIn(1, 100_000)
+        val out = ArrayList<Long>()
+        var before = ok(0, 0.0)
+        if (!before) out += 0L
+        for (i in 0 until p.size - 1) {
+            val length = hypot((p.x[i + 1] - p.x[i]).toDouble(), (p.y[i + 1] - p.y[i]).toDouble()) * scale
+            val steps = ceil(length / step).toInt().coerceIn(1, 100_000)
             var t0 = 0.0
             for (s in 1..steps) {
                 val t1 = s.toDouble() / steps
-                val now = ok(ax + dx * t1, ay + dy * t1, aw + dw * t1)
+                val now = ok(i, t1)
                 if (now != before) {
-                    cut = true
                     var lo = t0; var hi = t1
-                    repeat(24) { val mid = (lo + hi) / 2; if (ok(ax + dx * mid, ay + dy * mid, aw + dw * mid) == before) lo = mid else hi = mid }
-                    val t = if (before) lo else hi
-                    put(ax + dx * t, ay + dy * t, aw + dw * t)
-                    if (before) end()
+                    repeat(24) { val mid = (lo + hi) / 2; if (ok(i, mid) == before) lo = mid else hi = mid }
+                    // Both ends are the first and last place that is gone; what stays ends exactly at the crossing.
+                    val at = i * ONE + (((if (before) hi else lo) * ONE).toLong()).coerceIn(0, ONE)
+                    out += at
                     before = now
                 }
                 t0 = t1
             }
-            if (before) put(p.x[i].toDouble(), p.y[i].toDouble(), p.width[i].toDouble())
         }
-        end()
-        return if (cut) pieces else null
+        if (!before) out += (p.size - 1) * ONE
+        var r = Ranges.EMPTY
+        for (k in 0 until out.size / 2) if (out[2 * k + 1] >= out[2 * k]) r = r.plus(out[2 * k], out[2 * k + 1])
+        return r
+    }
+
+    fun isAllGone(p: InkPoints, removed: Ranges) = pieces(p, removed).isEmpty()
+
+    /** What is left of a stroke. The pieces keep the thickness they had. */
+    fun pieces(p: InkPoints, removed: Ranges): List<InkPoints> {
+        if (removed.isEmpty || p.size == 0) return if (p.size == 0) emptyList() else listOf(p)
+        val end = (p.size - 1) * ONE
+        val out = ArrayList<InkPoints>()
+        var from = 0L
+        fun piece(a: Long, b: Long) {
+            // Less than a hundredth of the way between two points is a rounding rest, not ink.
+            if (b < a || (b - a < ONE / 100 && end > 0)) return
+            val xs = ArrayList<Int>(); val ys = ArrayList<Int>(); val ws = ArrayList<Int>()
+            fun put(at: Long) {
+                val i = (at / ONE).toInt(); val j = minOf(i + 1, p.size - 1); val t = (at % ONE).toDouble() / ONE
+                val x = (p.x[i] + (p.x[j] - p.x[i]) * t).roundToInt(); val y = (p.y[i] + (p.y[j] - p.y[i]) * t).roundToInt()
+                if (xs.isNotEmpty() && xs.last() == x && ys.last() == y) return
+                xs += x; ys += y; ws += (p.width[i] + (p.width[j] - p.width[i]) * t).roundToInt().coerceAtLeast(1)
+            }
+            put(a)
+            for (i in (a / ONE + 1)..(b / ONE)) if (i * ONE < b) put(i * ONE)
+            if (b > a) put(b)
+            out += InkPoints(xs.toIntArray(), ys.toIntArray(), ws.toIntArray())
+        }
+        for ((a, b) in removed.pairs()) { if (a > from) piece(from, a); from = maxOf(from, b) }
+        if (from < end) piece(from, end)
+        return out
     }
 
     /** The eraser moved from A to B. It removes the ink that it touches, including the thickness of the line. */
