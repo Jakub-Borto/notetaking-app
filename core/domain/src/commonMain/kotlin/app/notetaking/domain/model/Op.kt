@@ -104,7 +104,10 @@ data class Content(
 /** [corners]: x, y pairs. What they mean depends on [kind], see ShapeLibrary. */
 @Serializable data class Shape(@ProtoNumber(1) val kind: String, @ProtoNumber(2) @ProtoPacked val corners: List<Int>, @ProtoNumber(3) val color: Int, @ProtoNumber(4) val width: Int)
 @Serializable data class Image(@ProtoNumber(1) val file: FileRef, @ProtoNumber(2) val rect: IntRect)
-@Serializable data class TextBox(@ProtoNumber(1) val x: Int, @ProtoNumber(2) val y: Int, @ProtoNumber(3) val width: Int, @ProtoNumber(4) val text: RichText)
+/** [height]: as measured on the screen, or 0 when nobody has measured it yet. */
+@Serializable data class TextBox(@ProtoNumber(1) val x: Int, @ProtoNumber(2) val y: Int, @ProtoNumber(3) val width: Int, @ProtoNumber(4) val text: RichText, @ProtoNumber(5) val height: Int = 0) {
+    companion object { /** Space between the edge of the box and the text. */ const val PAD_X = 330; const val PAD_Y = 280; const val DEFAULT_WIDTH = 7400 }
+}
 
 /** Bytes that are compared by content. */
 @Serializable

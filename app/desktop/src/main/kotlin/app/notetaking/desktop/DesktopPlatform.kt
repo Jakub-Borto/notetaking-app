@@ -34,13 +34,15 @@ class DesktopPlatform(private val folders: Folders) : Platform, ReportActions {
     override fun copyText(text: String) = clipboard.setContents(StringSelection(text), null)
     override fun copy(text: String) = copyText(text)
 
+    @Volatile override var ownsClipboard = false; private set
     override fun copyPicture(png: ByteArray) {
         val image = ImageIO.read(png.inputStream())
         clipboard.setContents(object : Transferable {
             override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor)
             override fun isDataFlavorSupported(f: DataFlavor) = f == DataFlavor.imageFlavor
             override fun getTransferData(f: DataFlavor): Any = if (f == DataFlavor.imageFlavor) image else throw UnsupportedFlavorException(f)
-        }, null)
+        }) { _, _ -> ownsClipboard = false }
+        ownsClipboard = true
     }
 
     override suspend fun pastePicture(): PickedFile? = withContext(Dispatchers.IO) {

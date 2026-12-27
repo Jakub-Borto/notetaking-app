@@ -73,7 +73,9 @@ class VirtualPen:
             abs_info=[info("ABS_X", w - 1), info("ABS_Y", h - 1), info("ABS_PRESSURE", 4095)])
         self.wait(700)
     def cmd(self, **k): import json; self.out.append(json.dumps(dict(id=1, **k)))
-    def wait(self, ms): self.cmd(command="delay", duration=ms); return self
+    def wait(self, ms):
+        if ms > 0: self.cmd(command="delay", duration=int(ms))
+        return self
     def _send(self, *e): self.cmd(command="inject", events=[v for x in e for v in x] + ["EV_SYN", "SYN_REPORT", 0])
     def _at(self, x, y, p): return [("EV_ABS", "ABS_X", int(x)), ("EV_ABS", "ABS_Y", int(y)), ("EV_ABS", "ABS_PRESSURE", int(p * 4095))]
     def hover(self, x, y): self._send(("EV_KEY", "BTN_TOOL_PEN", 1), ("EV_KEY", "BTN_TOUCH", 0), *self._at(x, y, 0)); return self.wait(12)

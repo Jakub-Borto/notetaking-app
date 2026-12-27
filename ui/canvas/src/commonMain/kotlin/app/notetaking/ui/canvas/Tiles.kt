@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.max
 
 /** A copy that the screen can show without copying it first. Called on a background thread. */
 expect fun ImageBitmap.forScreen(): ImageBitmap
@@ -28,6 +29,8 @@ expect fun pictureOf(bytes: ByteArray): ImageBitmap?
 interface TileContent {
     fun page(id: Id): PageState?
     fun objects(id: Id): PageObjects?
+    /** Lifted by the lasso or being edited: not part of the page at the moment. */
+    fun isHidden(o: ObjectState): Boolean
 }
 
 /**
@@ -47,6 +50,8 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
         var added: ArrayList<ObjectState>? = null
         var running = false
         var usedAt = 0L
+        /** Drawn in a simplified way while the page moved. */
+        var coarse = false
         val isReady get() = image != null && !running && dirty == null && added == null
     }
     /** An object that the tiles below it do not show yet. It is drawn directly until they do. */
@@ -54,6 +59,10 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
 
     /** Reading this while drawing makes the screen follow every finished tile. */
     var frame by mutableIntStateOf(0); private set
+
+    /** While moving fast: how far a line may be from its exact shape, in pixels. 0: always exact (PERF-5). */
+    var coarse = 0f
+        set(v) { val stopped = field > 0 && v == 0f; field = v; if (stopped) { for (t in tiles.values) if (t.coarse) { t.coarse = false; t.dirty = area(t.key); t.added = null }; work() } }
 
     /** Pixels per unit of the current tiles. */
     var scale = 0.0; private set
@@ -122,6 +131,11 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
         work()
     }
 
+    private val waitingForAll = ArrayList<() -> Unit>()
+    /** Runs [then] as soon as everything on the screen is up to date. */
+    fun whenReady(then: () -> Unit) { waitingForAll += then; checkReady() }
+    private fun checkReady() { if (waitingForAll.isNotEmpty() && visible.all { k -> tiles[k]?.isReady != false }) { val all = waitingForAll.toList(); waitingForAll.clear(); all.forEach { it() } } }
+
     private fun settle() {
         val done = fresh.filter { it.waitFor.isEmpty() }
         if (done.isEmpty()) return
@@ -141,13 +155,13 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
         val all = area(t.key)
         val before = t.image; val dirty = t.dirty; val added = t.added
         val whole = before == null || (dirty != null && dirty.contains(all))
-        val list = when { whole -> objects.near(all); dirty != null -> objects.near(dirty); else -> added!! }
+        val list = when { whole -> objects.near(all); dirty != null -> objects.near(dirty); else -> added!! }.filterNot(content::isHidden)
         val target = spare.firstOrNull()?.takeIf { tick - it.first > 3 }?.let { spare.removeFirst().second } ?: ImageBitmap(SIZE, SIZE)
         t.running = true; t.dirty = null; t.added = null; running++
-        val s = scale
+        val s = scale; val simple = if (coarse > 0 && objects.shownCount > 700) coarse else 0f; t.coarse = simple > 0 || t.coarse && !whole
         scope.launch {
             try {
-                val screen = withContext(workers) { paint(target, t.key, s, page, if (whole) null else before, if (whole) null else dirty, whole || dirty != null, list); target.forScreen() }
+                val screen = withContext(workers) { paint(target, t.key, s, page, if (whole) null else before, if (whole) null else dirty, whole || dirty != null, list, simple); target.forScreen() }
                 if (tiles[t.key] === t) {
                     recycle(t.image); t.image = target; t.screen = screen
                     if (t.dirty == null && t.added == null) for (f in fresh) f.waitFor.remove(t.key)
@@ -155,12 +169,12 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
                     if (old.isNotEmpty() && visible.all { tiles[it]?.image != null }) { old.values.forEach { recycle(it.image) }; old = HashMap() }
                     frame++
                 } else recycle(target)
-            } catch (e: Exception) { onError(e) } finally { t.running = false; running--; work() }
+            } catch (e: Exception) { onError(e) } finally { t.running = false; running--; work(); checkReady() }
         }
     }
 
     /** On a background thread. */
-    private fun paint(target: ImageBitmap, k: Key, s: Double, page: PageState?, before: ImageBitmap?, only: IntRect?, background: Boolean, list: List<ObjectState>) {
+    private fun paint(target: ImageBitmap, k: Key, s: Double, page: PageState?, before: ImageBitmap?, only: IntRect?, background: Boolean, list: List<ObjectState>, simple: Float) {
         val c = Canvas(target); val p = painter()
         if (before != null) c.drawImage(before, Offset.Zero, COPY)
         c.save()
@@ -172,12 +186,15 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
         c.scale(s.toFloat(), s.toFloat())
         val r = only ?: IntRect(floor(k.x * SIZE / s).toInt() - 1, floor(k.y * SIZE / s).toInt() - 1, ceil((k.x + 1) * SIZE / s).toInt() + 1, ceil((k.y + 1) * SIZE / s).toInt() + 1)
         if (background) p.background(c, r, page, s)
-        val tolerance = (0.12 / s).toFloat().coerceAtLeast(0.5f)
+        val tolerance = (max(0.12f, simple) / s).toFloat().coerceAtLeast(0.5f)
         for (o in list) p.draw(c, o, s, tolerance)
         c.restore()
     }
 
     private fun recycle(i: ImageBitmap?) { if (i != null && spare.size < 24) spare += tick to i }
+
+    /** Everything in this part of the page can be drawn. */
+    fun isComplete(page: PageState, part: IntRect): Boolean { if (scale == 0.0) return false; val r = range(part); return (r.y0..r.y1).all { y -> (r.x0..r.x1).all { x -> tiles[Key(page.id, x, y)]?.screen != null } } }
 
     /** Draws what is ready. [x], [y]: where content (0, 0) of the page is, in whole pixels. Returns false when parts are missing. */
     fun draw(canvas: Canvas, page: PageState, part: IntRect, x: Float, y: Float, screenScale: Double): Boolean {

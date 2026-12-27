@@ -32,7 +32,8 @@ class FakePlatform(override val isTablet: Boolean) : Platform, ReportActions {
     var clipboard = ""; var picture: ByteArray? = null; val delivered = ArrayList<OutFile>(); val handedOver = ArrayList<OutFile>()
     var picks: List<PickedFile> = emptyList(); var paste: PickedFile? = null
     override fun copyText(text: String) { clipboard = text }
-    override fun copyPicture(png: ByteArray) { picture = png }
+    override fun copyPicture(png: ByteArray) { picture = png; ownsClipboard = true }
+    override var ownsClipboard = false
     override suspend fun pastePicture() = paste
     override suspend fun pick(kind: Pick, many: Boolean) = picks
     override suspend fun takePhoto(): PickedFile? = null
@@ -48,7 +49,7 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File) {
     val errors = ErrorCenter(AppInfo("1.0.0", "1", "Test", "Test"), FileReportStore(File(folder, "errors")), nowMs = System::currentTimeMillis, formatTime = ::formatLocalTime, newId = { newId().take(8) }, lock = JvmLock())
     val store = StoreFiles(File(folder, "notes"), ::JdbcConnections, writing, reading, System::currentTimeMillis).open().store
     val platform = FakePlatform(tablet)
-    val services = Services(store, Prefs(store), errors, platform, platform, System::currentTimeMillis, workers = Dispatchers.Default, workerCount = 4)
+    val services = Services(store, Prefs(store), errors, platform, platform, System::currentTimeMillis, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), workers = Dispatchers.Default, workerCount = 4)
     lateinit var model: AppModel
     val library get() = store.library.value
     fun named(name: String) = library.all.values.first { it.name == name }
@@ -70,7 +71,10 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File) {
         // Like a person: what lies on top is pressed, not something with the same name below it.
         return if (nth == 0 && (model.dialog != null || model.menu != null)) all().onLast() else all()[nth]
     }
-    fun press(text: String, nth: Int = 0) { node(text, nth).performClick(); test.waitForIdle() }
+    fun press(text: String, nth: Int = 0) { node(text, nth).visible().performClick(); test.waitForIdle() }
+    /** Scrolls like a person when a button is further down. */
+    private fun SemanticsNodeInteraction.visible() = apply { try { performScrollTo() } catch (e: AssertionError) { /* not inside something that scrolls */ } }
+    fun pressFirst(text: String) { until("'$text'") { test.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }; test.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick(); test.waitForIdle() }
     fun pressTag(tag: String) { until("tag $tag") { test.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }; test.onNodeWithTag(tag).performClick(); test.waitForIdle() }
     fun type(label: String, text: String) { until("field $label") { test.onAllNodes(hasSetTextAction() and hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty() }; test.onNode(hasSetTextAction() and hasContentDescription(label)).performTextReplacement(text); test.waitForIdle() }
     fun sees(text: String, part: Boolean = false) = until("text '$text'") { test.onAllNodesWithText(text, substring = part).fetchSemanticsNodes().isNotEmpty() || test.onAllNodesWithText(text, substring = part, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
@@ -90,7 +94,9 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File) {
 
     fun picture(name: String) { val f = File(System.getProperty("repo.root"), "build/pictures/$name.png"); f.parentFile.mkdirs(); f.writeBytes(test.onNodeWithTag("window").captureToImage().toPng()) }
 
-    fun close() { runBlocking { model.saveEverything() }; test.runOnIdle { model.close() }; store.close(); writing.close(); reading.close() }
+    /** After an error in the middle of drawing, the screen never becomes idle again. */
+    var failed = false
+    fun close() { if (!failed) { var saved = false; test.runOnIdle { model.scope.launch { model.saveEverything(); saved = true } }; until("saved before closing") { saved }; test.runOnIdle { model.close() } }; store.close(); writing.close(); reading.close() }
 }
 
 fun appTest(tablet: Boolean = false, width: Int = 1280, height: Int = 800, run: TestApp.() -> Unit) {
@@ -105,7 +111,7 @@ fun appTest(tablet: Boolean = false, width: Int = 1280, height: Int = 800, run: 
                 App(app.model)
             } } }
             app.until("the app is ready") { app.model.ready }
-            try { app.run(); app.errors.shown.value?.let { throw AssertionError(it.report.asText()) }; assertNull(app.errors.shown.value) } finally { app.close(); scope.cancel() }
+            try { app.run(); app.errors.shown.value?.let { throw AssertionError(it.report.asText()) }; assertNull(app.errors.shown.value) } catch (e: Throwable) { app.failed = true; throw e } finally { app.close(); scope.cancel() }
         }
     } finally { folder.deleteRecursively() }
 }

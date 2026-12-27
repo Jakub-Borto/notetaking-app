@@ -83,7 +83,8 @@ private fun Cards(content: LazyGridScope.(notes: Int, folders: Int) -> Unit) = B
 }
 private fun LazyGridScope.whole(key: Any? = null, content: @Composable () -> Unit) = item(key, { GridItemSpan(12) }) { content() }
 private fun LazyGridScope.heading(text: String) = whole("h-$text") { Label(text, Modifier.padding(top = 12.dp), 18.sp, FontWeight.Bold) }
-private fun LazyGridScope.cards(nodes: List<NodeState>, span: Int, card: @Composable (NodeState) -> Unit) = items(nodes, { it.id }, { GridItemSpan(span) }) { card(it) }
+/** [section]: the same note can be in "Recent" and in "Notes", so its ID alone is not enough to tell the cards apart. */
+private fun LazyGridScope.cards(section: String, nodes: List<NodeState>, span: Int, card: @Composable (NodeState) -> Unit) = items(nodes, { section + it.id }, { GridItemSpan(span) }) { card(it) }
 private fun LazyGridScope.add(key: String, span: Int, content: @Composable () -> Unit) = item(key, { GridItemSpan(span) }) { content() }
 
 @Composable
@@ -93,13 +94,13 @@ fun HomeScreen(m: AppModel) {
         TopBar(m, { Title("Home") }) { SyncButton("Sync all") { syncNow(m, null, "all") } }
         Cards { notes, folders ->
             val recent = library.recentNotes.take(if (notes == 3) 4 else if (notes == 4) 3 else 4)
-            if (recent.isNotEmpty()) { heading("Recent"); cards(recent, notes) { NoteCard(m, library, it) } }
-            heading("Folders"); cards(library.children(null, NodeType.Folder), folders) { FolderCard(m, library, it) }
+            if (recent.isNotEmpty()) { heading("Recent"); cards("recent", recent, notes) { NoteCard(m, library, it) } }
+            heading("Folders"); cards("f", library.children(null, NodeType.Folder), folders) { FolderCard(m, library, it) }
             add("new", folders) { DashedButton("New folder", Icons.FolderPlus, { newFolderDialog(m) }, Modifier.fillMaxWidth().height(82.dp)) }
             // Lectures and notes usually are in folders. Whatever is not must still be visible.
             val lectures = library.children(null, NodeType.Lecture); val loose = library.children(null, NodeType.Note)
-            if (lectures.isNotEmpty()) { heading("Lectures"); cards(lectures, folders) { FolderCard(m, library, it) } }
-            if (loose.isNotEmpty()) { heading("Notes"); cards(loose, notes) { NoteCard(m, library, it) } }
+            if (lectures.isNotEmpty()) { heading("Lectures"); cards("l", lectures, folders) { FolderCard(m, library, it) } }
+            if (loose.isNotEmpty()) { heading("Notes"); cards("n", loose, notes) { NoteCard(m, library, it) } }
         }
     }
 }
@@ -111,11 +112,11 @@ fun FolderScreen(m: AppModel, n: NodeState) {
         TopBar(m, { Crumbs(m, library, n) }) { SyncButton("Sync folder") { syncNow(m, n.id, "folder") }; MoreButton(m, n) }
         Cards { notes, folders ->
             whole("prompt") { PromptBar(m, library, n) }
-            heading("Lectures"); cards(library.children(n.id, NodeType.Lecture), folders) { FolderCard(m, library, it) }
+            heading("Lectures"); cards("l", library.children(n.id, NodeType.Lecture), folders) { FolderCard(m, library, it) }
             add("new-lecture", folders) { DashedButton("New lecture", Icons.Plus, { newLectureDialog(m) }, Modifier.fillMaxWidth().height(82.dp)) }
-            heading("Folders"); cards(library.children(n.id, NodeType.Folder), folders) { FolderCard(m, library, it) }
+            heading("Folders"); cards("f", library.children(n.id, NodeType.Folder), folders) { FolderCard(m, library, it) }
             add("new-folder", folders) { DashedButton("New folder", Icons.FolderPlus, { newFolderDialog(m) }, Modifier.fillMaxWidth().height(82.dp)) }
-            heading("Notes"); cards(library.children(n.id, NodeType.Note), notes) { NoteCard(m, library, it) }
+            heading("Notes"); cards("n", library.children(n.id, NodeType.Note), notes) { NoteCard(m, library, it) }
             add("new-note", notes) { DashedButton("New note", Icons.Plus, { newNoteDialog(m) }, Modifier.fillMaxWidth().height(191.dp)) }
         }
     }

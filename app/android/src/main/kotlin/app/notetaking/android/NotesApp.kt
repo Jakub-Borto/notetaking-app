@@ -26,7 +26,8 @@ class NotesApp : Application() {
     lateinit var platform: AndroidPlatform private set
     lateinit var files: StoreFiles private set
     private lateinit var opening: Deferred<OpenedStore>
-    val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + errors.handler("Something in the background failed.", "running a task")) }
+    /** On the main thread, with the clock of the screen: scrolling needs it. */
+    val scope by lazy { CoroutineScope(SupervisorJob() + androidx.compose.ui.platform.AndroidUiDispatcher.Main + errors.handler("Something in the background failed.", "running a task")) }
     private var model: AppModel? = null
 
     override fun onCreate() {
@@ -49,7 +50,7 @@ class NotesApp : Application() {
         model?.let { return it }
         val cores = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 4)
         val workers = Executors.newFixedThreadPool(cores) { r -> Thread({ android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "drawing") }.asCoroutineDispatcher()
-        val m = AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), workers = workers, workerCount = cores), scope)
+        val m = AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, HashedFiles(File(filesDir, "files"), Dispatchers.IO), FolderCache(File(cacheDir, "previews"), Dispatchers.IO), workers = workers, workerCount = cores), scope)
         model = m
         m.start()
         opened.recovery?.let { r -> errors.report(IllegalStateException("Damaged database: ${r.cause}. Restored from ${r.backup ?: "nothing"}, rescued ${r.rescued} operations, damaged file kept in ${r.keptIn}"), "The file with your notes was damaged.", "opening the database", "Everything that could be read was brought back. The damaged file was kept.") }

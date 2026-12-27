@@ -10,3 +10,19 @@ actual fun pictureOf(bytes: ByteArray): ImageBitmap? = android.graphics.BitmapFa
 
 /** Copying a tile to the graphics chip while scrolling would cost frames, so it happens before. */
 actual fun ImageBitmap.forScreen(): ImageBitmap = asAndroidBitmap().copy(Bitmap.Config.HARDWARE, false)?.asImageBitmap() ?: this
+
+actual fun decodePicture(path: String, maxSide: Int): ImageBitmap? = try {
+    android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.io.File(path))) { d, info, _ ->
+        d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        val side = maxOf(info.size.width, info.size.height)
+        if (side > maxSide) d.setTargetSize(maxOf(1, info.size.width * maxSide / side), maxOf(1, info.size.height * maxSide / side))
+    }.asImageBitmap()
+} catch (e: android.graphics.ImageDecoder.DecodeException) { null }
+
+actual fun pictureSize(path: String): androidx.compose.ui.unit.IntSize? {
+    var size: androidx.compose.ui.unit.IntSize? = null
+    try {
+        android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.io.File(path))) { d, info, _ -> size = androidx.compose.ui.unit.IntSize(info.size.width, info.size.height); d.setTargetSize(1, 1) }
+    } catch (e: android.graphics.ImageDecoder.DecodeException) { return null }
+    return size
+}

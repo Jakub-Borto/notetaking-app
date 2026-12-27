@@ -7,6 +7,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -36,16 +39,21 @@ fun NoteScreen(m: AppModel, id: Id) {
     val settings by m.s.prefs.settings.collectAsState()
     val labels = LocalHoverLabels.current
     SideEffect { labels.drawing = c.penIsDown }
-    Column(Modifier.fillMaxSize().background(Colors.Sidebar).windowInsetsPadding(WindowInsets.safeDrawing).onPreviewKeyEvent { shortcut(m, tab, it) }) {
+    // Another tool ends the selection and the text box.
+    LaunchedEffect(c.tool) { if (c.tool != Tool.Lasso) c.select.clear(); if (c.tool != Tool.Text) finishText(m, tab) }
+    // Shortcuts work whenever no other part of the window has the keyboard.
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }; var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(focused, m.dialog, m.menu) { if (!focused && m.dialog == null && m.menu == null) { withFrameNanos {}; focus.requestFocus() } }
+    Column(Modifier.fillMaxSize().onFocusChanged { focused = it.hasFocus }.focusRequester(focus).focusable().background(Colors.Sidebar).windowInsetsPadding(WindowInsets.safeDrawing).onPreviewKeyEvent { shortcut(m, tab, it) }) {
         Tabs(m, id)
         Toolbar(m, tab, panels, settings)
         Row(Modifier.weight(1f).fillMaxWidth().background(Colors.Desk)) {
             if (panels.pages) PageOverview(m, tab)
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                key(id) { NoteCanvas(c, Modifier.fillMaxSize().testTag("canvas")) { NoteOverlay(m, tab, panels) } }
+                key(id) { NoteCanvas(c, Modifier.fillMaxSize().testTag("canvas").dropFiles { files, at -> files.forEach { addPicture(m, tab, it, at) } }) { NoteOverlay(m, tab, panels) } }
                 PageLabel(c)
             }
-            SidePanel(m, tab, panels)
+            when (panels.side) { "shapes" -> ShapesPanel(m, tab) { panels.side = null }; "slides" -> SlidesPanel(m, tab) { panels.side = null } }
         }
     }
 }
@@ -53,19 +61,32 @@ fun NoteScreen(m: AppModel, id: Id) {
 /** Windows shortcuts inside a note (NAV-13). */
 private fun shortcut(m: AppModel, tab: NoteTab, e: KeyEvent): Boolean {
     if (e.type != KeyEventType.KeyDown || m.dialog != null) return false
+    val c = tab.controller
+    if (tab.text != null) {
+        if (e.key == Key.Escape) { finishText(m, tab); return true }
+        // Inside a text box these keys belong to the text.
+        if (e.key == Key.Delete || e.isCtrlPressed && (e.key == Key.C || e.key == Key.V || e.key == Key.X || e.key == Key.Z || e.key == Key.Y || e.key == Key.A)) return false
+        if (e.isCtrlPressed && (e.key == Key.W || e.key == Key.Tab)) finishText(m, tab)
+    }
     val run = when {
         e.isCtrlPressed && e.key == Key.Z && e.isShiftPressed || e.isCtrlPressed && e.key == Key.Y -> ({ redo(m, tab) })
         e.isCtrlPressed && e.key == Key.Z -> ({ undo(m, tab) })
         e.isCtrlPressed && e.key == Key.S -> ({ saveNow(m, tab) })
         e.isCtrlPressed && e.key == Key.W -> ({ m.closeTab(tab.note.id) })
         e.isCtrlPressed && e.key == Key.Tab -> ({ val t = m.nav.tabs; val i = t.indexOf(tab.note.id); m.go(Place.Note(t[(i + (if (e.isShiftPressed) t.size - 1 else 1)) % t.size])) })
+        e.isCtrlPressed && e.key == Key.C && c.select.selection != null -> ({ copySelection(m, tab) })
+        e.isCtrlPressed && e.key == Key.X && c.select.selection != null -> ({ copySelection(m, tab, true) })
+        e.isCtrlPressed && e.key == Key.V -> ({ paste(m, tab) })
+        e.isCtrlPressed && e.key == Key.A -> ({ c.layout.pages.getOrNull(c.currentPage)?.let { c.tool = Tool.Lasso; c.select.selectAll(it.page.id) } })
+        (e.key == Key.Delete || e.key == Key.Backspace) && c.select.selection != null -> ({ c.select.delete() })
+        e.key == Key.Escape && (c.select.selection != null || c.penIsDown) -> ({ c.penCancel(); c.select.clear() })
         e.key == Key.Escape && m.foldersOpen -> ({ m.foldersOpen = false })
         else -> return false
     }
     run(); return true
 }
 
-fun undo(m: AppModel, tab: NoteTab) { m.run("Undo did not work.", "undo") { tab.note.undo()?.let { tab.controller.showIfHidden(it) } } }
+fun undo(m: AppModel, tab: NoteTab) { finishText(m, tab); m.run("Undo did not work.", "undo") { tab.note.undo()?.let { tab.controller.showIfHidden(it) } } }
 fun redo(m: AppModel, tab: NoteTab) { m.run("Redo did not work.", "redo") { tab.note.redo()?.let { tab.controller.showIfHidden(it) } } }
 
 /** Saves at once, confirms it, and marks a point in the version history (SAVE-2). */

@@ -1,0 +1,38 @@
+package app.notetaking.data.files
+
+import app.notetaking.application.FileStore
+import app.notetaking.domain.model.FileRef
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
+/** `files/ab/abcdef…`: the name is the SHA-256 of the content, so a file is stored once and damage is noticed. */
+class HashedFiles(private val folder: File, private val io: CoroutineDispatcher) : FileStore {
+    private fun place(hash: String): File { require(hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' }) { "Not a file name: $hash" }; return File(File(folder, hash.take(2)), hash) }
+
+    private fun hash(f: File): String {
+        val d = MessageDigest.getInstance("SHA-256"); val b = ByteArray(1 shl 16)
+        f.inputStream().use { while (true) { val n = it.read(b); if (n < 0) break; d.update(b, 0, n) } }
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    override suspend fun add(path: String, extension: String) = withContext(io) {
+        val from = File(path); val part = File(folder, "add-${System.nanoTime()}")
+        part.writeAtomically { out -> from.inputStream().use { it.copyTo(out, 1 shl 16) } }
+        // The hash of the copy, not of the original: that is what will be read later.
+        val h = hash(part); move(part, place(h))
+        FileRef(h, place(h).length(), extension.lowercase())
+    }
+
+    private fun move(part: File, to: File) { if (to.exists()) part.delete() else { to.parentFile.mkdirs(); Files.move(part.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE) } }
+
+    override fun path(hash: String): String? = place(hash).takeIf { it.exists() }?.path
+
+    override suspend fun accept(path: String, hash: String) = withContext(io) { val f = File(path); if (hash(f) != hash) false else { val part = File(folder, "add-${System.nanoTime()}"); folder.mkdirs(); Files.move(f.toPath(), part.toPath()); move(part, place(hash)); true } }
+
+    override suspend fun all() = withContext(io) { folder.listFiles { f -> f.isDirectory }.orEmpty().flatMap { it.listFiles().orEmpty().toList() }.filter { it.name.length == 64 }.associate { it.name to it.length() } }
+    override suspend fun delete(hash: String) { withContext(io) { place(hash).delete() } }
+}

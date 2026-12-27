@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.input.motionprediction.MotionEventPredictor
 import app.notetaking.domain.ink.StrokeBuffer
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /** Receives how long it took from the pen event to the screen, for the pen test. */
@@ -124,6 +125,7 @@ private class PenView(context: Context, timing: (Float) -> Unit, errors: (Throwa
     }
 
     private var count = 0; private var fx = 0f; private var fy = 0f; private var spread = 0f
+    private var startedAtEnd = false; private var way = 0f; private var downTime = 0L
     private var speed: VelocityTracker? = null
     private fun endFingers() { count = 0; speed?.recycle(); speed = null }
 
@@ -138,13 +140,19 @@ private class PenView(context: Context, timing: (Float) -> Unit, errors: (Throwa
         var s = 0f
         for (i in 0 until e.pointerCount) if (i != lifted) s += hypot(e.getX(i) - x, e.getY(i) - y) / n
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { c.stopMoving(); speed = VelocityTracker.obtain() }
+            MotionEvent.ACTION_DOWN -> { way = 0f; downTime = e.eventTime; startedAtEnd = c.isAtEnd; c.stopMoving(); speed = VelocityTracker.obtain() }
             MotionEvent.ACTION_MOVE -> if (n == count) {
                 if (n > 1 && spread > 20 && s > 20) c.zoomBy(s / spread, x, y)
-                c.panBy(x - fx, y - fy)
+                val past = c.panBy(x - fx, y - fy)
+                if (n == 1 && startedAtEnd && (past > 0 || c.pull > 0)) c.pullBy(if (past > 0) past else fy - y)
+                way += hypot(x - fx, y - fy)
             }
-            MotionEvent.ACTION_UP -> { speed?.let { v -> v.addMovement(e); v.computeCurrentVelocity(1000); if (count == 1 && hypot(v.xVelocity, v.yVelocity) > 200) c.fling(v.xVelocity, v.yVelocity) }; endFingers(); return }
-            MotionEvent.ACTION_CANCEL -> { endFingers(); return }
+            MotionEvent.ACTION_UP -> {
+                // A quick flick is scrolling. Only a calm pull adds a page.
+                val calm = speed?.let { v -> v.addMovement(e); v.computeCurrentVelocity(1000); abs(v.yVelocity) < 700 * resources.displayMetrics.density } == true
+                c.endPull(calm); if (count == 1 && way < 12 * resources.displayMetrics.density && e.eventTime - downTime < 400) c.press(x, y)
+                speed?.let { v -> v.addMovement(e); v.computeCurrentVelocity(1000); if (count == 1 && hypot(v.xVelocity, v.yVelocity) > 200) c.fling(v.xVelocity, v.yVelocity) }; endFingers(); return }
+            MotionEvent.ACTION_CANCEL -> { c.endPull(false); endFingers(); return }
         }
         speed?.addMovement(e)
         count = n; fx = x; fy = y; spread = s

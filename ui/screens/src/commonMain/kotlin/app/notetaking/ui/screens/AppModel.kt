@@ -6,7 +6,8 @@ import app.notetaking.application.*
 import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.domain.model.*
 import app.notetaking.ui.canvas.NoteController
-import app.notetaking.ui.canvas.PictureSource
+import app.notetaking.ui.canvas.ComposeTexts
+import app.notetaking.ui.canvas.Pictures
 import app.notetaking.ui.canvas.Previews
 import app.notetaking.ui.design.MenuItem
 import app.notetaking.ui.design.ReportActions
@@ -16,14 +17,17 @@ import kotlinx.coroutines.*
 /** Everything the screens use, put together by each app. */
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
-    val cache: Cache = NoCache, val sync: SyncControl = NoSync, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
+    val files: FileStore, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
 }
 
 /** A note with a tab, together with its pages on the screen. Undo lives here, so it survives switching tabs (INK-9). */
-class NoteTab(val note: OpenNote, val controller: NoteController)
+class NoteTab(val note: OpenNote, val controller: NoteController) {
+    /** The text box that is open for typing. */
+    var text by mutableStateOf<TextEditing?>(null)
+}
 
 /** The state of the whole window. Screens read it and call its functions. Main thread only. */
 class AppModel(val s: Services, val scope: CoroutineScope) {
@@ -43,7 +47,13 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     var saving by mutableStateOf(SaveState.Saved); private set
 
     val library get() = store.library.value
-    val previews = Previews(store, s.cache, scope, s.workers, { PictureSource.None }, { null }) { errors.report(it, "A preview could not be drawn.", "drawing a preview") }
+    /** Set by the screen, which knows the fonts. */
+    var texts: ComposeTexts? = null
+    val pictures = Pictures({ s.files }, { null }, scope, s.workers) { errors.report(it, "An image could not be read.", "reading an image") }.also { p -> p.onReady = { f -> for (t in tabs.values) t.controller.pictureReady(f) } }
+    /** What was copied inside the app. */
+    var clip: Clip? = null
+    var textSize = 430
+    val previews = Previews(store, s.cache, scope, s.workers, { pictures }, { texts }) { errors.report(it, "A preview could not be drawn.", "drawing a preview") }
 
     /** Everything the user starts goes through here, so that no error can stay invisible. */
     fun run(what: String, doing: String, block: suspend CoroutineScope.() -> Unit): Job = scope.launch {
@@ -69,7 +79,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         run("Changes from the other device could not be shown.", "merging into an open note") {
             store.commits.collect { c ->
                 for (p in c.changes.ops.mapNotNullTo(HashSet()) { it.page.ifEmpty { null } }) previews.changed(p)
-                if (c.fromOther || c.changes.revivals.isNotEmpty()) for (t in tabs.values) t.note.merged(c); if (ready && c.changes.pages.isNotEmpty()) refreshBin() }
+                for (t in tabs.values) t.note.merged(c); if (ready && c.changes.pages.isNotEmpty()) refreshBin() }
         }
     }
 
@@ -96,6 +106,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         setNavigation(nav.go(p))
     }
     fun open(n: NodeState) = when (n.type) { NodeType.Folder, NodeType.Lecture -> go(Place.Inside(n.id)); NodeType.Note -> go(Place.Note(n.id)); else -> Unit }
+    /** Android's Back first ends typing or a selection. */
+    fun stepOutOfTool(): Boolean { val t = (nav.place as? Place.Note)?.let { tabs[it.id] } ?: return false; if (t.text != null) { finishText(this, t); return true }; if (t.controller.select.selection != null) { t.controller.select.clear(); return true }; return false }
     fun back() { val n = nav.back(library); (n.place as? Place.Note)?.let { openTab(it.id) }; setNavigation(n) }
     val backLabel get() = "Back to ${nav.previousName(library)}"
 
@@ -111,10 +123,10 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     fun openTab(id: Id): NoteTab = tabs.getOrPut(id) {
         val note = OpenNote(id, store, scope, errors, s.nowMs)
         val settings = s.prefs.settings.value
-        val c = NoteController(note, scope, s.workers, s.workerCount, errors, s.nowMs).apply { sensitivity = settings.pressure; eraserSize = settings.eraserSize }
-        run("The note could not be opened.", "opening a note") { note.load(); store.addHistory(id, HistoryPoint.Reason.SessionStart) }
+        val c = NoteController(note, scope, s.workers, s.workerCount, errors, s.nowMs, { pictures }, { texts }).also { it.preview = previews::of }
+        run("The note could not be opened.", "opening a note") { note.load(); if ((store.history(id).firstOrNull()?.atMs ?: 0) < HybridClock.ms(library[id]?.changed ?: 0)) store.addHistory(id, HistoryPoint.Reason.SessionStart) }
         scope.launch { note.saveState.collect { saving = tabs.values.map { t -> t.note.saveState.value }.maxOrNull() ?: SaveState.Saved } }
-        NoteTab(note, c)
+        NoteTab(note, c).also { t -> applySettings(this, listOf(t)); c.onPress = { p, x, y -> pressText(this, t, p, x, y) }; c.onPulled = { addNextPage(this, t) } }
     }
 
     fun closeTab(id: Id) { setNavigation(nav.closeTab(id, library)); (nav.place as? Place.Note)?.let { openTab(it.id) }; closeNote(id) }
@@ -126,7 +138,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
 
     /** Before the app goes to the background or closes. */
-    suspend fun saveEverything(): Boolean = tabs.values.toList().map { it.note.flush() }.all { it }
+    suspend fun saveEverything(): Boolean { for (t in tabs.values) t.text?.let { saveText(this, t, it) }; return tabs.values.toList().map { it.note.flush() }.all { it } }
 
     // ---- changing things
 

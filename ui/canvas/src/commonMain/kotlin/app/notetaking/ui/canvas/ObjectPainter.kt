@@ -121,5 +121,5 @@ class ObjectPainter(private val pictures: () -> PictureSource, private val texts
 fun ObjectState.textBoxes(t: TextPainter?): List<Pair<IntRect, RichText>> {
     val b = box ?: return emptyList()
     var x = b.x0
-    return text.sorted.map { v -> val r = IntRect(x, b.y0, x + b.width, b.y0 + (t?.height(v.value, b.width) ?: b.height)); x += b.width + 300; r to v.value }
+    return text.sorted.map { v -> val r = IntRect(x, b.y0, x + b.width, b.y0 + (t?.height(v.value, b.width) ?: b.height)); x += b.width + ObjectState.VERSION_GAP; r to v.value }
 }

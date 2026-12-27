@@ -29,6 +29,8 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
     private val reducer = Reducer(tables, store.device, nowMs)
     private val loaded = HashMap<Id, PageObjects>()
     private val loading = HashMap<Id, CompletableDeferred<PageObjects>>()
+    /** Reached the disk while a page was being read. The page may have been read just before that. */
+    private val writtenMeanwhile = ArrayList<Op>()
     private val undoSteps = ArrayDeque<UndoStep>(); private val redoSteps = ArrayDeque<UndoStep>()
     private val unsaved = ArrayDeque<List<Op>>()
     private var saving = false
@@ -59,11 +61,11 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
             val objects = PageObjects(store.objects(page))
             // Changes that are still on their way to the disk belong to the page too.
             loaded[page] = objects
-            for (ops in unsaved) for (op in ops) if (op.page == page && op.target != page) objects.put((objects[op.target] ?: ObjectState(op.target)).apply(op))
+            for (ops in unsaved + listOf(writtenMeanwhile.toList())) for (op in ops) if (op.page == page && op.target != page) objects.put((objects[op.target] ?: ObjectState(op.target)).apply(op))
             wait.complete(objects)
             listeners.forEach { it(PageChange(page, null)) }
             return objects
-        } catch (e: Throwable) { wait.completeExceptionally(e); throw e } finally { loading.remove(page) }
+        } catch (e: Throwable) { wait.completeExceptionally(e); throw e } finally { loading.remove(page); if (loading.isEmpty()) writtenMeanwhile.clear() }
     }
 
     /** Keeps only these pages in memory. Pages with changes that are not saved yet always stay (PERF-6). */
@@ -74,10 +76,14 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
 
     // ---- editing
 
-    fun edit(drafts: List<Draft>, undoable: Boolean = true): List<Op> {
+    /** [join]: belongs to the same user action as the edit before, so that one undo takes back both. */
+    fun edit(drafts: List<Draft>, undoable: Boolean = true, join: Boolean = false): List<Op> {
         if (drafts.isEmpty()) return emptyList()
         val ops = store.prepare(drafts)
-        if (undoable) { undoSteps.addLast(UndoStep.record(drafts, ops, tables, store.seen)); redoSteps.clear() }
+        if (undoable) {
+            val step = UndoStep.record(drafts, ops, tables, store.seen); val before = if (join) undoSteps.removeLastOrNull() else null
+            undoSteps.addLast(before?.join(step) ?: step); redoSteps.clear()
+        }
         apply(ops)
         save(ops)
         publishUndo()
@@ -95,12 +101,8 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
         try {
             for (p in s.pages) if (tables.pages.containsKey(p)) loadPage(p)
             from.remove(s)
-            val pairs = s.drafts(tables, again, nowMs())
-            val ops = store.prepare(pairs.map { it.second })
-            pairs.zip(ops) { (part, _), op -> part.last = op.id }
+            s.run(tables, again, nowMs()) { drafts -> store.prepare(drafts).also { ops -> apply(ops); save(ops) } }
             to.addLast(s)
-            apply(ops)
-            save(ops)
             publishUndo()
             return s.pages.firstOrNull()
         } finally { stepping.value = false }
@@ -108,11 +110,16 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
 
     private fun publishUndo() { undoState.value = undoSteps.isNotEmpty() to redoSteps.isNotEmpty() }
 
-    /** Changes from the other device, after they were saved. */
+    /** Actions that were made here. They are in memory already when the database reports them. */
+    private val own = HashSet<Id>()
+
+    /** Changes that were not made in this window of the note: from the other device, or for example a page restored from the bin. */
     suspend fun merged(c: Committed) {
-        val ops = c.changes.ops.filter { it.note == id }
+        val ops = c.changes.ops.filter { it.note == id && it.group !in own }
+        c.changes.ops.forEach { own -= it.group }
         if (c.changes.ops.any { it.target == id && it.change is Change.Purge } && store.pages(id).isEmpty()) { isGone.value = true; return }
         if (ops.isEmpty()) return
+        if (loading.isNotEmpty()) writtenMeanwhile += ops
         apply(ops)
         // The size of a page can depend on objects that are not in memory. The database knows them all.
         for (p in ops.mapTo(HashSet()) { it.page }) if (p !in loaded) store.page(p)?.let { tables.pages[p] = it }
@@ -131,7 +138,7 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
 
     // ---- saving
 
-    private fun save(ops: List<Op>) { unsaved.addLast(ops); saveState.value = SaveState.Saving; saveNow() }
+    private fun save(ops: List<Op>) { ops.firstOrNull()?.let { own += it.group }; unsaved.addLast(ops); saveState.value = SaveState.Saving; saveNow() }
 
     fun saveNow() {
         if (saving || unsaved.isEmpty()) return
@@ -141,6 +148,7 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
                 while (unsaved.isNotEmpty()) {
                     val batch = unsaved.toList()
                     store.write(batch.flatten())
+                    if (loading.isNotEmpty()) writtenMeanwhile += batch.flatten()
                     repeat(batch.size) { unsaved.removeFirst() }
                 }
                 saveState.value = SaveState.Saved

@@ -12,7 +12,10 @@ class OutFile(val name: String, val path: String)
 interface Platform {
     val isTablet: Boolean
     fun copyText(text: String)
+    /** Returns after the picture is on the clipboard. */
     fun copyPicture(png: ByteArray)
+    /** The clipboard still holds the picture from [copyPicture], and no other app has put something else there. */
+    val ownsClipboard: Boolean
     /** A picture from the system clipboard. */
     suspend fun pastePicture(): PickedFile?
     suspend fun pick(kind: Pick, many: Boolean = false): List<PickedFile>

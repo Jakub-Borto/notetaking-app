@@ -1,0 +1,159 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.*
+import app.notetaking.application.HistoryPoint
+import app.notetaking.application.PickedFile
+import app.notetaking.application.Place
+import app.notetaking.domain.model.*
+import app.notetaking.ui.canvas.*
+import kotlinx.coroutines.runBlocking
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.math.*
+import kotlin.test.*
+
+/** Stage 4: everything that happens on the pages, done with mouse and keyboard like a person. */
+class WritingTest {
+    private fun TestApp.note(type: PageType = PageType.A4) { val id = runBlocking { services.organizer.note("Test", null, type) }; test.runOnIdle { model.go(Place.Note(id)) }; until("page") { tab.note.pages.value.size == 1 && tab.note.objects(tab.note.pages.value[0].id) != null && tab.controller.view.scale > 0 } }
+    private fun TestApp.line(y: Int, x0: Int = 2000, x1: Int = 9000) = draw(0, *(x0..x1 step 500).map { it to y }.toTypedArray())
+    private fun TestApp.lasso(x0: Int, y0: Int, x1: Int, y1: Int) { press("Lasso: select, move, resize or copy"); draw(0, x0 to y0, (x0 + x1) / 2 to y0, x1 to y0, x1 to (y0 + y1) / 2, x1 to y1, (x0 + x1) / 2 to y1, x0 to y1, x0 to (y0 + y1) / 2, x0 to y0 + 50) }
+    private fun TestApp.keys(k: Key, times: Int = 1, ctrl: Boolean = false, shift: Boolean = false) { test.onNodeWithTag("window").performKeyInput { if (ctrl) keyDown(Key.CtrlLeft); if (shift) keyDown(Key.ShiftLeft); repeat(times) { pressKey(k) }; if (shift) keyUp(Key.ShiftLeft); if (ctrl) keyUp(Key.CtrlLeft) }; test.waitForIdle() }
+    private fun near(a: Int, b: Int, by: Int = 60) = assertTrue(abs(a - b) <= by, "$a is not close to $b")
+
+    @Test fun `SAVE-1 INK-3 INK-8 writing with every pen, undo and redo`() = appTest {
+        note(); line(3000); press("Blue pen"); line(4000); press("Red pen"); line(5000)
+        until("three strokes") { objects().size == 3 }
+        assertEquals(services.prefs.settings.value.pens.map { it.color }, objects().map { it.content!!.ink!!.color }); assertTrue(objects()[2].inkPoints!!.width[0] > objects()[0].inkPoints!!.width[0])
+        press("Undo"); until("undone") { objects().size == 2 }; press("Redo"); until("redone") { objects().size == 3 }
+        settled(); assertEquals(3, runBlocking { store.objects(tab.note.pages.value[0].id) }.count { it.isShown }, "Everything is on the disk")
+    }
+
+    @Test fun `INK-3 pressing the active pen again changes it, and existing ink stays`() = appTest {
+        note(); line(3000); press("Black pen, press again to change it"); press("Green pen"); press("Done"); line(4000); until("two") { objects().size == 2 }
+        assertNotEquals(objects()[0].content!!.ink!!.color, objects()[1].content!!.ink!!.color)
+    }
+
+    @Test fun `INK-4 INK-5 the eraser and the right mouse button remove only what they touch, as one step`() = appTest {
+        note(); line(3000); line(6000); press("Eraser: removes only what you touch"); draw(0, 5000 to 2500, 5000 to 3000, 5000 to 3500)
+        until("cut") { objects().any { it.erased.count > 0 } }; val o = objects().first { it.erased.count > 0 }; assertEquals(3000, o.inkPoints!!.y[0])
+        press("Black pen"); draw(0, 6000 to 5500, 6000 to 6000, 6000 to 6500, button = MouseButton.Secondary); until("both cut") { objects().all { it.erased.count > 0 } }; assertEquals(Tool.Pen::class, tab.controller.tool::class)
+        press("Undo"); until("one step") { objects().count { it.erased.count > 0 } == 1 }; press("Undo"); until("all back") { objects().none { it.erased.count > 0 } }
+    }
+
+    @Test fun `OBJ-1 OBJ-2 selecting, moving, resizing, turning and deleting`() = appTest {
+        note(); line(3000); line(12000)
+        // Without a selection nothing moves: this draws.
+        lasso(1500, 2300, 9600, 3700); until("selected") { tab.controller.select.selection?.picked?.size == 1 }; assertEquals(0.0, objects()[0].transform.e)
+        Thread.sleep(50); draw(0, 5000 to 3000, 5500 to 4000, 6000 to 5000, 6000 to 5000); until("moved") { objects()[0].transform.f != 0.0 }; near(objects()[0].transform.f.toInt(), 2000); near(objects()[0].transform.e.toInt(), 1000, 80); assertEquals(0.0, objects()[1].transform.f)
+        val s = tab.controller.select.selection!!; val h = tab.controller.select.handles().first { it.first == "se" }; draw(0, h.second.toInt() to h.third.toInt(), h.second.toInt() + 1500 to h.third.toInt() + 20, h.second.toInt() + 3500 to h.third.toInt() + 40)
+        until("scaled") { objects()[0].transform.a > 1.2 }; near(objects()[0].bounds.x0, s.box.x0, 80)
+        val t = tab.controller.select.handles().first { it.first == "turn" }; val b = tab.controller.select.selection!!.box; val r = b.centerY - t.third; draw(0, t.second.toInt() to t.third.toInt(), (b.centerX + r * .7).toInt() to (b.centerY - r * .7).toInt(), (b.centerX + r).toInt() to b.centerY)
+        until("turned") { objects()[0].bounds.height > objects()[0].bounds.width }; settled(); picture("selection")
+        keys(Key.Delete); until("deleted") { objects().size == 1 }; repeat(4) { press("Undo") }; until("all undone") { objects().size == 2 && objects()[0].transform.f == 0.0 }
+    }
+
+    @Test fun `OBJ-2 one piece of an erased line can be moved alone`() = appTest {
+        note(); line(3000); press("Eraser: removes only what you touch"); draw(0, 5000 to 2500, 5000 to 3500); until("cut") { objects()[0].erased.count == 1 }
+        lasso(5400, 2300, 9600, 3700); until("a piece") { tab.controller.select.selection?.picked?.single()?.pieces != null }
+        draw(0, 7000 to 3000, 7000 to 4000, 7000 to 6000, 7000 to 6000); until("two objects") { objects().size == 2 }
+        assertTrue(objects().any { it.bounds.y0 > 5000 && it.transform.f > 2500 }, objects().joinToString { "${it.bounds} ${it.transform} ${it.erased}" }); assertTrue(objects().any { it.transform.f == 0.0 }); press("Undo"); until("one again") { objects().size == 1 && objects()[0].erased.count == 1 }
+    }
+
+    @Test fun `OBJ-2 OBJ-3 copy, cut and paste, also into another note, with a picture for other apps`() = appTest {
+        note(); line(3000); lasso(1500, 2300, 9600, 3700); until("selected") { tab.controller.select.selection != null }
+        keys(Key.C, ctrl = true); until("picture") { platform.picture != null }; assertTrue(ImageIO.read(platform.picture!!.inputStream()).width > 100)
+        keys(Key.V, ctrl = true); until("pasted") { objects().size == 2 }; keys(Key.X, ctrl = true); until("cut") { objects().size == 1 }
+        val second = runBlocking { services.organizer.note("Other", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(second)) }; until("other page") { tab.note.id == second && tab.note.pages.value.isNotEmpty() }; keys(Key.V, ctrl = true); until("pasted there") { objects().size == 1 }
+    }
+
+    @Test fun `OBJ-4 OBJ-7 placing shapes with snapping, reshaping a corner`() = appTest {
+        note(); press("Shapes"); picture("shapes"); press("Rectangle"); draw(0, 3000 to 3000, 5000 to 4000, 7000 to 6000); until("placed") { objects().size == 1 }
+        assertEquals("rectangle", objects()[0].shape!!.kind); near(objects()[0].bounds.x0, 3000, 80)
+        press("Line"); draw(0, 9000 to 9000, 11000 to 9060, 14000 to 9100); until("a line") { objects().size == 2 }; val l = objects()[1].shape!!.corners; assertEquals(l[1], l[3], "Level, because it was within a few degrees")
+        press("Line"); draw(0, 9000 to 12000, 12000 to 12900, 15000 to 14000); until("free line") { objects().size == 3 }; val f = objects()[2].shape!!.corners; near(f[3], 14000, 60)
+        // Next to the rectangle an edge pulls.
+        press("Circle"); draw(0, 3060 to 8000, 4000 to 9000, 5000 to 10000); until("circle") { objects().size == 4 }; assertEquals(objects()[0].shape!!.corners[0], objects()[3].shape!!.corners[0], "It lines up with the left edge of the rectangle")
+        press("Lasso: select, move, resize or copy"); draw(0, 3000 to 4500, 3000 to 4500); until("selected by pressing") { tab.controller.select.selection?.single?.shape?.kind == "rectangle" }
+        draw(0, 7000 to 6000, 7600 to 6800, 8400 to 7700); until("reshaped") { objects()[0].shape!!.corners[4] > 7900 }; assertEquals(3, objects()[0].shape!!.corners.chunked(2).count { it[0] < 7500 }, "Only one corner moved"); settled(); picture("shapes-placed")
+        press("Snapping is on"); press("Line"); draw(0, 9000 to 15000, 11000 to 15060, 14000 to 15100); until("no snapping") { objects().size == 5 }; assertNotEquals(objects()[4].shape!!.corners[1], objects()[4].shape!!.corners[3])
+    }
+
+    @Test fun `OBJ-5 a selection becomes one of My shapes and can be placed`() = appTest {
+        note(); line(3000); line(3600); lasso(1500, 2300, 9600, 4300); until("two") { tab.controller.select.selection?.picked?.size == 2 }; press("Save to My shapes"); toast("Saved to")
+        press("Shapes"); press("My shape"); draw(0, 3000 to 9000, 5000 to 9500, 8000 to 10000); until("placed ${tab.controller.tool}") { objects().size == 4 }; near(objects()[2].bounds.x0, 3000, 200)
+    }
+
+    @Test fun `INK-10 holding still turns a stroke into a clean shape, and one undo brings back the stroke`() = appTest {
+        note(); val c = tab.controller; val p = (0..40).map { val a = 2 * PI * it / 41; (8000 + 2500 * cos(a)).toInt() to (8000 + 2450 * sin(a)).toInt() }
+        test.onNodeWithTag("canvas").performMouseInput { moveTo(screen(0, p[0].first, p[0].second)); press(); for ((x, y) in p) moveTo(screen(0, x, y)) }
+        val end = System.currentTimeMillis() + 4000; while (c.quick == null && System.currentTimeMillis() < end) { Thread.sleep(60); test.mainClock.advanceTimeBy(100); test.waitForIdle() }
+        assertNotNull(c.quick, "The shape appears while the pen is still down"); test.onNodeWithTag("canvas").performMouseInput { release() }
+        until("a circle") { objects().singleOrNull()?.shape?.kind == "circle" }; press("Undo"); until("the stroke") { objects().singleOrNull()?.content?.ink != null }; press("Undo"); until("nothing") { objects().isEmpty() }
+    }
+
+    @Test fun `TXT-1 TXT-2 TXT-3 typing, formatting, saving by itself and editing again`() = appTest {
+        note(); press("Text box"); draw(0, 3000 to 4000, 3000 to 4000); until("editor") { tab.text != null }
+        test.onNodeWithTag("text-editor").performTextInput("Hello"); until("saved without leaving") { objectsWithText().singleOrNull() == "Hello" }
+        press("Bold"); test.onNodeWithTag("text-editor").performTextInput(" world"); until("both") { objectsWithText().singleOrNull() == "Hello world" }; picture("text")
+        draw(0, 3000 to 15000, 3000 to 15000); until("closed") { tab.text == null }; val o = tab.note.objects(tab.note.pages.value[0].id)!!.shown.single(); assertEquals(listOf(Span(5, 11, bold = true)), o.text.sorted.single().value.spans); assertTrue(o.box!!.height in 900..1400, "${o.box}")
+        draw(0, 4000 to 4000, 4000 to 4000); until("the same box again") { tab.text?.id == o.id }; test.onNodeWithTag("text-editor").performTextInput("!"); press("Black pen"); until("saved") { objectsWithText().singleOrNull()?.contains('!') == true }
+        press("Undo"); until("undo the second time of typing") { objectsWithText().singleOrNull() == "Hello world" }; press("Undo"); until("undo the box") { objectsWithText().isEmpty() }
+        // An empty box leaves nothing behind.
+        press("Text box"); draw(0, 3000 to 9000, 3000 to 9000); until("editor") { tab.text != null }; press("Black pen"); until("closed") { tab.text == null }; assertTrue(objects().isEmpty())
+    }
+    private fun TestApp.objectsWithText() = tab.note.objects(tab.note.pages.value[0].id)?.shown.orEmpty().filter { it.content?.text != null }.map { it.text.sorted[0].value.text }
+
+    private fun png(w: Int, h: Int) = File.createTempFile("test", ".png").apply { deleteOnExit(); ImageIO.write(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).also { it.createGraphics().run { color = java.awt.Color.ORANGE; fillRect(0, 0, w, h); color = java.awt.Color.BLUE; fillRect(0, 0, w / 2, h / 2); dispose() } }, "png", this) }
+
+    @Test fun `IMG-1 IMG-2 an image from a file and from the clipboard, stored unchanged`() = appTest {
+        note(); val f = png(4000, 3000); platform.picks = listOf(PickedFile("photo.png", f.path)); press("Add an image"); val start = System.nanoTime(); press("Choose an image"); until("on the page") { objects().size == 1 }
+        val ms = (System.nanoTime() - start) / 1_000_000; val o = objects()[0]; assertContentEquals(f.readBytes(), File(services.files.path(o.content!!.image!!.file.hash)!!).readBytes(), "Byte for byte the same"); assertEquals(4.0 / 3, o.bounds.width.toDouble() / o.bounds.height, .01)
+        println("12 megapixels: $ms ms"); settled(); Thread.sleep(500); settled(); picture("image")
+        platform.paste = PickedFile("p.png", png(100, 50).path); platform.ownsClipboard = false; keys(Key.V, ctrl = true); until("pasted") { objects().size == 2 }
+        platform.picks = listOf(PickedFile("broken.png", File.createTempFile("broken", ".png").apply { writeText("no image") }.path)); press("Add an image"); press("Choose an image"); toast("is not an image that can be read"); assertEquals(2, objects().size)
+    }
+
+    @Test fun `PAGE-3 PAGE-5 PAGE-6 dragging an edge cuts, one undo brings everything back`() = appTest {
+        note(PageType.Custom); line(3000, 2000, 19000); val id = tab.note.pages.value[0].id; val before = tab.controller.originX(tab.controller.layout.pages[0]); val h = test.onNodeWithTag("handle-e-$id").fetchSemanticsNode().boundsInRoot.center
+        test.onNodeWithTag("window").performMouseInput { moveTo(h); press(); moveTo(h - Offset(50f, 0f)); moveTo(h - Offset(200f, 0f)) }; test.waitForIdle(); sees("× 297 mm", true); picture("resize")
+        assertEquals(before, tab.controller.originX(tab.controller.layout.pages[0]), "The opposite edge stays in place while dragging"); assertTrue(objects()[0].erased.isEmpty, "Nothing is deleted while dragging")
+        test.onNodeWithTag("window").performMouseInput { release() }; toast("Everything outside the page was deleted."); assertTrue(objects()[0].erased.count == 1); val w = tab.note.pages.value[0].rect.width; assertTrue(w < 17000)
+        press("Undo", 1); until("back") { tab.note.pages.value[0].rect.width == 21000 && objects()[0].erased.isEmpty }
+        test.onNodeWithTag("handle-s-$id").requestFocus(); keys(Key.DirectionUp, 2); until("arrow keys") { tab.note.pages.value[0].rect.height == 28700 }
+    }
+
+    @Test fun `PAGE-7 PAGE-8 PAGE-9 PAGE-10 PAGE-11 adding, changing, copying, reordering and deleting pages`() = appTest {
+        note(); line(3000); sees("Page 1 of 1"); press("Show all pages"); press("Page"); press("Endless A4"); until("two") { tab.note.pages.value.map { it.type } == listOf(PageType.A4, PageType.Endless) }; sees("Page 2 of 2")
+        press("Page 1, A4"); until("jumped") { tab.controller.currentPage == 0 }; press("More"); press("Copy this page"); until("copied") { tab.note.pages.value.size == 3 }; assertEquals(PageType.A4, tab.note.pages.value[1].type); until("its content") { test.runOnIdle { tab.controller.showPage(1) }; tab.note.objects(tab.note.pages.value[1].id)?.shownCount == 1 }
+        val endless = tab.note.pages.value[2].id; test.runOnIdle { movePage(model, tab, tab.note.pages.value[2], 0) }; until("first now") { tab.note.pages.value[0].id == endless }
+        test.runOnIdle { tab.controller.showPage(1) }; press("More"); press("Delete this page"); until("deleted") { tab.note.pages.value.size == 2 }; toast("Page moved to the bin"); until("listed") { model.binItems.size == 1 }
+        press("Home"); press("Bin"); sees("Page from Test"); picture("bin-page"); press("Restore"); until("restored") { model.binItems.isEmpty() }; test.runOnIdle { model.go(Place.Note(named("Test").id)) }; until("at its place") { tab.note.pages.value.size == 3 && tab.note.pages.value[1].type == PageType.A4 }
+        test.runOnIdle { tab.controller.showPage(1) }; press("More"); press("Change page type"); press("Custom size"); until("changed") { tab.note.pages.value[1].type == PageType.Custom }
+    }
+
+    @Test fun `PAGE-2 an endless page grows while writing near its end`() = appTest { note(PageType.Endless); val h = tab.note.pages.value[0].rect.height; test.runOnIdle { tab.controller.panBy(0f, -5000f) }; settled(); draw(0, 3000 to 26000, 5000 to 26000, 7000 to 26000); until("grown") { tab.note.pages.value[0].rect.height > h }; press("Undo"); until("back") { tab.note.pages.value[0].rect.height == h && objects().isEmpty() } }
+
+    @Test fun `SAVE-2 SAVE-4 saving marks a point, and going back restores exactly that and can be undone`() = appTest {
+        note(); line(3000); line(4000); keys(Key.S, ctrl = true); toast("Saved on this device"); val then = objects().map { it.id }.toSet()
+        press("Eraser: removes only what you touch"); draw(0, 5000 to 2500, 5000 to 4500); until("cut") { objects().all { it.erased.count == 1 } }; press("Black pen"); line(9000); until("three") { objects().size == 3 }
+        press("More"); press("Version history"); sees("Saved by you"); picture("history"); pressFirst("Preview"); sees("Restore this version"); Thread.sleep(300); picture("history-preview"); press("Restore this version")
+        until("restored") { objects().map { it.id }.toSet() == then && objects().all { it.erased.isEmpty } }; toast("The note is back to that version"); press("Undo", 0); until("undone") { objects().size == 3 && objects().count { it.erased.count == 1 } == 2 }
+        assertTrue(runBlocking { store.history(tab.note.id) }.any { it.reason == HistoryPoint.Reason.BeforeRestore })
+    }
+
+    @Test fun `NAV-13 INK-9 Ctrl+Tab, Ctrl+W, zoom, and undo that belongs to each note`() = appTest {
+        note(); line(3000); val a = tab.note.id; val other = runBlocking { services.organizer.note("Second", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(other)) }; until("open") { tab.note.id == other && tab.note.pages.value.isNotEmpty() }; line(5000); until("written") { objects().size == 1 }
+        keys(Key.Tab, ctrl = true); until("first") { tab.note.id == a }; keys(Key.Z, ctrl = true); until("only here") { objects().isEmpty() }; keys(Key.Tab, ctrl = true); until("second") { tab.note.id == other }; assertEquals(1, objects().size)
+        val s = tab.controller.view.scale; test.onNodeWithTag("canvas").performMouseInput { moveTo(center) }; test.onNodeWithTag("window").performKeyInput { keyDown(Key.CtrlLeft) }; test.onNodeWithTag("canvas").performMouseInput { scroll(-3f) }; test.onNodeWithTag("window").performKeyInput { keyUp(Key.CtrlLeft) }; until("zoomed") { tab.controller.view.scale > s }
+        keys(Key.W, ctrl = true); until("closed") { model.nav.place == Place.Note(a) }
+    }
+
+    @Test fun `PERF-6 when saving fails the note stays in memory, the error opens, and trying again saves it`() = appTest {
+        note(); val broken = tab.note; line(3000); settled(); runBlocking { (store as app.notetaking.data.storage.SqlStore).breakWrites = true }
+        draw(0, 2000 to 5000, 5000 to 5000); test.waitUntil(timeoutMillis = 8000) { errors.shown.value != null }; assertContains(errors.shown.value!!.report.what, "couldn't be saved"); assertTrue(broken.hasUnsaved); assertEquals(2, objects().size, "It is still on the page")
+        (store as app.notetaking.data.storage.SqlStore).breakWrites = false; test.onNodeWithText("Try again").performClick(); until("saved") { !broken.hasUnsaved }; assertEquals(2, runBlocking { store.objects(broken.pages.value[0].id) }.count { it.isShown })
+    }
+}

@@ -40,13 +40,17 @@ class InkOutline(capacity: Int = 4096) {
         if (from == 0) { ax = x[0].toFloat(); ay = y[0].toFloat(); ar = w[0] / 2f }
         else { ax = (x[from - 1] + x[from]) / 2f; ay = (y[from - 1] + y[from]) / 2f; ar = (w[from - 1] + w[from]) / 4f }
         sample(ax, ay, ar, true)
-        for (i in from until to) {
-            val last = i == count - 1
-            val ex = if (last) x[i].toFloat() else (x[i] + x[i + 1]) / 2f
-            val ey = if (last) y[i].toFloat() else (y[i] + y[i + 1]) / 2f
-            val er = if (last) w[i] / 2f else (w[i] + w[i + 1]) / 4f
+        var i = from
+        while (i < to) {
+            // Seen from far away, neighbouring points fall together. Leaving some out changes nothing that is visible.
+            var j = i + 1
+            if (tolerance > SKIP_FROM) while (j < to - 1 && abs(x[j] - x[i]) + abs(y[j] - y[i]) < tolerance) j++
+            val last = j >= count
+            val ex = if (last) x[i].toFloat() else (x[i] + x[j]) / 2f
+            val ey = if (last) y[i].toFloat() else (y[i] + y[j]) / 2f
+            val er = if (last) w[i] / 2f else (w[i] + w[j]) / 4f
             curve(ax, ay, ar, x[i].toFloat(), y[i].toFloat(), w[i] / 2f, ex, ey, er, tolerance)
-            ax = ex; ay = ey; ar = er
+            ax = ex; ay = ey; ar = er; i = j
         }
         sample(ax, ay, ar, true)
         finish(sink, tolerance)
@@ -140,5 +144,6 @@ class InkOutline(capacity: Int = 4096) {
         /** 0.01 mm: far below what anyone can see, also when zoomed in. */
         const val DEFAULT_TOLERANCE = 1f
         private const val MIN_STEP = 0.5f
+        private const val SKIP_FROM = 4f
     }
 }

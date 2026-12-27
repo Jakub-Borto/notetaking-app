@@ -126,22 +126,30 @@ data class ObjectState(
     val lines: List<InkPoints> by lazy(LazyThreadSafetyMode.PUBLICATION) { inkPoints?.let(::listOf) ?: shape?.let(ShapeLibrary::lines) ?: emptyList() }
 
     /** Where a text box is and how wide, or where an image is. */
-    val box: IntRect? get() = shapeSet?.value?.box ?: content?.image?.rect ?: content?.text?.let { IntRect(it.x, it.y, it.x + it.width, it.y + textHeight(text.sorted.firstOrNull()?.value ?: it.text, it.width)) }
+    val box: IntRect? get() = shapeSet?.value?.box ?: content?.image?.rect ?: content?.text?.let { IntRect(it.x, it.y, it.x + it.width, it.y + if (it.height > 0) it.height else textHeight(text.sorted.firstOrNull()?.value ?: it.text, it.width)) }
 
     /** The box around it on the page. For text it is an estimate until the screen has measured it. */
     val bounds: IntRect by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        val own = box ?: lines.map { it.bounds }.reduceOrNull(IntRect::union) ?: IntRect(0, 0, 0, 0)
+        // Two versions of a text stand next to each other.
+        val versions = if (content?.text != null) text.sorted.size else 1
+        val own = box?.let { if (versions > 1) it.copy(x1 = it.x0 + (it.width + VERSION_GAP) * versions - VERSION_GAP) else it } ?: lines.map { it.bounds }.reduceOrNull(IntRect::union) ?: IntRect(0, 0, 0, 0)
         transform.bounds(own)
+    }
+
+    /** Where it lines up with other things: the middle of its outline, not the outer edge of the line. */
+    val snapBox: IntRect by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (shape == null) bounds else transform.bounds(IntRect(lines.minOf { it.x.min() }, lines.minOf { it.y.min() }, lines.maxOf { it.x.max() }, lines.maxOf { it.y.max() }))
     }
 
     override fun toString() = "Object $id${if (isDeleted) " deleted" else ""}"
 
     companion object {
         val DRAW_ORDER = compareBy<ObjectState>({ it.z }, { it.added?.time ?: 0 }, { it.id })
+        const val VERSION_GAP = 300
         /** A careful guess: letters are about half as wide as high, lines 1.4 times as high as the letters. */
         fun textHeight(t: RichText, width: Int): Int {
-            val perLine = maxOf(1, (width - 240) * 2 / t.size)
-            return t.text.split('\n').sumOf { maxOf(1, (it.length + perLine - 1) / perLine) } * t.size * 7 / 5 + 240
+            val perLine = maxOf(1, (width - 2 * TextBox.PAD_X) * 2 / t.size)
+            return t.text.split('\n').sumOf { maxOf(1, (it.length + perLine - 1) / perLine) } * t.size * 7 / 5 + 2 * TextBox.PAD_Y
         }
     }
 }

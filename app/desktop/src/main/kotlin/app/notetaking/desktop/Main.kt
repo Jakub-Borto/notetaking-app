@@ -55,7 +55,7 @@ fun main() {
             val model = remember {
                 val cores = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
                 val workers = Executors.newFixedThreadPool(cores) { r -> Thread(r, "drawing").apply { isDaemon = true; priority = 3 } }.asCoroutineDispatcher()
-                AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, FolderCache(File(folders.data, "cache"), Dispatchers.IO), workers = workers, workerCount = cores), CoroutineScope(scope.coroutineContext + SupervisorJob() + errors.handler("Something in the background failed.", "running a task")))
+                AppModel(Services(opened.store, Prefs(opened.store), errors, platform, platform, System::currentTimeMillis, HashedFiles(File(folders.data, "files"), Dispatchers.IO), FolderCache(File(folders.data, "cache"), Dispatchers.IO), workers = workers, workerCount = cores), CoroutineScope(scope.coroutineContext + SupervisorJob() + errors.handler("Something in the background failed.", "running a task")))
             }
             fun close() { model.run("The notes could not be saved before closing.", "closing the app") { if (model.saveEverything()) { model.close(); opened.store.close(); exitApplication() } } }
             Window(::close, state, title = APP_NAME, icon = null) {

@@ -50,7 +50,7 @@ fun SettingsScreen(m: AppModel) = Column {
 fun kotlinx.coroutines.CoroutineScope.launchUpdate(m: AppModel, change: (app.notetaking.application.DeviceSettings) -> app.notetaking.application.DeviceSettings): kotlinx.coroutines.Job = m.run("The setting could not be saved.", "changing a setting") { m.s.prefs.update(change); applySettings(m) }
 
 /** Settings that open notes use at once. */
-fun applySettings(m: AppModel) { val s = m.s.prefs.settings.value; for (t in m.tabs.values) { t.controller.sensitivity = s.pressure; t.controller.eraserSize = s.eraserSize } }
+fun applySettings(m: AppModel, tabs: Collection<NoteTab> = m.tabs.values) { val s = m.s.prefs.settings.value; for (t in tabs) t.controller.run { sensitivity = s.pressure; eraserSize = s.eraserSize; snapping = s.snap; coarseness = when (s.detail) { Detail.Sharpest -> 0f; Detail.Balanced -> .6f; Detail.Fastest -> 1.4f }; pen = s.pens.getOrElse(s.activePen) { s.pens[0] } } }
 
 val PEN_COLORS = listOf(0xFF1B2233, 0xFF2456D6, 0xFFD0342C, 0xFF1E8E4E, 0xFFE07B00, 0xFF8A3FD1, 0xFFD6338A, 0xFF0F8B9D, 0xFF7A5230, 0xFF6B7384).map { it.toInt() }
 

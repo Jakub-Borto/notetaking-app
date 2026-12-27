@@ -166,9 +166,11 @@ fun BoxScope.NoteOverlay(m: AppModel, tab: NoteTab, panels: NotePanels) {
     for (p in c.visiblePages()) if (p.page.type == PageType.Custom || p.page.type == PageType.Slide) key(p.page.id) { for (s in SIDES) Handle(m, tab, p, s) }
     c.resizing?.let { r -> val p = c.layout.find(r.page) ?: return@let; val x = c.originX(p) + (p.page.rect.x1 * v.scale).toFloat(); val y = c.originY(p) + (p.page.rect.y0 * v.scale).toFloat()
         Box(Modifier.offset { IntOffset(x.roundToInt() - 150.dp.roundToPx(), y.roundToInt() + 12.dp.roundToPx()) }.background(Colors.Sidebar, RoundedCornerShape(8.dp)).padding(11.dp, 6.dp).testTag("size-label")) { Label("${p.page.rect.width / 100} × ${p.page.rect.height / 100} mm", size = 15.sp, weight = FontWeight.SemiBold) } }
+    SelectionBar(m, tab); VersionMarks(m, tab); TextEditor(m, tab)
     // The buttons after the last page (PAGE-8).
     val density = LocalDensity.current; val w = with(density) { (21000 * v.scale).toFloat().toDp() }.coerceIn(240.dp, 880.dp)
     val left = c.width / 2f - with(density) { w.toPx() } / 2; val top = (c.layout.height * v.scale + v.y).toFloat() + with(density) { 28.dp.toPx() }
+    if (c.pull > .15f) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).background(if (c.pull >= 1f) Colors.Highlight else Colors.Card, RoundedCornerShape(20.dp)).padding(16.dp, 9.dp)) { Label(if (c.pull >= 1f) "Let go to add ${nextPageName(m, tab)}" else "Pull up to add ${nextPageName(m, tab)}", size = 15.sp, weight = FontWeight.SemiBold, color = if (c.pull >= 1f) Colors.OnHighlight else Colors.Text) }
     if (c.layout.pages.isEmpty()) EmptyNote(m, tab, panels)
     else if (top < c.height) Row(Modifier.offset { IntOffset(left.roundToInt(), top.roundToInt()) }.width(w), Arrangement.spacedBy(10.dp)) {
         DashedButton("Add ${nextPageName(m, tab)}", Icons.Plus, { addNextPage(m, tab) }, Modifier.weight(1f).height(82.dp).testTag("add-page"))

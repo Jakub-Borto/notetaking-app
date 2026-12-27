@@ -1,0 +1,42 @@
+package app.notetaking.domain.edit
+
+import app.notetaking.domain.geometry.IntRect
+import kotlin.math.*
+
+/** A thin line that shows what something is aligned with (OBJ-7). */
+data class Guide(val vertical: Boolean, val at: Int, val from: Int, val to: Int)
+
+class Snapped(val dx: Double, val dy: Double, val guides: List<Guide>)
+
+/**
+ * Pulls things to 45-degree angles and to the edges and centers of what is near. It only works within a small
+ * [distance], so every other place and angle stays possible.
+ */
+object Snap {
+    /** Moves a box so that one of its edges or its center lines up. [xs], [ys]: which of its own places may snap. */
+    fun box(x0: Double, y0: Double, x1: Double, y1: Double, targets: List<IntRect>, distance: Double, xs: DoubleArray = doubleArrayOf(x0, (x0 + x1) / 2, x1), ys: DoubleArray = doubleArrayOf(y0, (y0 + y1) / 2, y1)): Snapped {
+        var bestX = Double.NaN; var atX = 0; var bestY = Double.NaN; var atY = 0; var forX: IntRect? = null; var forY: IntRect? = null
+        for (t in targets) {
+            for (own in xs) for (at in intArrayOf(t.x0, t.centerX, t.x1)) { val d = at - own; if (abs(d) <= distance && (bestX.isNaN() || abs(d) < abs(bestX))) { bestX = d; atX = at; forX = t } }
+            for (own in ys) for (at in intArrayOf(t.y0, t.centerY, t.y1)) { val d = at - own; if (abs(d) <= distance && (bestY.isNaN() || abs(d) < abs(bestY))) { bestY = d; atY = at; forY = t } }
+        }
+        val dx = if (bestX.isNaN()) 0.0 else bestX; val dy = if (bestY.isNaN()) 0.0 else bestY
+        return Snapped(dx, dy, listOfNotNull(
+            forX?.let { Guide(true, atX, min(it.y0, floor(y0 + dy).toInt()), max(it.y1, ceil(y1 + dy).toInt())) },
+            forY?.let { Guide(false, atY, min(it.x0, floor(x0 + dx).toInt()), max(it.x1, ceil(x1 + dx).toInt())) },
+        ))
+    }
+
+    fun point(x: Double, y: Double, targets: List<IntRect>, distance: Double) = box(x, y, x, y, targets, distance, doubleArrayOf(x), doubleArrayOf(y))
+
+    /** The end of a line that starts at (x0, y0), turned to the next multiple of 45 degrees when it is close. */
+    fun line(x0: Double, y0: Double, x: Double, y: Double, distance: Double): Pair<Double, Double> {
+        val length = hypot(x - x0, y - y0); if (length == 0.0) return x to y
+        val angle = atan2(y - y0, x - x0); val step = PI / 4; val nearest = round(angle / step) * step
+        // Close means close on the screen, but never more than a few degrees.
+        if (abs(sin(angle - nearest)) * length > distance || abs(angle - nearest) > 0.09) return x to y
+        return x0 + length * cos(nearest) to y0 + length * sin(nearest)
+    }
+
+    fun angle(radians: Double): Double { val step = PI / 4; val nearest = round(radians / step) * step; return if (abs(radians - nearest) < 0.07) nearest else radians }
+}

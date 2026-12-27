@@ -30,10 +30,7 @@ class SimDevice(val name: String, val clock: () -> Long, val t: Tables = MemoryT
     fun redo(note: Id) = step(note, redo, undo, true)
     private fun step(note: Id, from: HashMap<Id, ArrayDeque<UndoStep>>, to: HashMap<Id, ArrayDeque<UndoStep>>, again: Boolean): Boolean {
         val s = from[note]?.removeLastOrNull() ?: return false
-        val pairs = s.drafts(t, again, clock())
-        val ops = maker.make(pairs.map { it.second }, newId())
-        pairs.zip(ops) { (p, _), op -> p.last = op.id }
-        made += ops; reducer.apply(ops)
+        s.run(t, again, clock()) { drafts -> maker.make(drafts, newId()).also { ops -> made += ops; reducer.apply(ops) } }
         to.getOrPut(note) { ArrayDeque() }.addLast(s)
         return true
     }

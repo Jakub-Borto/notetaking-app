@@ -15,6 +15,7 @@ import app.notetaking.domain.edit.*
 import app.notetaking.domain.geometry.IntRect
 import app.notetaking.domain.ink.*
 import app.notetaking.domain.model.*
+import app.notetaking.domain.model.Shape
 import kotlinx.coroutines.*
 import kotlin.math.*
 
@@ -40,6 +41,7 @@ sealed interface Tool {
     data object Lasso : Tool
     data object Text : Tool
     data class Place(val shape: String) : Tool
+    /** One of "My shapes" */ data class PlaceSaved(val id: Id, val objects: List<Content>) : Tool
 }
 
 /** Where the note is on the screen: `pixel = units · scale + x`. */
@@ -50,10 +52,12 @@ data class View(val scale: Double = 0.0, val x: Double = 0.0, val y: Double = 0.
  * It lives on the main thread and knows nothing about Android or Windows.
  */
 class NoteController(
-    val note: OpenNote, private val scope: CoroutineScope, workers: CoroutineDispatcher, workerCount: Int, private val errors: ErrorCenter,
+    val note: OpenNote, val scope: CoroutineScope, val workers: CoroutineDispatcher, workerCount: Int, private val errors: ErrorCenter,
     private val nowMs: () -> Long, val pictures: () -> PictureSource = { PictureSource.None }, val texts: () -> TextPainter? = { null },
 ) : TileContent {
     var density = 1f
+    /** Small pictures of the pages, for those that are not ready. */
+    var preview: (Id) -> androidx.compose.ui.graphics.ImageBitmap? = { null }
     var width = 0; private set
     var height = 0; private set
     var view by mutableStateOf(View()); private set
@@ -63,7 +67,11 @@ class NoteController(
     var isErasing by mutableStateOf(false); private set
     var eraserSize by mutableStateOf(500)
     var sensitivity = DEFAULT_SENSITIVITY
+    var snapping = true
+    /** Color and thickness of new shapes and lines. */
+    var pen = DEFAULT_PENS[0]
     var live: LiveInk? = null
+    val select = SelectionTool(this)
     var penIsDown = false; private set
     /** The page in the middle of the screen, starting at 0. */
     var currentPage by mutableStateOf(0); private set
@@ -86,6 +94,16 @@ class NoteController(
 
     override fun page(id: Id) = layout.find(id)?.page
     override fun objects(id: Id) = note.objects(id)
+
+    private var hidden = emptySet<Id>()
+    override fun isHidden(o: ObjectState) = o.id in hidden
+    /** Takes objects off the page while they are moved or edited. */
+    fun hide(page: Id, ids: Set<Id>) { val o = note.objects(page) ?: return; hidden = hidden + ids; for (i in ids) o[i]?.let { tiles.changed(page, it.bounds) } }
+    fun show(page: Id) { val before = hidden; hidden = emptySet(); val o = note.objects(page) ?: return; for (i in before) o[i]?.let { tiles.changed(page, it.bounds) } }
+    fun showAll() { hidden = emptySet(); for (p in layout.pages) tiles.changed(p.page.id, null) }
+
+    /** For everything that takes a moment. Errors open the pop-up. */
+    fun launch(what: String, doing: String, block: suspend CoroutineScope.() -> Unit) = scope.launch { try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { errors.report(e, what, doing) } }
 
     // ---- the view
 
@@ -145,7 +163,30 @@ class NoteController(
     private fun beforeMoving() { if (liveNumbers.isNotEmpty() || lastLive > 0) { live?.releaseNow(lastLive); liveNumbers.clear(); shownNumbers.clear(); lastLive = 0 } }
     private var lastLive = 0
 
-    fun panBy(dx: Float, dy: Float) { beforeMoving();  view = view.copy(x = view.x + dx, y = view.y + dy); clampView(); refresh(tiles.scale != view.scale) }
+    /** How much detail is left out while something moves fast, in pixels. */
+    var coarseness = 0f
+    private var calming: Job? = null
+    private fun moving(fast: Boolean) {
+        if (coarseness == 0f || !fast && tiles.coarse == 0f) return
+        tiles.coarse = coarseness
+        calming?.cancel(); calming = scope.launch { delay(90); tiles.coarse = 0f }
+    }
+
+    /** Returns how far the fingers went past the end of the note. */
+    fun panBy(dx: Float, dy: Float): Float {
+        beforeMoving(); moving(abs(dy) > 40 * density)
+        val wanted = view.y + dy
+        view = view.copy(x = view.x + dx, y = wanted); clampView(); refresh(tiles.scale != view.scale)
+        return if (dy < 0) (view.y - wanted).toFloat().coerceAtLeast(0f) else 0f
+    }
+
+    /** Pulling up past the end adds a page (PAGE-8). From 0 to 1, where 1 is far enough. */
+    var pull by mutableStateOf(0f); private set
+    var onPulled: () -> Unit = {}
+    fun pullBy(pixels: Float) { pull = (pull + pixels / (130 * density)).coerceIn(0f, 1.2f) }
+    /** The last page is as far up as it goes. */
+    val isAtEnd get() = layout.pages.isNotEmpty() && view.y <= height - BOTTOM * density - layout.height * view.scale + 2
+    fun endPull(calm: Boolean) { val enough = pull >= 1f && calm; pull = 0f; if (enough) onPulled() }
 
     fun fling(vx: Float, vy: Float) {
         stopMoving()
@@ -156,7 +197,7 @@ class NoteController(
     }
 
     fun zoomBy(factor: Float, atX: Float, atY: Float) {
-        beforeMoving()
+        beforeMoving(); moving(true)
         val s = (view.scale * factor).coerceIn(minScale, maxScale); val f = s / view.scale
         view = View(s, atX - (atX - view.x) * f, atY - (atY - view.y) * f)
         clampView(); refresh(true)
@@ -168,6 +209,8 @@ class NoteController(
     private fun sharpen() { sharpening?.cancel(); sharpening = scope.launch { delay(70); refresh(false) } }
 
     fun showPage(index: Int) {
+        // A page that was added just now belongs to the layout from here on.
+        if (resizing == null && layout.pages.map { it.page } != note.pages.value) relayout(note.pages.value)
         val p = layout.pages.getOrNull(index) ?: return
         stopMoving()
         view = view.copy(y = TOP * density - p.rect.y0 * view.scale); clampView(); refresh(false)
@@ -243,16 +286,21 @@ class NoteController(
         }
     }
 
-    private fun onChange(c: PageChange) { if (!quiet) tiles.changed(c.page, c.area, c.onTop) }
+    private fun onChange(c: PageChange) { if (!quiet) tiles.changed(c.page, c.area, c.onTop); select.refresh() }
+    /** A picture or slide can be drawn better now. */
+    fun pictureReady(file: String) { for (p in layout.pages) { if (p.page.slide?.file == file) tiles.changed(p.page.id, p.page.slide!!.rect); note.objects(p.page.id)?.all?.forEach { if (it.isShown && it.content?.image?.file?.hash == file) tiles.changed(p.page.id, it.bounds) } } }
 
     // ---- the pen
 
     /** The pen or mouse is above the page without touching it. */
+    /** Where the mouse or pen is, for pasting. */
+    var pointer: Pair<Float, Float>? = null; private set
     fun hover(x: Float, y: Float, button: Boolean) {
+        pointer = x to y
         if (penIsDown) return
         eraserAt = if (tool is Tool.Eraser || button) x to y else null
     }
-    fun hoverEnd() { if (!penIsDown) eraserAt = null }
+    fun hoverEnd() { pointer = null; if (!penIsDown) eraserAt = null }
 
     private var penPage: PlacedPage? = null
     private var buffer: StrokeBuffer? = null
@@ -281,7 +329,10 @@ class NoteController(
             eraserAt = null
             buffer = live?.begin(t.pen.color, view.scale, ox, oy)?.also { add(it, x, y, inkWidth(t.pen, pressure)) }
             live?.show(nanos)
-        }
+            stillX = x; stillY = y; stillSince = nanos; watchForShape()
+        } else if (t is Tool.Lasso) select.down(p.page.id, cx(x).toDouble(), cy(y).toDouble())
+        else if (t is Tool.Place || t is Tool.PlaceSaved) { val (sx, sy) = snapPoint(p.page.id, cx(x).toDouble(), cy(y).toDouble()); placing = Placing(p.page, sx, sy, sx, sy) }
+        else { downAt = x to y }
     }
 
     private fun add(b: StrokeBuffer, x: Float, y: Float, w: Float) {
@@ -293,38 +344,130 @@ class NoteController(
     fun penMove(x: Float, y: Float, pressure: Float) {
         if (!penIsDown) return
         val b = buffer
-        if (b != null) add(b, x, y, inkWidth((tool as Tool.Pen).pen, pressure))
+        if (quick != null) return
+        if (b != null) {
+            add(b, x, y, inkWidth((tool as Tool.Pen).pen, pressure))
+            // A hand is never completely still. A millimeter around the resting place still counts.
+            if (abs(x - stillX) + abs(y - stillY) > 5 * density) { stillX = x; stillY = y; stillSince = 0 }
+        }
+        else if (placing != null) movePlacing(cx(x).toDouble(), cy(y).toDouble())
+        else if (tool is Tool.Lasso && !erasingNow) select.move(cx(x).toDouble(), cy(y).toDouble())
         else if (erasingNow) { eraserAt = x to y; eraseTo(cx(x).toDouble(), cy(y).toDouble()) }
     }
 
-    fun clearGuess() { if (buffer != null) live?.clearGuess() }
+    fun clearGuess() { if (buffer != null && quick == null) live?.clearGuess() }
     fun penGuess(x: Float, y: Float) {
-        val b = buffer ?: return; if (b.size == 0) return
+        val b = buffer ?: return; if (b.size == 0 || quick != null) return
         val r = penPage!!.page.rect
         live?.guess(cx(x).toInt().coerceIn(r.x0, r.x1), cy(y).toInt().coerceIn(r.y0, r.y1), b.width[b.size - 1])
     }
-    fun penShow(nanos: Long) { if (buffer != null) live?.show(nanos) }
+    fun penShow(nanos: Long) { if (buffer != null && quick == null) { if (stillSince == 0L) stillSince = nanos; live?.show(nanos) } }
 
     fun penUp() {
         if (!penIsDown) return
-        val b = buffer; val p = penPage!!.page; val t = tool
-        if (b != null) {
+        val b = buffer; val p = penPage!!.page; val t = tool; val q = quick
+        if (b != null && q != null) addQuickShape(p, (t as Tool.Pen).pen, b.toPoints(), q)
+        else if (b != null) {
             val id = newId()
             // Remembered first: the tiles can be ready before addStroke returns.
             lastLive = live?.end() ?: 0; liveNumbers[id] = lastLive
             addStroke(p, id, (t as Tool.Pen).pen.color, b.toPoints())
         } else if (erasingNow) finishErasing()
+        else if (placing != null) finishPlacing()
+        else if (t is Tool.Lasso) select.up()
+        else downAt?.let { (x, y) -> press(x, y) }
         endPen()
     }
 
     fun penCancel() {
         if (!penIsDown) return
-        if (buffer != null) live?.cancel()
+        if (buffer != null && quick == null) live?.cancel()
+        select.cancel(); placing = null
         if (erased.isNotEmpty()) { val objects = note.objects(penPage!!.page.id); for ((o, _) in erased.values) { objects?.put(o); tiles.changed(o.page, o.bounds) }; erased.clear() }
         endPen()
     }
 
-    private fun endPen() { buffer = null; penPage = null; penIsDown = false; isErasing = false; erasingNow = false; if (tool !is Tool.Eraser) eraserAt = null; errors.setPenDown(false) }
+    private fun endPen() { quickWatch?.cancel(); quick = null; downAt = null; buffer = null; penPage = null; penIsDown = false; isErasing = false; erasingNow = false; if (tool !is Tool.Eraser) eraserAt = null; errors.setPenDown(false) }
+
+    // ---- quick shapes (INK-10): hold the pen still at the end
+
+    private var stillX = 0f; private var stillY = 0f; private var stillSince = 0L
+    private var quickWatch: Job? = null
+    /** The clean shape that replaces the stroke when the pen lifts. */
+    var quick by mutableStateOf<ObjectState?>(null); private set
+
+    private fun watchForShape() {
+        quickWatch?.cancel()
+        quickWatch = scope.launch {
+            while (true) {
+                delay(100)
+                val b = buffer ?: return@launch; val since = stillSince
+                if (since == 0L || System.nanoTime() - since < HOLD_NANOS || b.size < 2) continue
+                val r = app.notetaking.domain.shape.ShapeRecognizer.recognize(b.toPoints()) ?: return@launch
+                val t = tool as? Tool.Pen ?: return@launch
+                live?.cancel()
+                quick = preview(penPage!!.page, Shape(r.kind, r.corners, t.pen.color, t.pen.width), r.transform)
+                return@launch
+            }
+        }
+    }
+
+    /** An object that is only shown, not part of the note. */
+    private fun preview(p: PageState, s: Shape, m: app.notetaking.domain.geometry.Affine = app.notetaking.domain.geometry.Affine.IDENTITY) =
+        ObjectState("preview", p.note, p.id, Long.MAX_VALUE, Stamp(0, PREVIEW), Content(shape = s), Latest(m, Stamp(0, PREVIEW)))
+
+    /** First the stroke, then the shape instead of it: one undo brings back the original stroke. */
+    private fun addQuickShape(p: PageState, pen: PenSettings, points: InkPoints, q: ObjectState) {
+        val id = newId(); addStroke(p, id, pen.color, points)
+        val o = note.objects(p.id)?.get(id) ?: return
+        note.edit(listOf(Edits.delete(o), Draft(p.note, p.id, newId(), Change.ObjectAdd(nextZ(), q.content!!, q.transform, pageRect = p.rectOp))))
+    }
+
+    // ---- placing shapes (OBJ-4)
+
+    class Placing(val page: PageState, val x0: Double, val y0: Double, val x1: Double, val y1: Double)
+    var placing by mutableStateOf<Placing?>(null); private set
+
+    private fun snapPoint(page: Id, x: Double, y: Double): Pair<Double, Double> {
+        if (!snapping) return x to y
+        val s = Snap.point(x, y, select.targets(page), 8 * density / view.scale); select.guides = s.guides
+        return x + s.dx to y + s.dy
+    }
+    private fun movePlacing(x: Double, y: Double) {
+        val g = placing ?: return; var (ex, ey) = snapPoint(g.page.id, x, y); val kind = (tool as? Tool.Place)?.shape
+        if (snapping && kind in app.notetaking.domain.shape.ShapeLibrary.STRAIGHT && select.guides.isEmpty()) Snap.line(g.x0, g.y0, ex, ey, 12 * density / view.scale).let { ex = it.first; ey = it.second }
+        placing = Placing(g.page, g.x0, g.y0, ex, ey)
+    }
+
+    /** What is being placed right now, for the screen and at the end for the note. */
+    fun placed(g: Placing): List<ObjectState> = when (val t = tool) {
+        is Tool.Place -> { val k = app.notetaking.domain.shape.ShapeLibrary.kind(t.shape); if (k == null) emptyList() else listOf(preview(g.page, Shape(t.shape, app.notetaking.domain.shape.ShapeLibrary.place(k, g.x0.roundToInt(), g.y0.roundToInt(), g.x1.roundToInt(), g.y1.roundToInt()), pen.color, pen.width))) }
+        is Tool.PlaceSaved -> {
+            val made = t.objects.mapIndexed { i, o -> ObjectState("preview$i", g.page.note, g.page.id, i.toLong(), Stamp(0, PREVIEW), o) }
+            val b = made.map { it.bounds }.reduceOrNull(IntRect::union) ?: IntRect(0, 0, 1, 1); val w = g.x1 - g.x0; val h = g.y1 - g.y0
+            // Only pressed: its own size around that point. Dragged: as large as the drag, with its proportions.
+            val k = if (hypot(w, h) < 200) 1.0 else max(abs(w) / b.width.coerceAtLeast(1), abs(h) / b.height.coerceAtLeast(1))
+            val x = if (k == 1.0) g.x0 - b.width / 2.0 else min(g.x0, g.x0 + sign(w) * b.width * k); val y = if (k == 1.0) g.y0 - b.height / 2.0 else min(g.y0, g.y0 + sign(h) * b.height * k)
+            val m = app.notetaking.domain.geometry.Affine(k, 0.0, 0.0, k, x - b.x0 * k, y - b.y0 * k)
+            made.map { it.copy(move = Latest(m, Stamp(0, PREVIEW))) }
+        }
+        else -> emptyList()
+    }
+
+    private fun finishPlacing() {
+        val g = placing ?: return; placing = null; select.guides = emptyList()
+        val p = g.page
+        if (tool is Tool.Place && hypot(g.x1 - g.x0, g.y1 - g.y0) < 150) return
+        val drafts = placed(g).map { Draft(p.note, p.id, newId(), Change.ObjectAdd(nextZ(), it.content!!, it.transform, pageRect = p.rectOp)) }
+        note.edit(preparePage(p, max(g.y0, g.y1).toInt()) + drafts)
+    }
+
+    // ---- pressing with the text tool
+
+    private var downAt: Pair<Float, Float>? = null
+    /** Where the text tool was pressed: page, x and y in units. The screen opens the editor there. */
+    var onPress: (PageState, Double, Double) -> Unit = { _, _, _ -> }
+    fun press(x: Float, y: Float) { val p = layout.at(docX(x), docY(y)) ?: return; if (tool is Tool.Text) onPress(p.page, (docX(x) - p.x), (docY(y) - p.y)) }
 
     private var lastZ = 0L
     /** Later objects are drawn on top, also when both devices write at the same time. */
@@ -377,5 +520,5 @@ class NoteController(
     // Last in the class: this can start at once, and everything above must exist by then.
     init { scope.launch { note.pages.collect { relayout(it) } } }
 
-    companion object { /** The user prefers a light difference. */ const val DEFAULT_SENSITIVITY = 0.25f; private const val TOP = 22; private const val BOTTOM = 150; private val PREVIEW = OpId("preview", 0) }
+    companion object { /** The user prefers a light difference. */ const val DEFAULT_SENSITIVITY = 0.25f; private const val HOLD_NANOS = 480_000_000L; private const val TOP = 22; private const val BOTTOM = 150; private val PREVIEW = OpId("preview", 0) }
 }

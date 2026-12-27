@@ -18,7 +18,9 @@ fun App(m: AppModel) {
     val labels = remember { HoverLabels() }; val keyboard = remember { KeyboardUse() }
     CompositionLocalProvider(LocalHoverLabels provides labels, LocalKeyboardUse provides keyboard, LocalShowShortcuts provides !m.s.platform.isTablet) {
         AppTheme {
-            SystemBack(m.dialog != null || m.menu != null || m.foldersOpen || m.nav.place != Place.Home) { if (m.menu != null) m.menu = null else if (m.dialog != null) m.dialog = null else if (m.foldersOpen) m.foldersOpen = false else m.back() }
+            val fonts = figtree(); val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+            remember(resolver) { m.texts = app.notetaking.ui.canvas.ComposeTexts(resolver, fonts); 0 }
+            SystemBack(m.dialog != null || m.menu != null || m.foldersOpen || m.nav.place != Place.Home) { if (m.menu != null) m.menu = null else if (m.dialog != null) m.dialog = null else if (m.foldersOpen) m.foldersOpen = false else if (!m.stepOutOfTool()) m.back() }
             BoxWithConstraints(Modifier.fillMaxSize().background(Colors.Screen).noticeKeyboard(keyboard)) {
                 val narrow = maxWidth < 860.dp
                 CompositionLocalProvider(LocalNarrow provides narrow) {

@@ -144,7 +144,7 @@ fun ObjectState.currentContent(): Content {
     val newest = text.sorted.firstOrNull()?.value
     return when {
         c.shape != null -> c.copy(shape = shape)
-        c.text != null -> { val b = shapeSet?.value?.box; c.copy(text = TextBox(b?.x0 ?: c.text.x, b?.y0 ?: c.text.y, b?.width ?: c.text.width, newest ?: c.text.text)) }
+        c.text != null -> { val b = shapeSet?.value?.box; c.copy(text = TextBox(b?.x0 ?: c.text.x, b?.y0 ?: c.text.y, b?.width ?: c.text.width, newest ?: c.text.text, b?.height ?: c.text.height)) }
         c.image != null -> c.copy(image = c.image.copy(rect = box!!))
         else -> c
     }

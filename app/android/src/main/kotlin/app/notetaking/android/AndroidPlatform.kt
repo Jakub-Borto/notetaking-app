@@ -72,12 +72,15 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
     private val clipboard get() = context.getSystemService(ClipboardManager::class.java)
     override fun copyText(text: String) = clipboard.setPrimaryClip(ClipData.newPlainText("Text", text))
     override fun copy(text: String) = copyText(text)
-    override fun copyPicture(png: ByteArray) { val f = File(out, "clipboard.png"); f.writeAtomically(png); clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Picture", uri(f))) }
+    override fun copyPicture(png: ByteArray) { val f = File(out, "clipboard.png"); f.writeAtomically(png); clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, OWN, uri(f))) }
+    override val ownsClipboard get() = clipboard.primaryClipDescription?.label == OWN
     override suspend fun pastePicture(): PickedFile? {
         val c = clipboard.primaryClip ?: return null
         if (!c.description.hasMimeType("image/*")) return null
         return c.getItemAt(0)?.uri?.let { copyIn(it) }
     }
+
+    private companion object { const val OWN = "Picture from the notes app" }
 
     // ---- giving files to other apps
 

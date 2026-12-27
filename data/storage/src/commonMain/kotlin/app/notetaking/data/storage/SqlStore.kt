@@ -52,8 +52,12 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
 
     override suspend fun merge(ops: List<Op>): Changes = withContext(writing) { synchronized(lock) { maker.saw(ops) }; apply(ops, true) }
 
+    /** For tests: every write fails, like on a broken disk. */
+    @kotlin.concurrent.Volatile var breakWrites = false
+
     /** On the writer thread. */
     private fun apply(ops: List<Op>, fromOther: Boolean): Changes {
+        if (breakWrites) throw IllegalStateException("disk I/O error (test)")
         val changes = try {
             db.transactionWithResult<Changes> {
                 val c = reducer.apply(ops)
