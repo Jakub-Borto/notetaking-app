@@ -77,18 +77,21 @@ class StoreFiles(
         var count = 0
         try {
             val last = try { driver.long("SELECT max(rowid) FROM op") } catch (e: Exception) { return 0 }
-            fun read(a: Long, b: Long): List<Op> = driver.executeQuery(null, "SELECT device, seq, time, grp, note, page, target, kind, version, payload FROM op WHERE rowid BETWEEN $a AND $b", { c ->
-                val out = ArrayList<Op>()
-                while (c.next().value) out += Op(OpId(c.getString(0)!!, c.getLong(1)!!), c.getLong(2)!!, c.getString(3)!!, c.getString(4)!!, c.getString(6)!!, c.getLong(7)!!.toInt(), c.getBytes(9)!!, c.getLong(8)!!.toInt(), c.getString(5)!!)
+            fun read(a: Long, b: Long): Map<Long, Op> = driver.executeQuery(null, "SELECT rowid, device, seq, time, grp, note, page, target, kind, version, payload FROM op WHERE rowid BETWEEN $a AND $b", { c ->
+                val out = HashMap<Long, Op>()
+                while (c.next().value) out[c.getLong(0)!!] = Op(OpId(c.getString(1)!!, c.getLong(2)!!), c.getLong(3)!!, c.getString(4)!!, c.getString(5)!!, c.getString(7)!!, c.getLong(8)!!.toInt(), c.getBytes(10)!!, c.getLong(9)!!.toInt(), c.getString(6)!!).also { it.change }
                 app.cash.sqldelight.db.QueryResult.Value(out)
             }, 0).value
-            /** Halves a part until only the unreadable rows are left out. */
-            fun rescue(a: Long, b: Long) {
-                val ops = try { read(a, b).onEach { it.change } } catch (e: Exception) { if (a == b) return; val m = (a + b) / 2; rescue(a, m); rescue(m + 1, b); return }
-                count += runBlocking { into.merge(ops) }.ops.size
+            fun tryRead(a: Long, b: Long): Map<Long, Op> = try { read(a, b) } catch (e: Exception) { emptyMap() }
+            // On damaged pages a query can stop early without any error, so every row that is missing is looked up on its own.
+            var at = 1L; var misses = 0
+            while (at <= last || misses < 1000) {
+                val part = HashMap(tryRead(at, at + 499))
+                for (row in at until at + 500) if (row !in part) part += tryRead(row, row)
+                misses = if (part.isEmpty()) misses + 500 else 0
+                if (part.isNotEmpty()) count += runBlocking { into.merge(part.toSortedMap().values.toList()) }.ops.size
+                at += 500
             }
-            var at = 1L
-            while (at <= last) { rescue(at, minOf(last, at + 499)); at += 500 }
         } finally { driver.close() }
         return count
     }

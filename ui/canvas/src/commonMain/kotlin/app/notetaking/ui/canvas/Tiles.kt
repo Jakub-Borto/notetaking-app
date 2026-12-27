@@ -59,8 +59,8 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
     /** Tiles of the zoom before, shown until the new ones are ready. */
     private var old = HashMap<Key, Tile>(); private var oldScale = 0.0
     val fresh = ArrayList<Fresh>()
-    /** All written ink is in tiles that are on the screen. */
-    var onSettled: () -> Unit = {}
+    /** The tiles now contain this object, so the next frame shows it. */
+    var onShown: (ObjectState) -> Unit = {}
 
     private var wanted: List<Key> = emptyList(); private var visible = emptySet<Key>()
     private var running = 0
@@ -70,7 +70,7 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
     fun setScale(s: Double) {
         if (s == scale) return
         if (tiles.values.any { it.image != null }) { old = tiles; oldScale = scale }
-        tiles = HashMap(); scale = s; fresh.clear()
+        tiles = HashMap(); scale = s; val gone = fresh.toList(); fresh.clear(); for (f in gone) onShown(f.o)
         frame++
     }
 
@@ -116,13 +116,15 @@ class Tiles(private val content: TileContent, private val scope: CoroutineScope,
         if ((r.width + 1L) * (r.height + 1L) > tiles.size) { for (t in tiles.values) if (t.key.page == page && t.key.x in r.x0..r.x1 && t.key.y in r.y0..r.y1) mark(t) }
         else for (y in r.y0..r.y1) for (x in r.x0..r.x1) tiles[Key(page, x, y)]?.let(::mark)
         if (onTop != null) { fresh += Fresh(page, onTop, waiting); frame++; if (waiting.isEmpty()) settle() }
-        else fresh.removeAll { it.page == page && content.objects(page)?.get(it.o.id) !== it.o }
+        else fresh.filter { it.page == page && content.objects(page)?.get(it.o.id) !== it.o }.let { gone -> fresh.removeAll(gone.toSet()); for (f in gone) onShown(f.o) }
         work()
     }
 
     private fun settle() {
-        if (fresh.removeAll { it.waitFor.isEmpty() }) frame++
-        if (fresh.isEmpty()) onSettled()
+        val done = fresh.filter { it.waitFor.isEmpty() }
+        if (done.isEmpty()) return
+        fresh.removeAll(done.toSet()); frame++
+        for (f in done) onShown(f.o)
     }
 
     private fun work() {

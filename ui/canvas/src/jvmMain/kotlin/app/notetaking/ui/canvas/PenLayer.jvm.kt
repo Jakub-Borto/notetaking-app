@@ -19,9 +19,10 @@ private class FrameInk : LiveInk {
     override fun guess(x: Int, y: Int, width: Int) = Unit
     override fun show(eventNanos: Long) { sink.reset(); outline.build(buffer.x, buffer.y, buffer.width, buffer.size, 0, buffer.size, sink); frame++ }
     // The finished stroke is on the page in the same frame.
-    override fun end() { visible = false; frame++ }
-    override fun cancel() = end()
-    override fun clear() = Unit
+    override fun end(): Int { visible = false; frame++; return 0 }
+    override fun cancel() { end() }
+    override fun release(number: Int) = Unit
+    override fun releaseNow(number: Int) = Unit
 }
 
 @Composable

@@ -93,7 +93,11 @@ class SqlStoreTest {
         val r = t.files.open().let { o -> if (o.recovery != null) o else { val d = assertNotNull(o.store.findDamage()); o.store.close(); t.files.recover(d) } }
         val found = r.store.objects("p").map { it.id }.toSet()
         assertTrue((0 until 300).all { "before$it" in found }, "Everything from the backup is there")
-        assertTrue(found.count { it.startsWith("after") } > 150, "Rescued ${found.count { it.startsWith("after") }} of 300 that were newer than the backup")
+        // Row by row, everything that can still be read in the damaged file must have been rescued.
+        val old = JdbcConnections(File(t.folder, "damaged").walk().first { it.name == "notes.db" }).reader()
+        val readable = (1L..700L).mapNotNull { row -> try { old.strings("SELECT target FROM op WHERE rowid = $row AND length(payload) > 0").singleOrNull() } catch (e: java.sql.SQLException) { null } }.filter { it.startsWith("after") }.toSet()
+        old.close()
+        assertTrue(readable.isNotEmpty()); assertEquals(emptySet(), readable - found)
         assertNotEquals(device, r.store.device, "Old numbers must never be used again"); assertNull(r.store.findDamage())
         assertTrue(File(t.folder, "damaged").walk().any { it.name == "notes.db" }); r.store.close()
     }

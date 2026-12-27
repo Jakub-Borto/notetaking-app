@@ -6,7 +6,6 @@ import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import app.notetaking.application.OpenNote
 import app.notetaking.application.PageChange
 import app.notetaking.application.errors.ErrorCenter
@@ -26,9 +25,13 @@ interface LiveInk {
     fun clearGuess()
     fun guess(x: Int, y: Int, width: Int)
     fun show(eventNanos: Long)
-    fun end()
+    /** The pen lifted. The stroke stays visible. Returns its number. */
+    fun end(): Int
     fun cancel()
-    fun clear()
+    /** The next frame shows this stroke and all before it on the page. They can go as soon as that frame is really on the screen. */
+    fun release(number: Int)
+    /** The page is about to move: nothing may stay behind. */
+    fun releaseNow(number: Int)
 }
 
 sealed interface Tool {
@@ -76,7 +79,7 @@ class NoteController(
     private var quiet = false
 
     init {
-        tiles.onSettled = { scope.launch { withFrameNanos {}; withFrameNanos {}; if (tiles.fresh.isEmpty() && !penIsDown) live?.clear() } }
+        tiles.onShown = { o -> liveNumbers.remove(o.id)?.let { done -> shownNumbers += done; releaseShown() } }
         scope.launch { note.pages.collect { relayout(it) } }
     }
 
@@ -132,7 +135,17 @@ class NoteController(
     private var flinging: Job? = null
     fun stopMoving() { flinging?.cancel(); flinging = null }
 
-    fun panBy(dx: Float, dy: Float) { view = view.copy(x = view.x + dx, y = view.y + dy); clampView(); refresh(tiles.scale != view.scale) }
+    /** Strokes on the fast layer, by the object they became, and those whose tiles are ready. */
+    private val liveNumbers = LinkedHashMap<Id, Int>(); private val shownNumbers = ArrayList<Int>()
+    private fun releaseShown() {
+        // In order: a stroke can only go when all before it can.
+        val oldest = liveNumbers.values.minOrNull() ?: Int.MAX_VALUE
+        shownNumbers.filter { it < oldest }.maxOrNull()?.let { n -> live?.release(n); shownNumbers.removeAll { it <= n } }
+    }
+    private fun beforeMoving() { if (liveNumbers.isNotEmpty() || lastLive > 0) { live?.releaseNow(lastLive); liveNumbers.clear(); shownNumbers.clear(); lastLive = 0 } }
+    private var lastLive = 0
+
+    fun panBy(dx: Float, dy: Float) { beforeMoving();  view = view.copy(x = view.x + dx, y = view.y + dy); clampView(); refresh(tiles.scale != view.scale) }
 
     fun fling(vx: Float, vy: Float) {
         stopMoving()
@@ -143,6 +156,7 @@ class NoteController(
     }
 
     fun zoomBy(factor: Float, atX: Float, atY: Float) {
+        beforeMoving()
         val s = (view.scale * factor).coerceIn(minScale, maxScale); val f = s / view.scale
         view = View(s, atX - (atX - view.x) * f, atY - (atY - view.y) * f)
         clampView(); refresh(true)
@@ -262,8 +276,10 @@ class NoteController(
         if (!penIsDown) return
         val b = buffer; val p = penPage!!.page; val t = tool
         if (b != null) {
-            live?.end()
-            if (b.size > 0) addStroke(p, (t as Tool.Pen).pen.color, b.toPoints()) else live?.cancel()
+            val id = newId()
+            // Remembered first: the tiles can be ready before addStroke returns.
+            lastLive = live?.end() ?: 0; liveNumbers[id] = lastLive
+            addStroke(p, id, (t as Tool.Pen).pen.color, b.toPoints())
         } else if (erasingNow) finishErasing()
         endPen()
     }
@@ -281,9 +297,9 @@ class NoteController(
     /** Later objects are drawn on top, also when both devices write at the same time. */
     fun nextZ(): Long { lastZ = max(lastZ + 1, nowMs() * 1000); return lastZ }
 
-    private fun addStroke(p: PageState, color: Int, points: InkPoints) {
+    private fun addStroke(p: PageState, id: Id, color: Int, points: InkPoints) {
         val ink = Content(ink = Ink(color, Bytes(InkCodec.encode(points)), nowMs()))
-        note.edit(preparePage(p, points.bounds.y1) + Draft(p.note, p.id, newId(), Change.ObjectAdd(nextZ(), ink, pageRect = p.rectOp)))
+        note.edit(preparePage(p, points.bounds.y1) + Draft(p.note, p.id, id, Change.ObjectAdd(nextZ(), ink, pageRect = p.rectOp)))
     }
 
     /** Endless pages grow while writing, and a size that came from the other device's writing is kept. */

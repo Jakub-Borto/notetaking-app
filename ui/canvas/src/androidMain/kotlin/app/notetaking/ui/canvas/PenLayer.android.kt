@@ -53,7 +53,16 @@ private class PenView(context: Context, timing: (Float) -> Unit, errors: (Throwa
     override fun show(eventNanos: Long) = front.show(eventNanos)
     override fun end() = front.end()
     override fun cancel() = front.cancel()
-    override fun clear() = front.clear()
+    override fun releaseNow(number: Int) = front.release(number)
+    /**
+     * A frame that is drawn is not on the screen yet: it still waits for the graphics chip and for the display, which
+     * takes one to three more frames. Letting go earlier made strokes disappear for a moment. Both layers show exactly
+     * the same, so waiting longer is invisible.
+     */
+    override fun release(number: Int) {
+        viewTreeObserver.registerFrameCommitCallback { post { postDelayed({ front.release(number) }, 60) } }
+        rootView.invalidate()
+    }
 
     // ---- input
 
