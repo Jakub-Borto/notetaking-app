@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 /** Everything the screens use, put together by each app. */
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
-    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
+    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
@@ -84,6 +84,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         run("An interrupted recording could not be saved.", "saving an interrupted recording") { rescueRecordings(this@AppModel)
         }
         run("A message about syncing could not be shown.", "showing what a sync brought") { s.sync.notices.collect { showNotice(this@AppModel, it) } }
+        run("A message about quick sync could not be shown.", "watching quick sync") { watchQuickSync(this@AppModel) }
         run("The bin could not be cleaned up.", "deleting old things from the bin") {
             // Only after a complete sync is it certain that nothing new is waiting for something in the bin.
             var day = 0L; s.sync.state.collect { val today = s.nowMs() / 86_400_000; if (it is SyncState.UpToDate && today != day && ready) { day = today; if (s.bin.purgeOld() > 0) refreshBin() } }
@@ -117,6 +118,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         errors.screen = when (p) { is Place.Inside -> "${library[p.id]?.type ?: "Folder"} ${p.id.take(8)}"; is Place.Note -> "Note ${p.id.take(8)}"; else -> p.toString() }
         errors.event("open ${errors.screen}")
         s.sync.entered((p as? Place.Inside)?.id ?: (p as? Place.Note)?.id)
+        s.quick.opened((p as? Place.Note)?.id)
     }
 
     /** The user has come back to the app: look for changes to what is on the screen (SYNC-3). */

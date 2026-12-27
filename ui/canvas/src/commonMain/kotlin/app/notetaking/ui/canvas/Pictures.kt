@@ -65,3 +65,6 @@ class Pictures(private val files: () -> FileStore?, private val slides: () -> Sl
 
     private companion object { const val LIMIT = 220_000_000L }
 }
+
+/** The colors of a small picture as numbers. */
+expect fun pixelsOf(image: ImageBitmap): app.notetaking.application.Pixels

@@ -19,8 +19,8 @@ class NoFiles : FileStore {
 
 /** A device with the real sync engine. */
 class SyncDevice(name: String, remote: Remote, val scope: CoroutineScope, private val clock: () -> Long, limits: OneDriveSync.Limits = QUIET, files: FileStore = NoFiles(), val d: SimDevice = SimDevice(name, clock)) {
-    val store = MemoryStore(d); val errors = ArrayList<Throwable>(); val prefs = Prefs(store)
-    val sync = OneDriveSync(store, files, remote, { true }, prefs, scope, System.getProperty("java.io.tmpdir"), { "Device $name" }, "1", clock, { e, _ -> errors += e }, limits = limits)
+    val store = MemoryStore(d); val errors = ArrayList<Throwable>();
+    val sync = OneDriveSync(store, files, remote, { true }, scope, System.getProperty("java.io.tmpdir"), { "Device $name" }, "1", clock, { e, _ -> errors += e }, limits = limits)
     suspend fun sync(place: Id? = null): SyncResult { store.changed(); return sync.sync(place).also { errors.firstOrNull()?.let { e -> throw e } } }
     companion object { /** No automatic rounds. */ val QUIET = OneDriveSync.Limits(retryMs = 100_000_000, quietMs = 100_000_000, latestMs = 200_000_000) }
 }

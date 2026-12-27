@@ -42,6 +42,8 @@ fun SettingsScreen(m: AppModel) = Column {
             }
             SettingRow("Keys and IDs", if (id.isEmpty()) "The Microsoft app ID is missing" else "Microsoft app ID added. Encrypted on this device") { AppButton(if (id.isEmpty()) "Add" else "Edit", { keysDialog(m, a) }) }
         }
+        val peers by m.s.quick.peers.collectAsState(); val quick by m.s.quick.state.collectAsState()
+        SettingRow("Paired devices", if (peers.isEmpty()) "None. Quick sync needs a paired device" else "${peers.joinToString { it.name }}. Quick sync: ${quickText(quick).replaceFirstChar { it.lowercase() }}") { AppButton(if (peers.isEmpty()) "Pair new" else "Manage", { if (peers.isEmpty()) pairDialog(m) else pairedDevicesDialog(m) }) }
         SettingRow("Pens and S Pen button", "${plural(settings.pens.size, "saved pen")}. Holding the button erases") { AppButton("Edit", { pensDialog(m) }) }
         SettingRow("Drawing detail", "How much is simplified when you zoom out or scroll fast") {
             Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))

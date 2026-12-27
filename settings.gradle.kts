@@ -13,15 +13,5 @@ dependencyResolutionManagement {
 rootProject.name = "notetaking-app"
 
 include(
-    ":core:domain", ":core:application", ":data:files", ":ui:design", ":ui:canvas", ":app:pentest", ":testkit", ":data:storage", ":ui:screens", ":app:desktop", ":app:android", ":data:pdf", ":data:secrets", ":data:onedrive", ":data:update", ":data:recording",
+    ":core:domain", ":core:application", ":data:files", ":ui:design", ":ui:canvas", ":app:pentest", ":testkit", ":data:storage", ":ui:screens", ":app:desktop", ":app:android", ":data:pdf", ":data:secrets", ":data:onedrive", ":data:update", ":data:recording", ":data:quicksync",
 )
-/* later
-include(
-    ":core:domain", ":core:application",
-    ":data:storage", ":data:files", ":data:onedrive", ":data:quicksync", ":data:pdf",
-    ":data:recording", ":data:secrets", ":data:update",
-    ":ui:design", ":ui:canvas", ":ui:screens",
-    ":app:android", ":app:desktop", ":app:pentest",
-    ":testkit",
-)
-*/

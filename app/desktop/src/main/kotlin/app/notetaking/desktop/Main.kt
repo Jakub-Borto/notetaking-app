@@ -8,12 +8,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import app.notetaking.application.NoUpdates
 import app.notetaking.application.Prefs
+import app.notetaking.application.QuickState
 import app.notetaking.application.errors.APP_NAME
 import app.notetaking.application.errors.AppInfo
 import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.data.files.*
 import app.notetaking.data.onedrive.*
 import app.notetaking.data.pdf.PdfBoxTools
+import app.notetaking.data.quicksync.DirectSync
 import app.notetaking.data.recording.LaptopAudio
 import app.notetaking.data.secrets.windowsSecrets
 import app.notetaking.data.storage.JdbcConnections
@@ -83,10 +85,12 @@ fun main() {
                     val installer = WindowsInstaller(v, folders.data, NotesDb.Schema.version.toInt(), { files.updateBackup(opened.store, "before-update") }) { restart = it }
                     Updater(version, System.getProperty("app.build", "0").toInt(), url, http, File(folders.data, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }
                 } }
-                val sync = oneDrive(opened.store, store, prefs, account, tasks, folders.tmp.path, { "Windows laptop" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> model.scope.launch { model.fileArrived(f) } }
+                val sync = oneDrive(opened.store, store, account, tasks, folders.tmp.path, { "Windows laptop" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> model.scope.launch { model.fileArrived(f) } }
+                val quick = DirectSync(opened.store, store, secrets, prefs, tasks, false, "Windows laptop", folders.tmp.path, { f -> model.scope.launch { model.fileArrived(f) } }, { errors.report(it, "Quick sync stopped.", "syncing directly", "Your notes are safe, and OneDrive syncs as usual.") })
+                sync.directly = { quick.state.value is QuickState.Connected }
                 model = AppModel(Services(opened.store, prefs, errors, platform, platform, System::currentTimeMillis, store,
-                    PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("segoeui.ttf", "seguisym.ttf").map { File(System.getenv("WINDIR") ?: "C:/Windows", "Fonts/$it") }.filter { it.exists() }, ::asPng), folders.tmp.path, FolderCache(File(folders.data, "cache"), Dispatchers.IO), sync, updates ?: NoUpdates, folders.inOneDrive(), LaptopAudio(folders.tmp), FilePacker(folders.tmp, Dispatchers.IO), workers, cores), CoroutineScope(scope.coroutineContext + SupervisorJob() + errors.handler("Something in the background failed.", "running a task")))
-                sync.start()
+                    PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("segoeui.ttf", "seguisym.ttf").map { File(System.getenv("WINDIR") ?: "C:/Windows", "Fonts/$it") }.filter { it.exists() }, ::asPng), folders.tmp.path, FolderCache(File(folders.data, "cache"), Dispatchers.IO), sync, updates ?: NoUpdates, folders.inOneDrive(), LaptopAudio(folders.tmp), FilePacker(folders.tmp, Dispatchers.IO), quick, workers, cores), CoroutineScope(scope.coroutineContext + SupervisorJob() + errors.handler("Something in the background failed.", "running a task")))
+                sync.start(); quick.start(); quick.inUse(true)
                 if (fake != null && !account.isConnected.value) tasks.launch { account.setClientId("11111111-2222-3333-4444-555555555555"); account.signIn() }
                 model
             }

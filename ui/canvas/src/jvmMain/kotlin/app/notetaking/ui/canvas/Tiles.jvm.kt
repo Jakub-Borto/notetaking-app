@@ -28,3 +28,5 @@ actual fun decodePicture(path: String, maxSide: Int): ImageBitmap? {
 }
 
 actual fun pictureSize(path: String): androidx.compose.ui.unit.IntSize? = open(path)?.let { i -> androidx.compose.ui.unit.IntSize(i.width, i.height).also { i.close() } }
+
+actual fun pixelsOf(image: ImageBitmap) = app.notetaking.application.Pixels(image.width, image.height, IntArray(image.width * image.height).also { image.readPixels(it) })

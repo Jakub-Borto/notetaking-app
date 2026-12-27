@@ -28,3 +28,9 @@ actual fun pictureSize(path: String): androidx.compose.ui.unit.IntSize? {
     } catch (e: android.graphics.ImageDecoder.DecodeException) { return null }
     return size
 }
+
+actual fun pixelsOf(image: ImageBitmap): app.notetaking.application.Pixels {
+    // Pictures for the screen live in graphics memory and cannot be read there.
+    val b = image.asAndroidBitmap().let { if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+    return app.notetaking.application.Pixels(b.width, b.height, IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) })
+}

@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":data:onedrive"))
     implementation(project(":data:update"))
     implementation(project(":data:recording"))
+    implementation(project(":data:quicksync"))
     testImplementation(kotlin("test"))
     implementation(libs.ktor.client.java)
     implementation(libs.compose.foundation)

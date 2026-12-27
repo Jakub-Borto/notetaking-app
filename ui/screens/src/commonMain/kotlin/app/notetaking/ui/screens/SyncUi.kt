@@ -51,6 +51,7 @@ fun statusDialog(m: AppModel): Unit = m.show { close ->
     AppDialog("Where your notes are", close, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
         val unsaved = m.tabs.values.filter { it.note.hasUnsaved }.mapNotNull { m.library.all[it.note.id]?.name }
         InfoRow("This device", if (unsaved.isEmpty()) "Everything is saved" else "Still saving: ${unsaved.joinToString()}")
+        val quick by m.s.quick.state.collectAsState(); if (quick != QuickState.Off && quick != QuickState.NotPaired) InfoRow("Quick sync", quickText(quick))
         InfoRow("OneDrive", when (val x = sync) {
             SyncState.NotConnected -> "Not connected. Your notes are only on this device."
             is SyncState.Waiting -> "${plural(x.changes, "change")} waiting to upload"
@@ -84,7 +85,7 @@ fun oneDriveDialog(m: AppModel, a: CloudAccount): Unit = m.show { close ->
         AppButton("Sign out", { close(); signOutDialog(m, a) })
         if ((state as? SyncState.Failed)?.needsSignIn == true) AppButton("Sign in again", { close(); connectOneDrive(m, a) }, kind = ButtonKind.Primary) else AppButton("Done", close, kind = ButtonKind.Primary)
     }) {
-        Label("Connected with your Microsoft account. Changes upload ${if (settings.quickSync) "every 5 minutes while quick sync is on" else "30 seconds after you stop writing"}.", lineHeight = 24.sp)
+        Label("Connected with your Microsoft account. Changes upload ${if (m.s.quick.state.value is QuickState.Connected) "every 5 minutes while quick sync is connected" else "30 seconds after you stop writing"}.", lineHeight = 24.sp)
         if (devices.isNotEmpty()) Column {
             Label("Other devices", weight = FontWeight.Bold)
             for (d in devices) { Line(); Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), Arrangement.spacedBy(12.dp), androidx.compose.ui.Alignment.CenterVertically) {

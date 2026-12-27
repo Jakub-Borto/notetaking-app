@@ -24,7 +24,7 @@ import kotlin.math.min
  * ```
  */
 class OneDriveSync(
-    private val store: Store, private val files: FileStore, private val remote: Remote, private val signedIn: () -> Boolean, private val prefs: Prefs, private val scope: CoroutineScope,
+    private val store: Store, private val files: FileStore, private val remote: Remote, private val signedIn: () -> Boolean, private val scope: CoroutineScope,
     private val tmp: String, private val deviceName: () -> String, private val appVersion: String, private val nowMs: () -> Long, private val onError: (Throwable, String) -> Unit, private val onFile: (String) -> Unit = {}, private val limits: Limits = Limits(),
 ) : SyncControl {
     /** Smaller in tests. */
@@ -32,6 +32,8 @@ class OneDriveSync(
 
     override val state = MutableStateFlow<SyncState>(SyncState.NotConnected)
     override val notices = MutableSharedFlow<SyncNotice>(extraBufferCapacity = 20)
+    /** Quick sync is connected right now. When it is only switched on, OneDrive keeps its normal pace (QS-8). */
+    var directly: () -> Boolean = { false }
     override val devices = MutableStateFlow<List<OtherDevice>>(emptyList())
     override val lastSyncMs = MutableStateFlow(0L)
     override var account: CloudAccount? = null
@@ -58,7 +60,7 @@ class OneDriveSync(
         val now = nowMs(); if (firstChange == 0L) firstChange = now; lastChange = now
         if (state.value !is SyncState.Downloading && state.value != SyncState.Uploading && state.value != SyncState.Offline) state.value = SyncState.Waiting(ownLeft().toInt().coerceAtLeast(1))
         // Half a minute of quiet, but never later than two minutes after the first change. With quick sync on, OneDrive is only the backup.
-        val wait = if (atOnce) 1500 else if (prefs.settings.value.quickSync) limits.quickLatestMs - (now - firstChange) else min(limits.quietMs, limits.latestMs - (now - firstChange))
+        val wait = if (atOnce) 1500 else if (directly()) limits.quickLatestMs - (now - firstChange) else min(limits.quietMs, limits.latestMs - (now - firstChange))
         background(wait.coerceAtLeast(0))
     }
 

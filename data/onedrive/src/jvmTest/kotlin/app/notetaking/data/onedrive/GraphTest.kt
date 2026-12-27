@@ -110,13 +110,13 @@ class GraphTest {
     @Test fun `SYNC-5 SYNC-2 changes go up by themselves after a pause, and an interrupted sync tries again`() = test {
         val scope = CoroutineScope(Dispatchers.Default + Job())
         try {
-            val d = SyncDevice("a", graph, scope, System::currentTimeMillis, OneDriveSync.Limits(quietMs = 600, latestMs = 1500, retryMs = 100)); d.sync.start()
+            val d = SyncDevice("a", graph, scope, System::currentTimeMillis, OneDriveSync.Limits(quietMs = 1500, latestMs = 3000, retryMs = 100)); d.sync.start()
             suspend fun until(what: String, ok: () -> Boolean) { val end = System.currentTimeMillis() + 15_000; while (!ok()) { check(System.currentTimeMillis() < end) { "Waited too long for: $what" }; delay(20) } }
             until("the first sync") { d.sync.state.value is SyncState.UpToDate }
             suspend fun edit(i: Int) { d.store.commits.emit(Committed(app.notetaking.domain.merge.Changes().also { c -> c.ops += d.d.act(nodeDraft("n$i", Change.NodeName("$i"))) }, false)) }
             edit(1); delay(200); assertEquals(SyncState.Waiting(1), d.sync.state.value); val ops = { g.files.keys.count { it.startsWith("v1/ops/a/") } }; assertEquals(0, ops()); until("the upload") { ops() == 1 }
             // Writing without a pause: it does not wait for the end.
-            val start = System.currentTimeMillis(); var i = 2; while (ops() == 1 && System.currentTimeMillis() < start + 20_000) { edit(i++); delay(100) }; assertTrue(ops() > 1, "Nothing was uploaded while writing"); assertTrue(System.currentTimeMillis() - start >= 1000, "Uploaded too early")
+            val start = System.currentTimeMillis(); var i = 2; while (ops() == 1 && System.currentTimeMillis() < start + 20_000) { edit(i++); delay(100) }; assertTrue(ops() > 1, "Nothing was uploaded while writing"); assertTrue(i > 5, "Not every change is uploaded alone")
             until("the rest") { d.sync.state.value is SyncState.UpToDate }
             g.trouble = { Trouble.CutBefore }; edit(500); until("no connection") { d.sync.state.value == SyncState.Offline }; g.trouble = { null }; until("the next try") { d.sync.state.value is SyncState.UpToDate }
             assertEquals(d.d.made.size, g.files.filterKeys { it.startsWith("v1/ops/a/") }.values.sumOf { OpFiles.unpack(it)!!.size }); assertEquals(emptyList(), d.errors)

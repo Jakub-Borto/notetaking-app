@@ -43,6 +43,7 @@ dependencies {
     implementation(project(":data:onedrive"))
     implementation(project(":data:update"))
     implementation(project(":data:recording"))
+    implementation(project(":data:quicksync"))
     implementation(libs.ktor.client.okhttp)
     implementation(libs.msal.android)
     implementation(libs.pdfbox.android)

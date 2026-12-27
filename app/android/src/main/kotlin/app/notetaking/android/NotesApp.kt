@@ -5,11 +5,13 @@ import android.os.Build
 import android.os.Looper
 import app.notetaking.application.NoUpdates
 import app.notetaking.application.Prefs
+import app.notetaking.application.QuickState
 import app.notetaking.application.errors.AppInfo
 import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.data.files.*
 import app.notetaking.data.onedrive.*
 import app.notetaking.data.pdf.PdfBoxTools
+import app.notetaking.data.quicksync.DirectSync
 import app.notetaking.data.recording.TabletAudio
 import app.notetaking.data.secrets.androidSecrets
 import app.notetaking.data.storage.AndroidConnections
@@ -79,11 +81,13 @@ class NotesApp : Application() {
             val installer = ApkInstaller(this, { platform.current }) { files.updateBackup(opened.store, "before-update") }
             Updater(version, BuildConfig.VERSION_CODE, url, HttpClient(OkHttp), File(cacheDir, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }
         }
-        val sync = oneDrive(opened.store, store, prefs, account, tasks, File(filesDir, "tmp").path, { "Tablet" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> m.scope.launch { m.fileArrived(f) } }
+        val sync = oneDrive(opened.store, store, account, tasks, File(filesDir, "tmp").path, { "Tablet" }, version, System::currentTimeMillis, { e, doing -> errors.report(e, "The sync stopped unexpectedly.", doing, "Your notes are safe on this device.") }) { f -> m.scope.launch { m.fileArrived(f) } }
+        val quick = DirectSync(opened.store, store, secrets, prefs, tasks, true, "Tablet", File(filesDir, "tmp").path, { f -> m.scope.launch { m.fileArrived(f) } }, { errors.report(it, "Quick sync stopped.", "syncing directly", "Your notes are safe, and OneDrive syncs as usual.") })
+        sync.directly = { quick.state.value is QuickState.Connected }
         m = AppModel(Services(opened.store, prefs, errors, platform, platform, System::currentTimeMillis, store,
-            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), sync, updates ?: NoUpdates, null, audio, FilePacker(File(filesDir, "tmp"), Dispatchers.IO), workers, cores), scope)
+            PdfBoxTools(Dispatchers.IO, ::fontFile, listOf("NotoSansMath-Regular.ttf", "Roboto-Regular.ttf", "RobotoStatic-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf").map { File("/system/fonts", it) }.filter { it.exists() }, ::asPng), File(filesDir, "tmp").path, FolderCache(File(cacheDir, "previews"), Dispatchers.IO), sync, updates ?: NoUpdates, null, audio, FilePacker(File(filesDir, "tmp"), Dispatchers.IO), quick, workers, cores), scope)
         model = m
-        m.start(); sync.start()
+        m.start(); sync.start(); quick.start(); quick.inUse(true)
         opened.recovery?.let { r -> errors.report(IllegalStateException("Damaged database: ${r.cause}. Restored from ${r.backup ?: "nothing"}, rescued ${r.rescued} operations, damaged file kept in ${r.keptIn}"), "The file with your notes was damaged.", "opening the database", "Everything that could be read was brought back. The damaged file was kept.") }
         m.run("The backup could not be made.", "making the daily backup") { delay(5000); files.dailyBackup(opened.store); opened.store.findDamage()?.let { throw IllegalStateException("Damaged database: $it") } }
         return m
