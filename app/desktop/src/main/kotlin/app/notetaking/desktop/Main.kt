@@ -28,6 +28,7 @@ import app.notetaking.ui.screens.AppModel
 import app.notetaking.ui.screens.Services
 import app.notetaking.ui.screens.asPng
 import app.notetaking.ui.screens.fontFile
+import app.notetaking.ui.screens.mayClose
 import app.notetaking.ui.screens.updateFailedDialog
 import io.ktor.client.*
 import io.ktor.client.engine.java.*
@@ -115,7 +116,7 @@ fun main() {
                 }
                 RestartWindow(r.version); return@CompositionLocalProvider
             }
-            Window(::close, state, visible, title = APP_NAME, icon = icon) {
+            Window({ if (mayClose(model, ::close)) close() }, state, visible, title = APP_NAME, icon = icon) {
                 window.minimumSize = Dimension(560, 480); remember { StartTimes.mark("window is there") }
                 platform.window = window
                 DisposableEffect(Unit) { val l = object : java.awt.event.WindowAdapter() { override fun windowActivated(e: java.awt.event.WindowEvent) = model.cameBack() }; window.addWindowListener(l); onDispose { window.removeWindowListener(l) } }

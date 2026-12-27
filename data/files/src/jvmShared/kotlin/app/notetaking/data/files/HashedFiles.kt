@@ -13,17 +13,19 @@ import java.security.MessageDigest
 class HashedFiles(private val folder: File, private val io: CoroutineDispatcher) : FileStore {
     private fun place(hash: String): File { require(hash.length == 64 && hash.all { it in '0'..'9' || it in 'a'..'f' }) { "Not a file name: $hash" }; return File(File(folder, hash.take(2)), hash) }
 
-    private fun hash(f: File): String {
-        val d = MessageDigest.getInstance("SHA-256"); val b = ByteArray(1 shl 16)
-        f.inputStream().use { while (true) { val n = it.read(b); if (n < 0) break; d.update(b, 0, n) } }
+    private fun hash(f: File, read: (Long) -> Unit = {}): String {
+        val d = MessageDigest.getInstance("SHA-256"); val b = ByteArray(1 shl 16); var at = 0L
+        f.inputStream().use { while (true) { val n = it.read(b); if (n < 0) break; d.update(b, 0, n); at += n; read(at) } }
         return d.digest().joinToString("") { "%02x".format(it) }
     }
 
-    override suspend fun add(path: String, extension: String) = withContext(io) {
+    override suspend fun add(path: String, extension: String, progress: (Float) -> Unit) = withContext(io) {
         val from = File(path); val part = File(folder, "add-${System.nanoTime()}")
-        part.writeAtomically { out -> from.inputStream().use { it.copyTo(out, 1 shl 16) } }
+        // Copying is one half and reading it again the other.
+        val both = 2f * from.length().coerceAtLeast(1); var at = 0L
+        part.writeAtomically { out -> from.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n); at += n; progress(at / both) } } }
         // The hash of the copy, not of the original: that is what will be read later.
-        val h = hash(part); move(part, place(h))
+        val h = hash(part) { progress((at + it) / both) }; move(part, place(h))
         FileRef(h, place(h).length(), extension.lowercase())
     }
 

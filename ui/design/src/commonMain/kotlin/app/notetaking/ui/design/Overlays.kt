@@ -35,6 +35,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.notetaking.application.errors.ErrorCenter
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -166,11 +169,32 @@ fun PopMenu(anchor: Rect, items: List<MenuItem>, onClose: () -> Unit) {
 
 /** A short message at the bottom, optionally with one action such as "Undo". */
 class Toasts {
-    /** [busy]: something is still going on. It stays until it is replaced, with a sign that turns. */
-    class Toast(val text: String, val action: String?, val onAction: () -> Unit, val busy: Boolean = false)
+    class Toast(val text: String, val action: String?, val onAction: () -> Unit)
     var current by mutableStateOf<Toast?>(null)
     fun show(text: String, action: String? = null, onAction: () -> Unit = {}) { current = Toast(text, action, onAction) }
-    fun busy(text: String): Toast = Toast(text, null, {}, true).also { current = it }
+
+    /** Something that is still going on. It stays until it is over, with a sign that turns and, when it is known, how far it is. */
+    class Work(text: String) {
+        var text by mutableStateOf(text); private set
+        var part by mutableStateOf<Float?>(null); private set
+        /** The user does not want to see it any more. It goes on. */
+        internal var hidden by mutableStateOf(false)
+        fun set(text: String, part: Float? = null) { this.text = text; at(part) }
+        /** Can be called for every small step: the screen only changes with every hundredth. */
+        fun at(part: Float?) { val old = this.part; if (part == null || old == null || part < old || part >= 1f || part - old >= .01f) this.part = part }
+    }
+    private val works = mutableStateListOf<Work>()
+    /** Short messages come in front of it and go again. */
+    val work: Work? get() = works.lastOrNull { !it.hidden }
+    fun begin(text: String): Work { current = null; return Work(text).also { works += it } }
+    fun end(w: Work) { works -= w }
+    /** Shows it again after it was hidden. */
+    fun again(w: Work) { current = null; w.hidden = false }
+    /** [after]: what is over sooner shows nothing, so that nothing flickers. */
+    suspend fun <T> during(text: String, after: Long = 0, block: suspend (Work) -> T): T = coroutineScope {
+        val w = if (after == 0L) begin(text) else Work(text); val late = if (after > 0) launch { delay(after); works += w } else null
+        try { block(w) } finally { late?.cancel(); end(w) }
+    }
 }
 
 /** Says that something is going on. */
@@ -182,15 +206,24 @@ fun Turning(color: Color, size: Dp = 18.dp) {
 
 @Composable
 fun BoxScope.ToastHost(toasts: Toasts) {
-    val toast = toasts.current ?: return
-    LaunchedEffect(toast) { if (toast.busy) return@LaunchedEffect; delay(if (toast.action != null) 6000 else 2600); if (toasts.current === toast) toasts.current = null }
+    val toast = toasts.current; val work = toasts.work
+    LaunchedEffect(toast) { if (toast == null) return@LaunchedEffect; delay(if (toast.action != null) 6000 else 2600); if (toasts.current === toast) toasts.current = null }
+    if (toast == null && work == null) return
     Row(
-        Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 104.dp).shadow(12.dp, RoundedCornerShape(12.dp)).background(Colors.Text).padding(horizontal = 18.dp, vertical = 12.dp).testTag("toast"),
+        Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 104.dp).shadow(12.dp, RoundedCornerShape(12.dp)).background(Colors.Text).padding(horizontal = 18.dp, vertical = 12.dp).testTag("toast").semantics { liveRegion = LiveRegionMode.Polite },
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        if (toast.busy) Turning(Colors.Sidebar)
-        Label(toast.text, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold, color = Colors.Sidebar)
-        if (toast.action != null) Pressable({ toasts.current = null; toast.onAction() }, hover = Color(0xFFD3DAE8)) { Label(toast.action, Modifier.padding(8.dp, 4.dp), weight = FontWeight.Bold, color = Color(0xFF1C379C)) }
+        val action: Pair<String, () -> Unit>?
+        if (toast != null) { Label(toast.text, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold, color = Colors.Sidebar); action = toast.action?.let { it to { toasts.current = null; toast.onAction() } } }
+        else {
+            work!!; Turning(Colors.Sidebar)
+            Column(Modifier.weight(1f, fill = false).width(IntrinsicSize.Max), Arrangement.spacedBy(8.dp)) {
+                Label(work.text, weight = FontWeight.SemiBold, color = Colors.Sidebar)
+                work.part?.let { ProgressBar(it, Modifier.fillMaxWidth().widthIn(min = 200.dp), Color(0xFFB9C3D6), Color(0xFF2456D6)) }
+            }
+            action = "Hide" to { work.hidden = true }
+        }
+        if (action != null) Pressable(action.second, hover = Color(0xFFD3DAE8)) { Label(action.first, Modifier.padding(8.dp, 4.dp), weight = FontWeight.Bold, color = Color(0xFF1C379C)) }
     }
 }
 

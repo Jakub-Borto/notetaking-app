@@ -36,10 +36,39 @@ interface PictureSource {
     fun slide(slide: SlideRef, pixelsPerUnit: Double): ImageBitmap?
     /** What to write on a slide that is not here yet (QS-6). */
     fun slideText(slide: SlideRef): String = "Slide ${slide.index + 1}"
+    /** What to write in the place of a picture that has not arrived yet. Null while it is only being read. */
+    fun imageText(file: FileRef): String? = null
+
+    /** Waits until it is read. Null only when it is not on this device or cannot be read. */
+    suspend fun imageNow(file: FileRef, pixels: Int): ImageBitmap? = image(file, pixels)
+    suspend fun slideNow(slide: SlideRef, pixelsPerUnit: Double): ImageBitmap? = slide(slide, pixelsPerUnit)
 
     object None : PictureSource {
         override fun image(file: FileRef, pixels: Int): ImageBitmap? = null
         override fun slide(slide: SlideRef, pixelsPerUnit: Double): ImageBitmap? = null
+    }
+}
+
+/**
+ * For a picture that is drawn once and kept: everything is read before the drawing begins. Tiles are drawn again when
+ * something arrives, but a kept picture would have empty boxes in it forever. [missing]: files that are not on this device.
+ */
+class Loaded private constructor(private val from: PictureSource, private val images: Map<String, ImageBitmap?>, private val slides: Map<String, ImageBitmap?>) : PictureSource {
+    val missing: Set<String> get() = (images.entries + slides.entries).filter { it.value == null }.map { it.key }.toSet()
+    override fun image(file: FileRef, pixels: Int) = images[file.hash]
+    override fun slide(slide: SlideRef, pixelsPerUnit: Double) = slides[slide.file]
+    override fun slideText(slide: SlideRef) = from.slideText(slide)
+    override fun imageText(file: FileRef) = from.imageText(file)
+
+    companion object {
+        /** [scale]: pixels per unit. */
+        suspend fun of(from: PictureSource, page: PageState?, objects: List<ObjectState>, area: IntRect, scale: Double): Loaded {
+            val images = HashMap<String, ImageBitmap?>(); val sizes = HashMap<FileRef, Int>()
+            for (o in objects) { val i = o.content?.image ?: continue; if (o.bounds.touches(area)) sizes[i.file] = max(sizes[i.file] ?: 0, (o.box!!.width * scale * o.transform.scale).toInt()) }
+            for ((f, w) in sizes) images[f.hash] = from.imageNow(f, w)
+            val s = page?.slide?.takeIf { it.rect.touches(area) }
+            return Loaded(from, images, if (s == null) emptyMap() else mapOf(s.file to from.slideNow(s, scale)))
+        }
     }
 }
 
@@ -102,7 +131,11 @@ class ObjectPainter(private val pictures: () -> PictureSource, private val texts
                 val r = o.box!!
                 val picture = pictures().image(content.image!!.file, (r.width * zoom).toInt())
                 if (picture != null) canvas.drawImageRect(picture, IntOffset.Zero, IntSize(picture.width, picture.height), r.x0.toFloat(), r.y0.toFloat(), r.width.toFloat(), r.height.toFloat())
-                else { paint.color = Color(0xFFE4E9F2); canvas.drawRect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat(), paint) }
+                else {
+                    paint.color = Color(0xFFE4E9F2); canvas.drawRect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat(), paint)
+                    val size = minOf(r.width / 14, r.height / 4, 450)
+                    if (size > 60) pictures().imageText(content.image!!.file)?.let { texts()?.draw(canvas, RichText(it, size = size, color = 0xFF2F4470.toInt()), r.x0.toFloat(), r.centerY - size * 1.4f, r.width.toFloat(), zoom.toFloat()) }
+                }
             }
             content.text != null -> texts()?.let { t -> val all = o.textBoxes(t); for ((r, text) in all) t.draw(canvas, text, r.x0.toFloat(), r.y0.toFloat(), r.width.toFloat(), zoom.toFloat(), boxed = all.size > 1) }
         }

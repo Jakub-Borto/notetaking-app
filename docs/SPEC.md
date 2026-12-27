@@ -36,6 +36,7 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 - **UI-5** Works in landscape and portrait, and in a resized Windows window. When the toolbar does not fit, items move into "More" from the right; pens, eraser, lasso, undo and redo always stay visible.
 - **UI-6** Every folder has its own color, chosen from: blue `#8FB0FF`, green `#6FD6A0`, yellow `#FFD23F`, orange `#FFA45C`, red `#FF8585`, pink `#FF92CB`, purple `#C3A2FF`, grey `#A9B2C3`. It shows on the folder icon in the hierarchy and on its card. It is chosen when a folder is created and can be changed from the folder's menu.
 - **UI-7** The tab bar and the toolbar are low, together less than 96 dp, so that the page gets the height.
+- **UI-8** Nothing works silently. Whatever takes longer than a moment says what it does until it is over, and how far it is where that can be known: importing, copying, files for AI, exports, deleting, restoring, looking for updates and installing them. The message can be hidden, and short messages only cover it for a moment. Things that are over quickly show nothing. A picture or PDF that has not arrived yet says so in its place.
 
 ## 2. Getting around
 
@@ -53,6 +54,7 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 - **NAV-12** Hovering the S Pen or mouse over any button for about half a second shows a label that says what it does. The laptop also shows the shortcut. Without a pen, holding a finger on the button shows it. The label never appears while the pen is drawing.
 - **NAV-13** Windows shortcuts: Ctrl+S, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, Ctrl+C, X and V, Delete, Ctrl+Tab, Ctrl+W, Escape, Ctrl+mouse wheel to zoom.
 - **NAV-14** A note that is opened on the laptop starts with the lasso, on the tablet with the pen.
+- **NAV-15** On the laptop, notes and PDFs have a scroll bar at the right that is always visible. Pulling its handle goes through the whole note, and pressing next to it goes there at once. Not on whiteboards, and not on the tablet.
 
 ## 3. Folders, lectures and prompts
 
@@ -176,7 +178,8 @@ All positions are stored in content coordinates that never move, in hundredths o
 | --- | --- |
 | Saving to device… | An edit is being saved |
 | Saved on this device | Safe here, not in OneDrive yet |
-| Saving to OneDrive… | Uploading |
+| Saving to OneDrive… 12 of 48 | Uploading. Without numbers when it is only one small thing |
+| Sending files… 3 of 17, 45 of 120 MB | Uploading pictures, PDFs or recordings. "Getting files…" for the other direction |
 | Saved to OneDrive at 20:31 | Uploaded and confirmed |
 | Getting notes… 12 of 48 | Downloading |
 | Up to date | Nothing left to send or get |
@@ -201,7 +204,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 ### OneDrive
 
 - **SYNC-1** OneDrive is always the main sync and backup, in the app's own folder. The app only asks for access to that folder.
-- **SYNC-2** On start, all notes sync. The user can work at once, and a note that is opened goes first.
+- **SYNC-2** On start, all notes sync. The user can work at once, and a note that is opened goes first, with its pictures, also when it is opened while others are on their way.
 - **SYNC-3** Entering a folder, lecture or note checks OneDrive for changes to it. The local version shows immediately and new content is added a moment later.
 - **SYNC-4** Every screen with notes has one sync button. It always works both ways: "Sync all" on Home and in the bin, "Sync folder" (including everything inside), "Sync lecture", "Sync note". There is no separate button for getting notes.
 - **SYNC-5** Automatic uploads: about 30 seconds after the last change, and at least every 2 minutes while writing. With quick sync on: every 5 minutes and when leaving the app. New notes, lectures and files start uploading right away.
@@ -211,6 +214,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **SYNC-9** A pressed sync button says at once that it works and what it is doing (checking, sending, getting 3 of 10), and after 8 seconds without an answer it says that too. The button turns meanwhile. At the end it always says how it went: what was sent and added, or why it did not work (no internet, no answer, busy, full, sign in again, error). "Details" shows the time of the last complete sync and the exact problem, which can be copied.
 - **SYNC-10** The folder of the app can be copied, moved, or replaced by an older copy, and nothing is lost. A copy becomes a device of its own as soon as the app notices, and its changes never take the place of others.
 - **SYNC-11** What was deleted or damaged in the OneDrive folder from outside is sent again by any device that still has it. As long as changes that another device has reported are missing, the app says so and never shows "Up to date".
+- **SYNC-12** Sending and getting show how far they are, in the status line, in the message of a pressed sync button and in the details: "Saving to OneDrive… 12 of 48", "Sending files… 3 of 17, 45 of 120 MB", with a bar. A single stroke stays "Saving to OneDrive…". Tidying up in OneDrive is shown too. Closing the laptop app in the middle of a larger transfer asks first: keep it open, close when it is done, or close now and continue next time.
 
 ### Combining changes
 

@@ -64,6 +64,10 @@ class PdfTab(val id: Id) {
     /** How far it is scrolled, and how much of it is on the screen, from 0 to 1. */
     val progress get() = y / height.coerceAtLeast(1f) to (view.height / height.coerceAtLeast(1f)).coerceAtMost(1f)
 
+    /** For the scroll bar (NAV-15). */
+    val scrolled: Float get() { val room = height - view.height; return if (room <= 0) 0f else (y / room).coerceIn(0f, 1f) }
+    fun scrollTo(at: Float) { scroll(0f, at * max(0f, height - view.height) - y) }
+
     fun place(page: Int): Rect = places[page].translate(-x, -y)
     val visible: IntRange by derivedStateOf {
         val first = places.indexOfFirst { it.bottom > y }; if (first < 0) IntRange.EMPTY else first..max(first, places.indexOfLast { it.top < y + view.height })
@@ -116,9 +120,13 @@ fun PdfScreen(m: AppModel, id: Id) {
             Spacer(Modifier.weight(1f)); StatusView(m, true); MoreButton(m, n, false)
         }
         Line()
-        Box(Modifier.weight(1f).fillMaxWidth().background(Colors.Desk)) {
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxHeight().background(Colors.Desk)) {
             if (tab.pages != null) { PdfPages(m, tab, hash); PdfPageLabel(tab) }
-            else if (waiting) Label("This PDF is still waiting for OneDrive. It opens here as soon as it has arrived.", Modifier.align(Alignment.Center).padding(24.dp), color = Colors.Quiet)
+            else if (waiting) FileOnItsWay(m, "This PDF is still waiting for OneDrive. It opens here as soon as it has arrived.")
+            else Later { Label("Opening…", Modifier.align(Alignment.Center), color = Colors.Quiet) }
+        }
+        if (!m.s.platform.isTablet && tab.pages != null) ScrollBar({ tab.scrolled }, { tab.progress.second }, tab::scrollTo)
         }
     }
 }
@@ -142,8 +150,13 @@ private fun PdfPages(m: AppModel, tab: PdfTab, hash: String) {
             m.pictures.ready(hash, i)?.let { drawImage(it, IntOffset.Zero, IntSize(it.width, it.height), IntOffset(r.left.roundToInt(), r.top.roundToInt()), IntSize(r.width.roundToInt(), r.height.roundToInt()), filterQuality = FilterQuality.Medium) }
         }
         val (at, part) = tab.progress; val w = 5.dp.toPx(); val h = max(part * size.height, 30.dp.toPx())
-        if (part < 1f) drawRoundRect(Colors.LineStrong, Offset(size.width - w - 3.dp.toPx(), at / (1 - part) * (size.height - h)), Size(w, h), CornerRadius(w / 2))
+        // The laptop has a scroll bar next to the pages.
+        if (part < 1f && m.s.platform.isTablet) drawRoundRect(Colors.LineStrong, Offset(size.width - w - 3.dp.toPx(), at / (1 - part) * (size.height - h)), Size(w, h), CornerRadius(w / 2))
     }
+    m.pictures.version
+    for (i in tab.visible) if (m.pictures.ready(hash, i) == null) key(i) { Later(500) {
+        Box(Modifier.offset { tab.place(i).let { IntOffset(it.left.roundToInt(), max(it.top, 0f).roundToInt() + 40.dp.roundToPx()) } }.width(with(LocalDensity.current) { tab.place(i).width.toDp() }), Alignment.TopCenter) { Label("Drawing page ${i + 1}…", color = androidx.compose.ui.graphics.Color(0xFF6B7384)) }
+    } }
 }
 
 /** Two fingers, or Ctrl and the mouse wheel. With the mouse, the page can also be dragged. */

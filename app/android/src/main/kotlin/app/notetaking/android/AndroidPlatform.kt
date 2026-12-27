@@ -45,21 +45,23 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
 
     private fun uri(f: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
 
-    private suspend fun copyIn(uri: Uri): PickedFile = withContext(Dispatchers.IO) {
-        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "File"
+    private suspend fun copyIn(uri: Uri, copying: (String, Float) -> Unit = { _, _ -> }): PickedFile = withContext(Dispatchers.IO) {
+        var size = 0L
+        val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) { size = if (it.isNull(1)) 0 else it.getLong(1); it.getString(0) } else null } ?: "File"
+        copying(name, 0f)
         val f = File(tmp, "${UUID.randomUUID()}-${name.takeLast(60).replace('/', '_')}")
-        f.writeAtomically { o -> (context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("The file cannot be read")).use { it.copyTo(o) } }
+        f.writeAtomically { o -> (context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("The file cannot be read")).use { i -> val b = ByteArray(1 shl 16); var at = 0L; while (true) { val n = i.read(b); if (n < 0) break; o.write(b, 0, n); at += n; if (size > 0) copying(name, (at.toFloat() / size).coerceAtMost(1f)) } } }
         PickedFile(name, f.path)
     }
 
-    override suspend fun pick(kind: Pick, many: Boolean): List<PickedFile> {
+    override suspend fun pick(kind: Pick, many: Boolean, copying: (String, Float) -> Unit): List<PickedFile> {
         val wait = CompletableDeferred<List<Uri>>(); chosen?.complete(emptyList()); chosen = wait
         when (kind) {
             Pick.Pdf -> documents!!.launch(arrayOf("application/pdf"))
             Pick.Image -> pictures!!.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             Pick.Audio -> documents!!.launch(arrayOf("audio/*"))
         }
-        return wait.await().take(if (many) 100 else 1).map { copyIn(it) }
+        return wait.await().take(if (many) 100 else 1).map { copyIn(it, copying) }
     }
 
     override suspend fun takePhoto(): PickedFile? {

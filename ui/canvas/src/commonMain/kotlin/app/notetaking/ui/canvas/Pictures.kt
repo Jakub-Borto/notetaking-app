@@ -36,13 +36,25 @@ class Pictures(private val files: () -> FileStore?, private val slides: () -> Sl
     override fun slide(slide: SlideRef, pixelsPerUnit: Double) = get(slide.file, slide.index, (slide.width * pixelsPerUnit).toInt().coerceIn(1, 4096)) { path, size -> slides()?.render(path, slide.index, size) }
     override fun slideText(slide: SlideRef) = if (files()?.path(slide.file) == null) "Slide ${slide.index + 1}, waiting for OneDrive" else "Slide ${slide.index + 1}"
 
+    override fun imageText(file: FileRef) = if (files().let { it != null && it.path(file.hash) == null }) "Waiting for this picture" else null
+
+    override suspend fun imageNow(file: FileRef, pixels: Int) = now(file.hash, -1, pixels.coerceIn(1, 4096)) { path, size -> decodePicture(path, size) }
+    override suspend fun slideNow(slide: SlideRef, pixelsPerUnit: Double) = now(slide.file, slide.index, (slide.width * pixelsPerUnit).toInt().coerceIn(1, 4096)) { path, size -> slides()?.render(path, slide.index, size) }
+
+    /** Not kept, because it is needed only once. What is there already in this size or larger is used. */
+    private suspend fun now(file: String, index: Int, pixels: Int, load: suspend (String, Int) -> ImageBitmap?): ImageBitmap? {
+        val size = size(pixels); synchronized(lock) { ready.entries.filter { it.key.file == file && it.key.index == index && it.key.size >= size }.minByOrNull { it.key.size }?.let { return it.value.image } }
+        val path = files()?.path(file) ?: return null
+        return try { withContext(workers) { load(path, size) } } catch (e: CancellationException) { throw e } catch (e: Exception) { onError(e); null }
+    }
+    /** Sizes in steps, so that zooming a little does not read everything again. */
+    private fun size(pixels: Int): Int { var size = 256; while (size < pixels) size = size * 3 / 2; return size }
+
     /** What is there already, without starting to read. For places that pass by quickly. */
     fun ready(file: String, index: Int): ImageBitmap? = synchronized(lock) { ready.entries.filter { it.key.file == file && it.key.index == index }.maxByOrNull { it.key.size }?.value?.also { it.used = ++tick }?.image }
 
     private fun get(file: String, index: Int, pixels: Int, load: suspend (String, Int) -> ImageBitmap?): ImageBitmap? {
-        // Sizes in steps, so that zooming a little does not read everything again.
-        var size = 256; while (size < pixels) size = size * 3 / 2
-        val key = Key(file, index, size)
+        val size = size(pixels); val key = Key(file, index, size)
         synchronized(lock) {
             tick++
             ready[key]?.let { it.used = tick; return it.image }

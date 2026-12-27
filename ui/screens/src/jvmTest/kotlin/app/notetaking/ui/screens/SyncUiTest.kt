@@ -51,7 +51,7 @@ class SyncUiTest {
 
     @Test fun `SYNC-9 a pressed sync button says at once what happens, and at the end how it went`() = appTest(sync = sync) {
         samples(); sync.state.value = SyncState.UpToDate(0); val wait = CompletableDeferred<Unit>(); sync.wait = wait; press("Sync all"); toast("Checking OneDrive…"); sees("Syncing…"); picture("syncing")
-        sync.state.value = SyncState.Uploading; toast("Sending your changes…"); sync.state.value = SyncState.Downloading(3, 10); toast("Getting notes… 3 of 10")
+        sync.state.value = SyncState.Uploading(); toast("Sending your changes…"); sync.state.value = SyncState.Downloading(3, 10); toast("Getting notes… 3 of 10")
         // It stays as long as it takes, and says when OneDrive is silent.
         test.mainClock.advanceTimeBy(8000); toast("Getting notes… 3 of 10"); sync.silent = 12_300; toast("OneDrive hasn’t answered for 12 seconds. Still trying…"); picture("sync-silent"); sync.silent = 0; toast("Getting notes… 3 of 10")
         // Pressing again does not begin a second one.

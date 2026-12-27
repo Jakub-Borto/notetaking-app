@@ -25,11 +25,10 @@ import kotlinx.coroutines.delay
 suspend fun rescueRecordings(m: AppModel) { val r = m.s.audio?.left ?: return; val left = r.unfinished(); for (x in left) saveRecording(x, r, m.s.files, m.s.organizer); if (left.isNotEmpty()) m.toasts.show("A recording that was interrupted was saved in its lecture.") }
 
 fun importRecording(m: AppModel, n: NodeState) = m.run("The recording could not be imported.", "importing a recording") {
-    val audio = m.s.audio ?: return@run; val picked = m.s.platform.pick(Pick.Audio, true); if (picked.isEmpty()) return@run
-    m.toasts.show("Importing…")
-    for (f in picked) {
+    val audio = m.s.audio ?: return@run; val picked = m.choose(Pick.Audio, true); if (picked.isEmpty()) return@run
+    m.importing(picked) { f, at ->
         val ext = f.name.substringAfterLast('.', "").lowercase().ifEmpty { "m4a" }; val ms = audio.duration(f.path, ext)
-        m.s.organizer.file(NodeType.Recording, f.name.substringBeforeLast('.').ifBlank { "Recording" }, n.id, m.s.files.add(f.path, ext).copy(durationMs = ms))
+        m.s.organizer.file(NodeType.Recording, f.name.substringBeforeLast('.').ifBlank { "Recording" }, n.id, m.s.files.add(f.path, ext, at).copy(durationMs = ms))
     }
     m.toasts.show(if (picked.size == 1) "Recording imported" else "${picked.size} recordings imported")
 }
@@ -38,9 +37,8 @@ fun importRecording(m: AppModel, n: NodeState) = m.run("The recording could not 
 
 /** What the AI made is a PDF. It is stored as it is and opens in a tab. */
 fun importAiNotes(m: AppModel, n: NodeState) = m.run("The PDF could not be imported.", "importing AI notes") {
-    val picked = m.s.platform.pick(Pick.Pdf, true); if (picked.isEmpty()) return@run
-    m.toasts.show("Importing…")
-    for (f in picked) { val pages = m.s.pdf.pages(f.path).size; m.s.organizer.file(NodeType.AiNote, pdfName(f.name), n.id, m.s.files.add(f.path, "pdf").copy(pages = pages)) }
+    val picked = m.choose(Pick.Pdf, true); if (picked.isEmpty()) return@run
+    m.importing(picked) { f, at -> val pages = m.s.pdf.pages(f.path).size; m.s.organizer.file(NodeType.AiNote, pdfName(f.name), n.id, m.s.files.add(f.path, "pdf", at).copy(pages = pages)) }
     m.toasts.show(if (picked.size == 1) "AI notes added" else "${picked.size} PDFs added")
 }
 
@@ -70,15 +68,15 @@ private fun saveAi(m: AppModel, id: Id, title: String, text: String, from: List<
 fun aiFilesDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     val library by m.store.library.collectAsState(); val from = library.all[n.id]?.let(library::promptFor)
     val all = listOf(NodeType.Note to "My notes", NodeType.Pdf to "Slides", NodeType.Recording to "Recordings", NodeType.AiNote to "AI notes").map { (t, name) -> Triple(t, name, library.children(n.id, t)) }
-    var off by remember { mutableStateOf(emptySet<NodeType>()) }; var job by remember { mutableStateOf<Job?>(null) }; var step by remember { mutableStateOf("") }
+    var off by remember { mutableStateOf(emptySet<NodeType>()) }; var job by remember { mutableStateOf<Job?>(null) }; var step by remember { mutableStateOf("" to 0f) }
     val chosen = all.filter { it.first !in off }.flatMap { it.third }
     fun stop() { job?.cancel(); close() }
     fun start() { job = m.run("The files could not be prepared.", "preparing files for AI") {
         try {
             from?.prompt?.let(m.s.platform::copyText)
-            val made = m.prepareForAi(n, chosen) { step = it }; close()
+            val made = m.prepareForAi(n, chosen) { text, part -> step = text to part }; close()
             aiReadyDialog(m, from?.prompt, made); if (made.files.isNotEmpty()) m.s.platform.handOver(made.folder, made.files)
-        } finally { job = null; step = "" }
+        } finally { job = null; step = "" to 0f }
     } }
     AppDialog("Get files for AI", ::stop, buttons = { AppButton("Cancel", ::stop); AppButton(if (from != null) "Copy prompt and get files" else "Get files", ::start, icon = Icons.Sparkles, kind = ButtonKind.Primary, enabled = job == null && (chosen.isNotEmpty() || from != null)) }) {
         CardBox(Modifier.fillMaxWidth(), Colors.Screen) { Row(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -87,7 +85,7 @@ fun aiFilesDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
             AppButton(if (from != null) "Edit" else "Write one", { if (from != null) promptDialog(m, from) { aiFilesDialog(m, n) } else whereForPrompt(m, n) })
         } }
         Column { for ((t, name, list) in all) CheckRow(name, t !in off && list.isNotEmpty(), { on -> off = if (on) off - t else off + t }, if (list.isEmpty()) "none" else if (t == NodeType.Note || t == NodeType.Pdf || list.all { it.file?.extension == "pdf" }) "${list.size} PDF" else plural(list.size, "file"), enabled = list.isNotEmpty()) }
-        if (job != null) { Label(step.ifEmpty { "Preparing…" }, color = Colors.Quiet) }
+        if (job != null) Doing(step.first.ifEmpty { "Preparing…" }, step.second)
     }
 }
 
@@ -101,22 +99,25 @@ private fun whereForPrompt(m: AppModel, n: NodeState): Unit = m.show { close ->
 
 class ForAi(val folder: String, val files: List<OutFile>, val zip: OutFile?, /** Names of what is still on its way from OneDrive. */ val missing: List<String>)
 
-suspend fun AppModel.prepareForAi(lecture: NodeState, chosen: List<NodeState>, step: (String) -> Unit): ForAi {
+suspend fun AppModel.prepareForAi(lecture: NodeState, chosen: List<NodeState>, step: (String, Float) -> Unit): ForAi {
     val folder = s.packer.folder(fileName(lecture.name)); val missing = ArrayList<String>(); val parts = ArrayList<AiPart>()
-    for (x in chosen) when (x.type) {
-        NodeType.Note -> { step("Making a PDF of “${x.name}”…"); val f = "${s.outFolder}/${newId()}.pdf"; val pages = writePdf(x.id, f, true, true); if (pages > 0) parts += AiPart(AiPart.Kind.Note, fileName(x.name), f, pages = pages) }
+    // Making the PDFs of the notes is most of the work, the rest is copying.
+    for ((i, x) in chosen.withIndex()) when (x.type) {
+        NodeType.Note -> { fun say(page: String, part: Float) = step("Making a PDF of “${x.name}”…$page", (i + part) / chosen.size * .7f)
+            say("", 0f); val f = "${s.outFolder}/${newId()}.pdf"; val pages = writePdf(x.id, f, true, true) { a, b -> say(" Page $a of $b", a.toFloat() / b) }; if (pages > 0) parts += AiPart(AiPart.Kind.Note, fileName(x.name), f, pages = pages) }
         NodeType.Pdf, NodeType.Recording -> { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else parts += AiPart(if (x.type == NodeType.Pdf) AiPart.Kind.Slides else AiPart.Kind.Recording, fileName(x.name.removeSuffix(".pdf")), path, f.extension, if (x.type == NodeType.Pdf) f.pages.takeIf { it > 0 } ?: s.pdf.pages(path).size else 0) }
         NodeType.AiNote -> if (x.file != null) { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else parts += AiPart(AiPart.Kind.AiPdf, fileName(x.name), path, pages = f.pages) } else parts += AiPart(AiPart.Kind.AiNote, fileName(x.name), text = x.text.sorted.joinToString("\n\n---\n\n") { it.value.text })
         else -> Unit
     }
     val whole = parts.associate { it.path to it.pages }; val files = ArrayList<OutFile>()
-    for (f in AiPlan.plan(parts)) {
-        step("Preparing “${f.name}”…"); val to = "$folder/${f.name}"; val only = f.pdf.singleOrNull()
+    val plan = AiPlan.plan(parts)
+    for ((i, f) in plan.withIndex()) {
+        step("Preparing “${f.name}”…", .7f + .15f * i / plan.size); val to = "$folder/${f.name}"; val only = f.pdf.singleOrNull()
         when { f.text != null -> s.packer.text(to, f.text!!); f.copyOf != null -> s.packer.copy(f.copyOf!!, to); only != null && only.second == 0 && only.third == whole[only.first]!! - 1 -> s.packer.copy(only.first, to); else -> s.pdf.join(f.pdf, to) }
         files += OutFile(f.name, to)
     }
     // Everything once more in one file, for services that take it (AI-2).
-    val zip = if (files.isEmpty()) null else OutFile("${fileName(lecture.name)}.zip", "$folder/${fileName(lecture.name)}.zip").also { step("Packing…"); s.packer.zip(files, it.path) }
+    val zip = if (files.isEmpty()) null else OutFile("${fileName(lecture.name)}.zip", "$folder/${fileName(lecture.name)}.zip").also { step("Packing everything into one file…", .85f); s.packer.zip(files, it.path) { p -> step("Packing everything into one file…", .85f + .15f * p) } }
     return ForAi(folder, files, zip, missing)
 }
 

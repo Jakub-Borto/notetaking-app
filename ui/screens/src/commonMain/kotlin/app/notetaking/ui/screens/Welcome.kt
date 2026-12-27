@@ -73,27 +73,29 @@ fun storageDialog(m: AppModel): Unit = m.show { close ->
 // ---- export everything (SAVE-6)
 
 fun exportEverythingDialog(m: AppModel): Unit = m.show { close ->
-    var job by remember { mutableStateOf<Job?>(null) }; var step by remember { mutableStateOf("") }
+    var job by remember { mutableStateOf<Job?>(null) }; var step by remember { mutableStateOf("" to 0f) }
     fun stop() { job?.cancel(); close() }
     fun start() { job = m.run("The export did not work.", "exporting everything") { try {
         if (!m.saveEverything()) return@run
-        val f = m.exportEverything { step = it }; close(); m.s.platform.deliver(listOf(f), "Export everything")?.let { m.toasts.show(it) }
+        val f = m.exportEverything { text, part -> step = text to part }; close(); m.s.platform.deliver(listOf(f), "Export everything")?.let { m.toasts.show(it) }
     } finally { job = null } } }
     AppDialog("Export everything", ::stop, buttons = { AppButton("Cancel", ::stop); AppButton("Export", ::start, icon = Icons.FileDown, kind = ButtonKind.Primary, enabled = job == null) }) {
         Label("Makes one zip with all your folders. Every note is in it as a PDF and as data, with its images, slides, recordings and AI notes.", lineHeight = 24.sp)
         Quiet("Anything can open these files, even without this app. With many recordings it can take some minutes.", maxLines = 3)
-        if (job != null) Label(step.ifEmpty { "Preparing…" }, color = Colors.Quiet)
+        if (job != null) Doing(step.first.ifEmpty { "Preparing…" }, step.second)
     }
 }
 
-suspend fun AppModel.exportEverything(step: (String) -> Unit): OutFile {
+suspend fun AppModel.exportEverything(step: (String, Float) -> Unit): OutFile {
     val folder = s.packer.folder("export"); val out = ArrayList<OutFile>(); val used = HashSet<String>(); val missing = ArrayList<String>(); val problems = ArrayList<String>(); val l = library; var n = 0
+    val all = l.all.values.count { !l.isBinned(it) && it.type != NodeType.Shape }.coerceAtLeast(1); var done = 0
     /** Names can repeat in the app, but not in a zip. */
     fun place(path: String, end: String = ""): String { var p = "$path$end"; var i = 2; while (!used.add(p.lowercase())) p = "$path ${i++}$end"; return p }
     suspend fun text(name: String, text: String) { val f = "$folder/${n++}"; s.packer.text(f, text); out += OutFile(name, f) }
     val names = HashMap<String, String>()
     suspend fun go(x: NodeState, at: String) {
-        val base = "$at${fileName(x.name)}"; step(x.name)
+        val base = "$at${fileName(x.name)}"; done++; val part = done.toFloat() / all; fun say(page: String) = step("${done.coerceAtMost(all)} of $all: “${x.name}”$page", (part * .8f).coerceAtMost(.8f))
+        say("")
         when (x.type) {
             NodeType.Folder, NodeType.Lecture -> {
                 val here = place(base); x.prompt?.let { text("$here/Prompt.txt", it) }
@@ -104,7 +106,7 @@ suspend fun AppModel.exportEverything(step: (String) -> Unit): OutFile {
                 val pages = store.pages(x.id).filter { it.isShown }.map { it to store.objects(it.id) }; val here = place(base, ".pdf").removeSuffix(".pdf")
                 val pdf = "$folder/${n++}"
                 // One damaged image must not keep all other notes from being exported.
-                try { if (writePdf(x.id, pdf, true, false) > 0) out += OutFile("$here.pdf", pdf) } catch (e: CancellationException) { throw e } catch (e: Exception) { problems += "$here.pdf could not be made: ${e.message}. Its content is in $here.json." }
+                try { if (writePdf(x.id, pdf, true, false) { a, b -> if (b > 1) say(", page $a of $b") } > 0) out += OutFile("$here.pdf", pdf) } catch (e: CancellationException) { throw e } catch (e: Exception) { problems += "$here.pdf could not be made: ${e.message}. Its content is in $here.json." }
                 val pictures = pages.flatMap { it.second }.filter { it.isShown }.mapNotNull { it.content?.image?.file }.distinctBy { it.hash }
                 for (f in pictures) { val path = s.files.path(f.hash); if (path == null) missing += "an image in ${x.name}" else { names[f.hash] = "${f.hash.take(12)}.${f.extension}"; out += OutFile("$here images/${names[f.hash]}", path) } }
                 val typed = pages.flatMap { (_, o) -> o.filter { it.isShown && it.content?.text != null }.sortedBy { it.bounds.y0 }.flatMap { b -> b.text.sorted.map { it.value.text } } }.filter { it.isNotBlank() }
@@ -118,5 +120,5 @@ suspend fun AppModel.exportEverything(step: (String) -> Unit): OutFile {
     for (x in l.bin.filter { it.type != NodeType.Shape }) go(x, "Bin/")
     if (missing.isNotEmpty()) text("Missing.txt", "These files are not on this device yet. Sync first and export again to get them.\n\n" + missing.joinToString("\n"))
     if (problems.isNotEmpty()) text("Problems.txt", problems.joinToString("\n"))
-    step("Packing…"); val zip = "${s.outFolder}/${newId()}.zip"; s.packer.zip(out, zip); s.packer.folder("export"); return OutFile("Notetaking App export.zip", zip)
+    step("Packing everything into one file…", .8f); val zip = "${s.outFolder}/${newId()}.zip"; s.packer.zip(out, zip) { step("Packing everything into one file…", .8f + .2f * it) }; s.packer.folder("export"); return OutFile("Notetaking App export.zip", zip)
 }

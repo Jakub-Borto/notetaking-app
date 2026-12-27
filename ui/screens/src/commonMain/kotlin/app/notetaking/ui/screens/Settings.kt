@@ -53,7 +53,7 @@ fun SettingsScreen(m: AppModel) = Column {
         val update by m.s.updates.state.collectAsState()
         SettingRow("Updates", "Version ${m.s.updates.version}. " + when (val u = update) { is app.notetaking.application.UpdateState.Ready -> "Version ${u.version} is ready to install"; is app.notetaking.application.UpdateState.Downloading -> "Downloading version ${u.version}: ${u.percent}%"; else -> "New versions are found once a day" }) {
             if (m.s.updates.previous != null) AppButton("Go back to previous version", { goBackDialog(m) })
-            if (update is app.notetaking.application.UpdateState.Ready) AppButton("Install", { updateDialog(m) }, kind = ButtonKind.Primary) else AppButton("Check now", { m.run("The check for updates did not work.", "looking for updates") { m.toasts.show("Looking for a new version…"); m.toasts.show(m.s.updates.checkNow()) } })
+            if (update is app.notetaking.application.UpdateState.Ready) AppButton("Install", { updateDialog(m) }, kind = ButtonKind.Primary) else AppButton("Check now", { m.run("The check for updates did not work.", "looking for updates") { val said = m.toasts.during("Looking for a new version…") { m.s.updates.checkNow() }; m.toasts.show(said) } })
         }
         SettingRow("Recent errors", "The last 100 error reports") { AppButton("Show", { recentErrorsDialog(m) }) }
         SettingRow("Test the error pop-up", "Causes a real test error, so you can see what appears when something goes wrong") {
@@ -158,7 +158,7 @@ private fun goBackDialog(m: AppModel): Unit = m.show { close ->
     }
 }
 
-private fun restartInto(m: AppModel, change: suspend () -> Unit) = m.run("The update could not be installed.", "installing an update") { if (m.saveEverything()) change() else m.toasts.show("Something is not saved yet. Please try again in a moment.") }
+private fun restartInto(m: AppModel, change: suspend () -> Unit) = m.run("The update could not be installed.", "installing an update") { if (m.saveEverything()) m.toasts.during("Saving a backup of your notes. The app restarts in a moment…") { change() } else m.toasts.show("Something is not saved yet. Please try again in a moment.") }
 
 /** Says once that an update worked (INST-9). Not after the first start, and not after going back to an older version. */
 suspend fun sayUpdated(m: AppModel) {

@@ -9,13 +9,36 @@ sealed interface SyncState {
     data object NotConnected : SyncState
     /** Connected, with changes that will be uploaded soon. */
     data class Waiting(val changes: Int) : SyncState
-    data object Uploading : SyncState
+    /** Something is on its way, and this is how far it is: [done] of [total] parts, and for files also in bytes. */
+    sealed interface Moving : SyncState { val done: Int; val total: Int; val what: Moved; val bytes: Long; val allBytes: Long
+        /** From 0 to 1. Null when it is only one small thing. */
+        val fraction: Float? get() = if (allBytes > 0) (bytes.toDouble() / allBytes).toFloat().coerceIn(0f, 1f) else if (total > 1) (done.toFloat() / total).coerceIn(0f, 1f) else null
+    }
+    data class Uploading(override val done: Int = 0, override val total: Int = 1, override val what: Moved = Moved.Notes, override val bytes: Long = 0, override val allBytes: Long = 0) : Moving
     data class Uploaded(val atMs: Long) : SyncState
-    data class Downloading(val done: Int, val total: Int) : SyncState
+    data class Downloading(override val done: Int, override val total: Int, override val what: Moved = Moved.Notes, override val bytes: Long = 0, override val allBytes: Long = 0) : Moving
     data class UpToDate(val atMs: Long) : SyncState
     data object Offline : SyncState
     /** Expected problems. [needsSignIn]: only the user can solve it. */
     data class Failed(val needsSignIn: Boolean = false, /** In plain words, such as that OneDrive is full. */ val reason: String = "") : SyncState
+}
+
+/** What is sent or brought. [Files]: pictures, PDFs and recordings. [Cleanup]: many small files in OneDrive become few. */
+enum class Moved { Notes, Files, Cleanup }
+
+/** The same words in the status line, the messages and the details (SYNC-12). [few]: what a single small upload is called. */
+fun SyncState.Moving.text(few: String): String {
+    val count = if (total > 1) " $done of $total" else ""
+    // Small amounts change too quickly to be worth reading.
+    val size = if (allBytes >= 1_000_000) "${bytes / 1_000_000} of ${(allBytes + 999_999) / 1_000_000} MB" else ""
+    val name = when { what == Moved.Cleanup -> "Tidying up OneDrive…"; what == Moved.Files -> (if (this is SyncState.Uploading) "Sending" else "Getting") + if (total > 1) " files…" else " a file…"; this is SyncState.Uploading -> few; else -> return "Getting notes… $done of $total" }
+    return name + count + if (size.isEmpty()) "" else if (count.isEmpty()) " $size" else ", $size"
+}
+
+/** The same for the toolbar of a note, where there is little room. */
+fun SyncState.Moving.shortText(): String {
+    val word = when { what == Moved.Cleanup -> "Tidying up"; this is SyncState.Uploading -> "Sent"; else -> "Got" }
+    return if (total > 1) "$word $done of $total" else if (allBytes >= 1_000_000) "$word ${bytes / 1_000_000} of ${(allBytes + 999_999) / 1_000_000} MB" else if (this is SyncState.Uploading) "Saving…" else "Getting…"
 }
 
 /** Why the last sync did not work (SYNC-9). [text]: in plain words. [exact]: for finding the cause, without anything from the notes. */
@@ -90,7 +113,7 @@ object NoSync : SyncControl {
 }
 
 /** The status line always says where the work is (SAVE-3). */
-class StatusLine(val text: String, val kind: Kind, val canRetry: Boolean = false) {
+class StatusLine(val text: String, val kind: Kind, val canRetry: Boolean = false, /** How far it is, for a bar. */ val fraction: Float? = null, /** Where there is little room. */ val short: String = text.replace(" to OneDrive at", "")) {
     enum class Kind { Done, Busy, Problem }
 
     companion object {
@@ -100,9 +123,8 @@ class StatusLine(val text: String, val kind: Kind, val canRetry: Boolean = false
             saving == SaveState.Saving -> StatusLine("Saving to device…", Kind.Busy)
             else -> when (sync) {
                 SyncState.NotConnected, is SyncState.Waiting -> StatusLine("Saved on this device", Kind.Done)
-                SyncState.Uploading -> StatusLine("Saving to OneDrive…", Kind.Busy)
+                is SyncState.Moving -> StatusLine(sync.text("Saving to OneDrive…"), Kind.Busy, fraction = sync.fraction, short = sync.shortText())
                 is SyncState.Uploaded -> StatusLine("Saved to OneDrive at ${clock(sync.atMs)}", Kind.Done)
-                is SyncState.Downloading -> StatusLine("Getting notes… ${sync.done} of ${sync.total}", Kind.Busy)
                 is SyncState.UpToDate -> StatusLine("Up to date", Kind.Done)
                 SyncState.Offline -> StatusLine("Offline, saved on this device", Kind.Done)
                 is SyncState.Failed -> if (sync.needsSignIn) StatusLine("Please sign in to OneDrive again. Your notes are safe on this device.", Kind.Problem, true)

@@ -35,6 +35,11 @@ class Previews(private val store: Store, private val cache: Cache, private val s
         return p
     }
 
+    /** Pages with pictures that are still on their way from the other device. */
+    private val waiting = HashMap<Id, Set<String>>()
+    /** A file is here now. */
+    fun arrived(file: String) { for (p in waiting.filterValues { file in it }.keys.toList()) make(p, 300) }
+
     /** Something on the page changed. A new preview follows when the user pauses. */
     fun changed(page: Id) { if (shown.containsKey(page) || page in jobs) make(page, 1200) }
 
@@ -49,8 +54,11 @@ class Previews(private val store: Store, private val cache: Cache, private val s
                 val image = cache.get(name)?.let { withContext(workers) { pictureOf(it) } } ?: run {
                     val objects = store.objects(page).filter { it.isShown }.sortedWith(ObjectState.DRAW_ORDER)
                     val r = app.notetaking.domain.edit.Edits.pictured(state, objects).let { if (it.height > it.width * 6) it.copy(y1 = it.y0 + it.width * 6) else it }
-                    val made = withContext(workers) { ObjectPainter(pictures, texts).picture(state, objects, r, WIDTH) }
-                    cache.remove("$page-"); cache.put(name, withContext(workers) { made.toPng() })
+                    val loaded = Loaded.of(pictures(), state, objects, r, WIDTH.toDouble() / r.width)
+                    val made = withContext(workers) { ObjectPainter({ loaded }, texts).picture(state, objects, r, WIDTH) }
+                    cache.remove("$page-")
+                    // With something missing it is only for now.
+                    if (loaded.missing.isEmpty()) { waiting.remove(page); cache.put(name, withContext(workers) { made.toPng() }) } else waiting[page] = loaded.missing
                     made
                 }
                 shown[page] = image
@@ -60,5 +68,5 @@ class Previews(private val store: Store, private val cache: Cache, private val s
         }
     }
 
-    private companion object { /** Counts up when pages are drawn differently, so that old previews are made again. */ const val LOOK = "b"; const val WIDTH = 360; const val KEEP = 80 }
+    private companion object { /** Counts up when pages are drawn differently, so that old previews are made again. */ const val LOOK = "c"; const val WIDTH = 360; const val KEEP = 80 }
 }

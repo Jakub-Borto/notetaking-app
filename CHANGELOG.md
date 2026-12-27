@@ -2,8 +2,16 @@
 
 The text of a version is shown in the app when the update is ready.
 
-## Next
+## 0.15.0
 
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+- The laptop has a scroll bar at the right of notes and PDFs. It is always visible: pull it, or press anywhere next to it.
+- You see how far OneDrive is, in both directions: how many of how many, how many megabytes, and a bar.
+- Nothing works silently any more. Importing, files for AI, exports, looking for updates, restoring and deleting say what they do until they are done.
+- Closing the laptop app while a lot is still being sent asks first. It can also close by itself when it is done.
+- The pictures of the note you open are fetched first. Those that have not arrived yet say so.
+- Fixed: the small pictures of notes on Home sometimes kept grey boxes in the place of images.
 - The timeline of a recording is a simple line now. Only the 30 seconds that you see are read, so the sound waves of long recordings are there at once.
 
 ## 0.14.0

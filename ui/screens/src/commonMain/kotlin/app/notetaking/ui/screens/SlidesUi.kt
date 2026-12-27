@@ -33,9 +33,9 @@ import kotlinx.coroutines.withContext
 // ---- bringing PDFs in (PDF-1)
 
 /** Copies a PDF in and lists it. The original is never changed. */
-suspend fun AppModel.importInto(parent: Id?, f: PickedFile): Id {
+suspend fun AppModel.importInto(parent: Id?, f: PickedFile, progress: (Float) -> Unit = {}): Id {
     val pages = s.pdf.pages(f.path)
-    val ref = s.files.add(f.path, "pdf").copy(pages = pages.size)
+    val ref = s.files.add(f.path, "pdf", progress).copy(pages = pages.size)
     return s.organizer.file(NodeType.Pdf, pdfName(f.name), parent, ref)
 }
 fun pdfName(file: String) = file.removeSuffix(".pdf").removeSuffix(".PDF")
@@ -48,15 +48,11 @@ fun importPdf(m: AppModel) {
         fun choose() {
             close()
             m.run("The PDF could not be imported.", "importing a PDF") {
-                val files = m.s.platform.pick(Pick.Pdf, many = lecture != null)
+                val files = m.choose(Pick.Pdf, many = lecture != null)
                 if (files.isEmpty()) return@run
-                m.toasts.show("Importing…")
-                for (f in files) {
-                    val parent = lecture?.id ?: note
-                    if (parent != null) { m.importInto(parent, f); m.toasts.show(if (note != null) "PDF imported. Choose your slides." else "PDF imported") } else {
-                        val id = m.importInto(here?.id, f); writeOnPdf(m, m.library.all.getValue(id), here?.id)
-                    }
-                }
+                val parent = lecture?.id ?: note
+                m.importing(files) { f, at -> val id = m.importInto(parent ?: here?.id, f, at); if (parent == null) writeOnPdf(m, m.library.all.getValue(id), here?.id) }
+                if (parent != null) m.toasts.show(if (note != null) "PDF imported. Choose your slides." else if (files.size == 1) "PDF imported" else "${files.size} PDFs imported")
                 if (note != null) m.panels.side = "slides"
             }
         }
@@ -80,11 +76,10 @@ fun writeOnPdf(m: AppModel, n: NodeState, parent: Id? = n.parent) = m.run("The P
 
 /** Every page of a PDF becomes a page of this note, behind the others (PDF-12). */
 fun importPages(m: AppModel, tab: NoteTab) = m.run("The PDF could not be imported.", "importing a PDF as pages") {
-    val f = m.s.platform.pick(Pick.Pdf, many = false).firstOrNull() ?: return@run
+    val f = m.choose(Pick.Pdf).firstOrNull() ?: return@run
     val sizes = m.s.pdf.pages(f.path); val last = tab.note.pages.value.lastOrNull()
     fun add(width: Int?) = m.run("The PDF could not be imported.", "importing a PDF as pages") {
-        m.toasts.show("Importing…")
-        val pdf = m.importInto(tab.note.id, f); val n = m.library.all.getValue(pdf); val at = tab.note.pages.value.size; var order = tab.note.pages.value.lastOrNull()?.order
+        var pdf = ""; m.importing(listOf(f)) { x, at -> pdf = m.importInto(tab.note.id, x, at) }; val n = m.library.all.getValue(pdf); val at = tab.note.pages.value.size; var order = tab.note.pages.value.lastOrNull()?.order
         tab.note.edit(sizes.mapIndexed { i, s -> order = Order.between(order, null, m.store.device.take(3)); val id = newId(); val slide = slideRef(n, i, s, width ?: s.width); Draft(tab.note.id, id, id, Change.PageCreate(order!!, PageType.Slide, slide.rect, slide)) })
         tab.controller.showPage(at); m.toasts.show("${plural(sizes.size, "page")} added", "Undo") { undo(m, tab) }
     }
@@ -230,7 +225,7 @@ fun exportDialog(m: AppModel, tab: NoteTab) {
                 if (which == 2) TextInput(list, { list = it }, Modifier.fillMaxWidth().padding(bottom = 10.dp), "For example 1-3, 5")
                 CheckRow("Show the grid", grid, { grid = it }); if (pages.any { it.type == PageType.Endless }) CheckRow("Split endless pages into A4 pages", split, { split = it })
             }
-            val d = done; if (job != null) { Label(if (d == null) "Preparing…" else "Page ${d.first} of ${d.second}", color = Colors.Quiet); ProgressBar(if (d == null) 0f else d.first.toFloat() / d.second, Modifier.fillMaxWidth()) }
+            val d = done; if (job != null) Doing(if (d == null) "Preparing…" else "Page ${d.first} of ${d.second}", if (d == null) 0f else d.first.toFloat() / d.second)
             if (board) Quiet("One page, as large as everything on the whiteboard.", maxLines = 2) else Quiet("Every ${if (pages.any { it.type == PageType.Endless }) "other " else ""}page keeps its own size.")
         }
     }

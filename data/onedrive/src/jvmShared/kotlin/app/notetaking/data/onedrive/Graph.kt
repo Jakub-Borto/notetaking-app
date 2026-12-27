@@ -35,18 +35,18 @@ class Graph(private val newClient: () -> HttpClient, private val account: Accoun
     private fun url(path: String, end: String = "") = "$base:/${path.split('/').joinToString("/") { it.encodeURLPathPart() }}:$end"
 
     /** Sends a request with the sign-in, and once more with a new one when it was refused. */
-    private suspend fun call(method: HttpMethod, url: String, content: HttpRequestBuilder.() -> Unit = {}): HttpResponse {
+    private suspend fun call(method: HttpMethod, url: String, sent: (Long) -> Unit = {}, content: HttpRequestBuilder.() -> Unit = {}): HttpResponse {
         var fresh = false
         while (true) {
             val token = alive { account.token(fresh) } ?: throw RemoteProblem.SignIn()
-            val r = send { moved -> http.request(url) { this.method = method; bearerAuth(token); content(); watch(moved) } }
+            val r = send { moved -> http.request(url) { this.method = method; bearerAuth(token); content(); watch(moved, sent) } }
             if (r.status == HttpStatusCode.Unauthorized) { if (fresh) throw RemoteProblem.SignIn(); fresh = true; continue }
             return r.checked()
         }
     }
 
     /** Everything that is sent or received counts as a sign of life. */
-    private fun HttpRequestBuilder.watch(moved: () -> Unit) { onUpload { _, _ -> moved() }; onDownload { _, _ -> moved() } }
+    private fun HttpRequestBuilder.watch(moved: () -> Unit, sent: (Long) -> Unit = {}) { onUpload { n, _ -> moved(); sent(n) }; onDownload { _, _ -> moved() } }
 
     /** A request that ends when nothing moves any more. The next one must not get the same dead connection again. */
     private suspend fun <T> alive(block: suspend (moved: () -> Unit) -> T): T {
@@ -94,7 +94,8 @@ class Graph(private val newClient: () -> HttpClient, private val account: Accoun
     }
 
     // 409 means that the name exists, usually from an attempt whose answer was lost.
-    override suspend fun write(path: String, bytes: ByteArray, replace: Boolean) = call(HttpMethod.Put, url(path, "/content") + "?%40microsoft.graph.conflictBehavior=" + if (replace) "replace" else "fail") { setBody(ByteArrayContent(bytes, ContentType.Application.OctetStream)) }.status != HttpStatusCode.Conflict
+    override suspend fun write(path: String, bytes: ByteArray, replace: Boolean) = put(path, bytes, replace) {}
+    private suspend fun put(path: String, bytes: ByteArray, replace: Boolean, sent: (Long) -> Unit) = call(HttpMethod.Put, url(path, "/content") + "?%40microsoft.graph.conflictBehavior=" + if (replace) "replace" else "fail", sent) { setBody(ByteArrayContent(bytes, ContentType.Application.OctetStream)) }.status != HttpStatusCode.Conflict
 
     override suspend fun delete(path: String) { call(HttpMethod.Delete, "$base:/${path.split('/').joinToString("/") { it.encodeURLPathPart() }}") }
 
@@ -106,7 +107,7 @@ class Graph(private val newClient: () -> HttpClient, private val account: Accoun
 
     override suspend fun upload(path: String, file: String, progress: (Long) -> Unit): Unit = withContext(io) {
         val f = File(file); val size = f.length()
-        if (size <= SMALL) { write(path, f.readBytes()); progress(size); return@withContext }
+        if (size <= SMALL) { put(path, f.readBytes(), false) { progress(minOf(it, size)) }; progress(size); return@withContext }
         var session = sessions()[path]; var at = session?.let { position(it) }
         if (session == null || at == null) {
             val r = call(HttpMethod.Post, url(path, "/createUploadSession")) { contentType(ContentType.Application.Json); setBody("""{"item":{"@microsoft.graph.conflictBehavior":"fail"}}""") }
@@ -118,7 +119,7 @@ class Graph(private val newClient: () -> HttpClient, private val account: Accoun
             while (pos < size) {
                 progress(pos)
                 val n = minOf(CHUNK.toLong(), size - pos).toInt(); input.seek(pos); input.readFully(buffer, 0, n)
-                val r = send { moved -> http.put(session) { watch(moved); header(HttpHeaders.ContentRange, "bytes $pos-${pos + n - 1}/$size"); setBody(ByteArrayContent(if (n == CHUNK) buffer else buffer.copyOf(n), ContentType.Application.OctetStream)) } }
+                val r = send { moved -> http.put(session) { watch(moved) { progress(minOf(pos + it, pos + n)) }; header(HttpHeaders.ContentRange, "bytes $pos-${pos + n - 1}/$size"); setBody(ByteArrayContent(if (n == CHUNK) buffer else buffer.copyOf(n), ContentType.Application.OctetStream)) } }
                 when (r.status.value) {
                     200, 201 -> pos = size
                     202 -> pos = r.json().next() ?: (pos + n)

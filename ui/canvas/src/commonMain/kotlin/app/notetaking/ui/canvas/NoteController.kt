@@ -216,6 +216,13 @@ class NoteController(
         return if (dy < 0) (view.y - wanted).toFloat().coerceAtLeast(0f) else 0f
     }
 
+    /** Everything from above the first page to below the last one, in pixels. */
+    private val whole get() = layout.height * view.scale + (TOP + BOTTOM) * density
+    /** For the scroll bar (NAV-15): from 0 at the top to 1 at the end, and how much of the note is on the screen. */
+    val scrolled: Float get() { val room = whole - height; return if (room <= 0) 0f else ((TOP * density - view.y) / room).toFloat().coerceIn(0f, 1f) }
+    val shownPart: Float get() = if (view.scale == 0.0 || whole <= height) 1f else (height / whole).toFloat()
+    fun scrollTo(at: Float) { val room = whole - height; if (board != null || room <= 0 || view.scale == 0.0) return; stopMoving(); panBy(0f, (TOP * density - at * room - view.y).toFloat()) }
+
     /** Pulling up past the end adds a page (PAGE-8). From 0 to 1, where 1 is far enough. */
     var pull by mutableStateOf(0f); private set
     var onPulled: () -> Unit = {}

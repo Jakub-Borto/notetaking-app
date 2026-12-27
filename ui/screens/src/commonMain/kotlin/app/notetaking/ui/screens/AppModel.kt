@@ -46,7 +46,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     var binItems by mutableStateOf<List<BinItem>>(emptyList()); private set
     var ready by mutableStateOf(false); private set
     /** A sync that the user started is running, and what it does right now. */
-    var syncing by mutableStateOf(false); var syncStep = ""
+    var syncing by mutableStateOf(false); var syncWork: Toasts.Work? = null
     val tabs = mutableStateMapOf<Id, NoteTab>()
     /** PDFs with a tab: where the user is in them. */
     val pdfs = HashMap<Id, PdfTab>()
@@ -74,7 +74,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
 
     /** A picture or PDF from the other device is here now. */
-    fun fileArrived(hash: String) { pictures.arrived(hash); arrivals++ }
+    fun fileArrived(hash: String) { pictures.arrived(hash); previews.arrived(hash); arrivals++ }
 
     /** The tip on the screen, by its key. */
     var tip by mutableStateOf<String?>(null)
@@ -208,7 +208,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
     /** Not only into the bin but gone, on both devices (BIN-7). [ids]: what the user was asked about, and nothing that came into the bin since then. */
     fun deleteForGood(ids: Set<Id>, name: String?) = run("The bin could not be emptied.", "deleting for good") {
-        val n = s.bin.deleteForGood(ids); refreshBin()
+        val n = toasts.during(if (ids.size > 1) "Deleting ${ids.size} items…" else "Deleting…", 400) { s.bin.deleteForGood(ids) }; refreshBin()
         toasts.show(if (n == 0) "Nothing was deleted. It isn’t in the bin any more." else if (name != null) "“$name” deleted permanently" else "${plural(n, "item")} deleted permanently")
     }
     fun move(id: Id, to: Id?) = run("The item could not be moved.", "moving") { val n = library[id] ?: return@run; s.organizer.move(id, to); toasts.show("“${n.name}” moved to ${library[to]?.name ?: "the top level"}") }

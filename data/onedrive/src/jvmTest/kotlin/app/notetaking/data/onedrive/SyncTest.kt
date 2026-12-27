@@ -10,7 +10,7 @@ import kotlin.random.Random
 import kotlin.test.*
 
 class NoFiles : FileStore {
-    override suspend fun add(path: String, extension: String) = throw UnsupportedOperationException()
+    override suspend fun add(path: String, extension: String, progress: (Float) -> Unit) = throw UnsupportedOperationException()
     override fun path(hash: String): String? = null
     override suspend fun accept(path: String, hash: String) = false
     override suspend fun check(hash: String) = false

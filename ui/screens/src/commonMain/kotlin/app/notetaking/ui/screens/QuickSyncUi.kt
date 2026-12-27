@@ -77,7 +77,7 @@ private fun enterCode(m: AppModel): Unit = m.show { close ->
         Label("On the laptop: Settings, “Paired devices”, “Pair new”. It shows a code.", lineHeight = 24.sp)
         DashedButton("Take a photo of the code", Icons.Camera, { m.run("The photo could not be read.", "reading the pairing code") {
             val photo = m.s.platform.takePhoto() ?: return@run
-            val code = withContext(m.s.workers) { sequenceOf(1200, 2400).firstNotNullOfOrNull { side -> decodePicture(photo.path, side)?.let(::pixelsOf)?.let(m.s.quick::read) } }
+            val code = m.toasts.during("Reading the code…", 400) { withContext(m.s.workers) { sequenceOf(1200, 2400).firstNotNullOfOrNull { side -> decodePicture(photo.path, side)?.let(::pixelsOf)?.let(m.s.quick::read) } } }
             if (code == null) problem = "There is no pairing code in this photo. Hold the tablet closer and straight." else use(code)
         } }, Modifier.fillMaxWidth().height(110.dp))
         TextInput(text, { text = it; problem = "" }, Modifier.fillMaxWidth(), "ABCD-EFGH-…", "Or type the code")

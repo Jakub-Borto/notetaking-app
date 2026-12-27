@@ -6,14 +6,14 @@ interface Packer {
     suspend fun folder(name: String): String
     suspend fun text(path: String, text: String)
     suspend fun copy(from: String, to: String)
-    suspend fun zip(files: List<OutFile>, target: String)
+    suspend fun zip(files: List<OutFile>, target: String, /** From 0 to 1. */ progress: (Float) -> Unit = {})
     /** Bytes of everything in a folder. */
     suspend fun size(path: String): Long
 }
 
 object NoPacker : Packer {
     override suspend fun folder(name: String) = throw UnsupportedOperationException(); override suspend fun text(path: String, text: String) = throw UnsupportedOperationException()
-    override suspend fun copy(from: String, to: String) = throw UnsupportedOperationException(); override suspend fun zip(files: List<OutFile>, target: String) = throw UnsupportedOperationException()
+    override suspend fun copy(from: String, to: String) = throw UnsupportedOperationException(); override suspend fun zip(files: List<OutFile>, target: String, progress: (Float) -> Unit) = throw UnsupportedOperationException()
     override suspend fun size(path: String) = 0L
 }
 

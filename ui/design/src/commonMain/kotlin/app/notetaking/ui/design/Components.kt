@@ -197,9 +197,9 @@ fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit, note: 
 fun Line(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Colors.Line))
 
 @Composable
-fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) =
-    Box(modifier.height(6.dp).clip(RoundedCornerShape(3.dp)).background(Colors.Line)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(Colors.Highlight))
+fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, back: Color = Colors.Line, front: Color = Colors.Highlight) =
+    Box(modifier.height(6.dp).clip(RoundedCornerShape(3.dp)).background(back).semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f) }) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(front))
     }
 
 /** A value between 0 and 1. Drag it, press somewhere on it, or use the arrow keys. */

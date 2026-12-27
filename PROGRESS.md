@@ -37,7 +37,7 @@ A new session continues from here. Read CLAUDE.md first.
 
 ## Summary: what was tested
 
-**Automatically**, on this computer and at GitHub on Linux and Windows. [docs/test-coverage.md](docs/test-coverage.md) lists the tests of every requirement: 147 of 149 have automated tests, the other two (pen and fingers, hovering pen) were checked by hand.
+**Automatically**, on this computer and at GitHub on Linux and Windows. [docs/test-coverage.md](docs/test-coverage.md) lists the tests of every requirement: 169 of 171 have automated tests, the other two (pen and fingers, hovering pen) were checked by hand.
 
 - **Losing nothing:** more than 1,500 hard kills while writing, importing, syncing and updating (`-Pstress=10`). Everything that was shown as saved was there, and every database was healthy. Also full disk, failing writes, damaged and missing database.
 - **Merging:** 120,000 random histories on two and three simulated devices, with repetitions, gaps, wrong clocks, deleting for good and a network that fails at any moment.
@@ -73,7 +73,14 @@ Not possible yet: killing the app during a change of the database format, becaus
 
 **Version 0.14.0 (2026-12-27):** the player also shows the real sound waves of 30 seconds (`SoundPart`, REC-7) above the timeline of the whole recording, with 50 values per second instead of 20. Found while trying it and fixed, both also in 0.13.0 on the laptop: a jump before the first Play went back to the beginning, and at its end a recording began again (`FxPlayer.rest`).
 
-**Next version (2026-12-27, built, not published):** the timeline of the whole recording is a plain line, so only the 30 seconds that are shown are read (`Audio.waves(from, to)`, `SoundWaves.need`). Tried with both real apps.
+**Version 0.15.0 (2026-12-28):**
+
+- The timeline of the whole recording is a plain line, so only the 30 seconds that are shown are read (`Audio.waves(from, to)`, `SoundWaves.need`).
+- Scroll bar on the laptop (`ScrollBar`, NAV-15) for notes (`NoteController.scrolled`, `shownPart`, `scrollTo`) and PDFs.
+- Progress everywhere (SYNC-12, UI-8). `SyncState.Moving` knows done, total and bytes, and `text()` and `shortText()` are the only place with the words. `Toasts.during` shows work until it is over, `Doing` does it in dialogs, `Later` waits a moment so that nothing flickers. `mayClose` asks before the laptop app closes in the middle of a larger transfer.
+- `OneDriveSync.inOrder` fetches the files of the note on the screen first, now also its images and also when it is opened during the transfer.
+- Fixed: previews were drawn before their images were read, and kept that way with grey boxes. `Loaded` reads everything first. The same for the preview of an old version and for copying to other apps.
+- Tried with both real apps and a local copy of a large collection of notes (about 94,000 strokes, 283 files): `scripts/try_progress.py`. The pretended OneDrive can be slowed down with a file `slow`.
 
 **Prompts:** the user wants one prompt for now. Before flashcards and quizzes are built, look with them at what an API would cost (about 10 dollars a month is fine). If it is too expensive, there will be three kinds of prompts. See docs/IDEAS.md.
 

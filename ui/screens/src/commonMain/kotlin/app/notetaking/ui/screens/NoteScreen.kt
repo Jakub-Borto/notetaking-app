@@ -62,6 +62,7 @@ fun NoteScreen(m: AppModel, id: Id) {
                 key(id) { NoteCanvas(c, Modifier.fillMaxSize().testTag("canvas").dropFiles { files, at -> files.forEach { addPicture(m, tab, it, at) } }) { NoteOverlay(m, tab, panels) } }
                 if (c.isBoard) BoardBar(c) else PageLabel(c)
             }
+            if (!m.s.platform.isTablet && !c.isBoard) ScrollBar({ c.scrolled }, { c.shownPart }, c::scrollTo)
             when (panels.side) { "shapes" -> ShapesPanel(m, tab) { panels.side = null }; "slides" -> if (!c.isBoard) SlidesPanel(m, tab) { panels.side = null } }
         }
     }

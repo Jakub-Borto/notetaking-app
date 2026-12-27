@@ -58,7 +58,7 @@ expect fun Modifier.dropFiles(onDrop: (List<PickedFile>, Offset) -> Unit): Modif
 fun addPicture(m: AppModel, tab: NoteTab, file: PickedFile, at: Offset? = null) = m.run("The image could not be added.", "adding an image") {
     val c = tab.controller; val files = m.s.files
     val size = withContext(m.s.workers) { pictureSize(file.path) } ?: throw app.notetaking.application.errors.ExpectedProblem("“${file.name}” is not an image that can be read. Nothing was changed.")
-    val ref = files.add(file.path, file.name.substringAfterLast('.', "png"))
+    val ref = m.toasts.during("Adding “${file.name}”…", 400) { w -> files.add(file.path, file.name.substringAfterLast('.', "png"), w::at) }
     val x = at?.x ?: (c.width / 2f); val y = at?.y ?: (c.height / 2f)
     val p = c.layout.at(c.docX(x), c.docY(y)) ?: c.layout.pages.getOrNull(c.currentPage) ?: return@run m.toasts.show("Add a page first.")
     val r = p.page.rect; var w = size.width * 26.46; var h = size.height * 26.46
@@ -72,7 +72,7 @@ fun addPicture(m: AppModel, tab: NoteTab, file: PickedFile, at: Offset? = null) 
 }
 
 fun addImage(m: AppModel, tab: NoteTab): Unit = m.show { close ->
-    fun choose() { close(); m.run("The image could not be added.", "choosing an image") { m.s.platform.pick(Pick.Image).forEach { addPicture(m, tab, it) } } }
+    fun choose() { close(); m.run("The image could not be added.", "choosing an image") { m.choose(Pick.Image).forEach { addPicture(m, tab, it) } } }
     AppDialog("Add an image", close, buttons = { AppButton("Cancel", close) }) {
         DashedButton("Choose an image", Icons.Image, ::choose, Modifier.fillMaxWidth().height(110.dp))
         if (m.s.platform.isTablet) AppButton("Take a photo", { close(); m.run("The photo could not be added.", "taking a photo") { m.s.platform.takePhoto()?.let { addPicture(m, tab, it) } } }, Modifier.fillMaxWidth(), Icons.Camera)
@@ -91,7 +91,8 @@ fun copySelection(m: AppModel, tab: NoteTab, cut: Boolean = false) {
     val objects = Selecting.contents(s.picked).sortedWith(ObjectState.DRAW_ORDER); m.clip = Clip(objects, s.box)
     m.run("The picture for other apps could not be made.", "copying") {
         val area = s.box.grow(100); val width = (area.width * 0.12).roundToInt().coerceIn(200, 3000); val page = c.page(s.page)
-        m.s.platform.copyPicture(withContext(m.s.workers) { ObjectPainter(c.pictures, c.texts).picture(page?.copy(made = null), objects, area, width, grid = false).toPng() })
+        val loaded = Loaded.of(c.pictures(), null, objects, area, width.toDouble() / area.width)
+        m.s.platform.copyPicture(withContext(m.s.workers) { ObjectPainter({ loaded }, c.texts).picture(page?.copy(made = null), objects, area, width, grid = false).toPng() })
     }
     if (cut) c.select.delete()
     m.toasts.show(if (cut) "Cut" else "Copied")

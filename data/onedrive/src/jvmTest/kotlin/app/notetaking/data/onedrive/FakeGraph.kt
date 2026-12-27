@@ -10,8 +10,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /** `gradlew :data:onedrive:fakeCloud` starts it alone, for trying two development builds together. A file called `offline` in its folder cuts the connection, `empty` deletes everything in it and `damage` cuts every file in half. */
 object FakeCloud {
     @JvmStatic fun main(args: Array<String>) {
-        val folder = java.io.File(args[0]); val g = FakeGraph(args[1].toInt()); val switch = java.io.File(folder, "offline"); val silent = java.io.File(folder, "silent"); println("Pretended OneDrive at ${g.root}")
-        g.trouble = { if (silent.exists()) FakeGraph.Trouble.Silent else if (switch.exists()) FakeGraph.Trouble.CutBefore else null }
+        val folder = java.io.File(args[0]); val g = FakeGraph(args[1].toInt()); val switch = java.io.File(folder, "offline"); /** Holds the milliseconds that every sending and reading takes. */ val slow = java.io.File(folder, "slow"); val silent = java.io.File(folder, "silent"); println("Pretended OneDrive at ${g.root}")
+        g.trouble = { if (silent.exists()) FakeGraph.Trouble.Silent else if (switch.exists()) FakeGraph.Trouble.CutBefore else if (slow.exists() && (it.startsWith("PUT") || "/raw" in it)) FakeGraph.Trouble.Slow(slow.readText().trim().toLong()) else null }
         folder.mkdirs(); val empty = java.io.File(folder, "empty"); val damage = java.io.File(folder, "damage")
         while (true) { Thread.sleep(1000); if (empty.delete()) g.files.clear(); if (damage.delete()) for ((k, v) in g.files) if ("/ops/" in k || "/files/" in k) g.files[k] = v.copyOf(v.size / 2)
             java.io.File(folder, "list.txt").writeText(g.files.entries.joinToString("\n") { "${it.key} ${it.value.size}" } + "\n${g.requests.get()} requests") }

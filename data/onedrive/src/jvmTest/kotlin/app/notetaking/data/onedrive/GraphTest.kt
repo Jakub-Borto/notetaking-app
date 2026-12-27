@@ -87,6 +87,10 @@ class GraphTest {
         assertEquals(1, g.log.count { "createUploadSession" in it })
     }
 
+    @Test fun `SYNC-12 an upload tells how far it is, also within a part and for smaller files`() = test {
+        for (size in listOf(3_500_000, 12_000_000)) { val at = ArrayList<Long>(); graph.upload("p$size", file(size).path) { synchronized(at) { at += it } }; assertEquals(size.toLong(), at.last()); assertEquals(at.sorted(), at); assertTrue(at.toSet().size > 4, "$size: only ${at.toSet()}"); assertTrue(at.all { it <= size }) }
+    }
+
     @Test fun `SYNC-7 an answer that got lost and a forgotten upload are handled`() = test {
         val f = file(18_000_000); var parts = 0
         g.trouble = { if (it.startsWith("PUT /upload") && ++parts == 1) Trouble.CutAfter else null }

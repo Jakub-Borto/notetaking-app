@@ -15,11 +15,12 @@ class FilePacker(private val root: File, private val io: CoroutineDispatcher) : 
     override suspend fun size(path: String) = withContext(io) { File(path).walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
     override suspend fun text(path: String, text: String) { withContext(io) { File(path).writeText(text) } }
     override suspend fun copy(from: String, to: String) { withContext(io) { File(from).copyTo(File(to), true) } }
-    override suspend fun zip(files: List<OutFile>, target: String) { withContext(io) {
+    override suspend fun zip(files: List<OutFile>, target: String, progress: (Float) -> Unit) { withContext(io) {
+        val all = files.sumOf { File(it.path).length() }.coerceAtLeast(1); var done = 0L
         ZipOutputStream(File(target).outputStream().buffered(1 shl 16)).use { z ->
             // PDFs and recordings are already compressed.
             z.setLevel(Deflater.BEST_SPEED)
-            for (f in files) { ensureActive(); z.putNextEntry(ZipEntry(f.name)); File(f.path).inputStream().use { it.copyTo(z, 1 shl 16) }; z.closeEntry() }
+            for (f in files) { ensureActive(); z.putNextEntry(ZipEntry(f.name)); File(f.path).inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; ensureActive(); z.write(b, 0, n); done += n; progress(done.toFloat() / all) } }; z.closeEntry() }
         }
     } }
 }

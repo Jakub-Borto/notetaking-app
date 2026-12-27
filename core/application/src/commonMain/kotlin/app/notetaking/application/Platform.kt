@@ -20,7 +20,7 @@ interface Platform {
     suspend fun pastePicture(): PickedFile?
     /** Text from the system clipboard. */
     suspend fun pasteText(): String?
-    suspend fun pick(kind: Pick, many: Boolean = false): List<PickedFile>
+    suspend fun pick(kind: Pick, many: Boolean = false, /** The tablet copies what was chosen first. Its name, and from 0 to 1. */ copying: (String, Float) -> Unit = { _, _ -> }): List<PickedFile>
     /** Null when the device has no camera or the user cancelled. */
     suspend fun takePhoto(): PickedFile?
     /** The tablet opens the share menu, the laptop asks where to save. Returns a message for the user, or null when they cancelled. */

@@ -22,21 +22,16 @@ import kotlinx.coroutines.launch
 fun syncNow(m: AppModel, scope: Id?, what: String): kotlinx.coroutines.Job = m.run("The sync stopped unexpectedly.", "syncing $what") {
     if (m.s.sync.state.value == SyncState.NotConnected) { if (m.saveEverything()) m.toasts.show("OneDrive isn’t connected. Your notes are saved on this device.", "Connect") { m.go(Place.Settings) }; return@run }
     // Pressed again while it runs: show again what it does.
-    if (m.syncing) { m.toasts.busy(m.syncStep); return@run }
-    m.syncing = true; m.syncStep = "Checking OneDrive…"; var mine = m.toasts.busy(m.syncStep)
+    if (m.syncing) { m.syncWork?.let(m.toasts::again); return@run }
+    m.syncing = true; val work = m.toasts.begin("Checking OneDrive…"); m.syncWork = work
     val watcher = launch {
         while (true) {
-            val now = m.s.sync.state.value; val quiet = m.s.sync.silentMs() / 1000
-            val step = when {
-                quiet >= 8 -> "OneDrive hasn’t answered for $quiet seconds. Still trying…"
-                now is SyncState.Downloading -> "Getting notes… ${now.done} of ${now.total}"; now == SyncState.Uploading -> "Sending your changes…"; else -> "Checking OneDrive…"
-            }
-            // Another message that came in between is left alone until something new happens.
-            if (step != m.syncStep) { m.syncStep = step; mine = m.toasts.busy(step) }
+            val now = m.s.sync.state.value as? SyncState.Moving; val quiet = m.s.sync.silentMs() / 1000
+            if (quiet >= 8) work.set("OneDrive hasn’t answered for $quiet seconds. Still trying…", now?.fraction) else work.set(now?.text("Sending your changes…") ?: "Checking OneDrive…", now?.fraction)
             kotlinx.coroutines.delay(200)
         }
     }
-    val r = try { if (!m.saveEverything()) return@run; m.s.sync.sync(scope) } finally { watcher.cancel(); m.syncing = false; if (m.toasts.current === mine) m.toasts.current = null }
+    val r = try { if (!m.saveEverything()) return@run; m.s.sync.sync(scope) } finally { watcher.cancel(); m.syncing = false; m.syncWork = null; m.toasts.end(work) }
     val problem = m.s.sync.problem.value; fun details() = "Details" to { statusDialog(m) }
     when (val state = r.state) {
         SyncState.Offline -> details().let { (t, open) -> m.toasts.show("${problem?.text ?: "No internet connection."} Everything is saved here and is sent as soon as it works again.", t, open) }
@@ -85,6 +80,7 @@ fun statusDialog(m: AppModel): Unit = m.show { close ->
             is SyncState.Uploaded -> "Last upload ${dayAndClock(x.atMs, m.s.nowMs())}"; is SyncState.UpToDate -> "Up to date since ${dayAndClock(x.atMs, m.s.nowMs())}"
             else -> StatusLine.of(SaveState.Saved, x, ::clock).text
         })
+        (sync as? SyncState.Moving)?.fraction?.let { ProgressBar(it, Modifier.fillMaxWidth().padding(bottom = 10.dp)) }
         if (sync != SyncState.NotConnected) InfoRow("Last complete sync", if (last > 0) dayAndClock(last, m.s.nowMs()) else "None yet")
         problem?.let { p -> InfoRow("Problem at ${dayAndClock(p.atMs, m.s.nowMs())}", "${p.text} The app keeps trying by itself.\n${p.exact}") }
         if (waiting.isNotEmpty()) InfoRow("Waiting to upload", waiting.mapNotNull { m.library.all[it]?.name }.let { l -> l.take(5).joinToString() + if (l.size > 5) " and ${l.size - 5} more" else "" })
@@ -121,7 +117,7 @@ fun oneDriveDialog(m: AppModel, a: CloudAccount): Unit = m.show { close ->
             Label("Other devices", weight = FontWeight.Bold)
             for (d in devices) { Line(); Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), Arrangement.spacedBy(12.dp), androidx.compose.ui.Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Label(d.name); Quiet("Last sync ${dayAndClock(d.lastSyncMs, m.s.nowMs())}") }
-                AppButton("Remove", { m.run("The device could not be removed.", "removing a device") { try { m.s.sync.removeDevice(d.id) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; throw app.notetaking.application.errors.ExpectedProblem("OneDrive can’t be reached right now. Try again later.", e) }; m.toasts.show("“${d.name}” was removed. It counts again as soon as it syncs.") } })
+                AppButton("Remove", { m.run("The device could not be removed.", "removing a device") { try { m.toasts.during("Removing “${d.name}”…") { m.s.sync.removeDevice(d.id) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; throw app.notetaking.application.errors.ExpectedProblem("OneDrive can’t be reached right now. Try again later.", e) }; m.toasts.show("“${d.name}” was removed. It counts again as soon as it syncs.") } })
             } }
             Quiet("Remove a device you no longer use. Notes are not deleted anywhere.", maxLines = 3)
         }
@@ -129,7 +125,7 @@ fun oneDriveDialog(m: AppModel, a: CloudAccount): Unit = m.show { close ->
 }
 
 private fun signOutDialog(m: AppModel, a: CloudAccount): Unit = m.show { close ->
-    AppDialog("Sign out of OneDrive?", close, buttons = { AppButton("Cancel", close); AppButton("Sign out", { close(); m.run("Signing out did not work.", "signing out of OneDrive") { a.signOut(); m.toasts.show("Signed out. Your notes are still on this device.") } }, kind = ButtonKind.Primary) }) {
+    AppDialog("Sign out of OneDrive?", close, buttons = { AppButton("Cancel", close); AppButton("Sign out", { close(); m.run("Signing out did not work.", "signing out of OneDrive") { m.toasts.during("Signing out…", 400) { a.signOut() }; m.toasts.show("Signed out. Your notes are still on this device.") } }, kind = ButtonKind.Primary) }) {
         Label("Your notes stay on this device and in OneDrive. They no longer sync until you connect again.", lineHeight = 24.sp)
     }
 }

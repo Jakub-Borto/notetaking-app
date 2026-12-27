@@ -14,6 +14,7 @@ import app.notetaking.domain.edit.Restoring
 import app.notetaking.domain.merge.MemoryTables
 import app.notetaking.domain.merge.Reducer
 import app.notetaking.domain.model.*
+import app.notetaking.ui.canvas.Loaded
 import app.notetaking.ui.canvas.ObjectPainter
 import app.notetaking.ui.canvas.forScreen
 import app.notetaking.ui.canvas.picture
@@ -29,7 +30,8 @@ private suspend fun AppModel.stateAt(p: HistoryPoint): List<Restoring.PageThen> 
 }
 
 fun historyDialog(m: AppModel, tab: NoteTab): Unit = m.show { close ->
-    val points by produceState(emptyList<HistoryPoint>()) { value = m.read { m.store.history(tab.note.id) }.take(100) }
+    val found by produceState<List<HistoryPoint>?>(null) { value = m.read { m.store.history(tab.note.id) }.take(100) }
+    val points = found.orEmpty()
     AppDialog("Version history", close, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
         Column {
             Line(); Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) { Label("Now") }
@@ -40,29 +42,29 @@ fun historyDialog(m: AppModel, tab: NoteTab): Unit = m.show { close ->
                     AppButton("Preview", { previewDialog(m, tab, p) }); AppButton("Restore", { close(); goBackTo(m, tab, p) })
                 }
             }
-            if (points.isEmpty()) { Line(); Label("Press Save in a note to mark a point here.", Modifier.padding(vertical = 12.dp), color = Colors.Quiet) }
+            if (found == null) Later { Doing("Looking for earlier versions…", null, Modifier.padding(vertical = 12.dp)) } else if (points.isEmpty()) { Line(); Label("Press Save in a note to mark a point here.", Modifier.padding(vertical = 12.dp), color = Colors.Quiet) }
         }
     }
 }
 
 private fun previewDialog(m: AppModel, tab: NoteTab, p: HistoryPoint): Unit = m.show { close ->
-    val pages by produceState<List<ImageBitmap>?>(null) { value = m.stateAt(p).filter { it.page.isShown }.take(30).map { t -> withContext(m.s.workers) { ObjectPainter({ m.pictures }, { m.texts }).picture(t.page, t.objects.sortedWith(ObjectState.DRAW_ORDER), Edits.pictured(t.page, t.objects), 420).forScreen() } } }
+    val pages by produceState<List<ImageBitmap>?>(null) { value = m.stateAt(p).filter { it.page.isShown }.take(30).map { t -> val r = Edits.pictured(t.page, t.objects); val loaded = Loaded.of(m.pictures, t.page, t.objects, r, 420.0 / r.width); withContext(m.s.workers) { ObjectPainter({ loaded }, { m.texts }).picture(t.page, t.objects.sortedWith(ObjectState.DRAW_ORDER), r, 420).forScreen() } } }
     AppDialog("${name(p.reason)}, ${dayAndClock(p.atMs, m.s.nowMs())}", close, 760.dp, buttons = { AppButton("Back", { historyDialog(m, tab) }); AppButton("Restore this version", { close(); goBackTo(m, tab, p) }, kind = ButtonKind.Primary) }) {
         val list = pages
-        if (list == null) Label("Loading…", color = Colors.Quiet) else if (list.isEmpty()) Label("The note had no pages then.", color = Colors.Quiet)
+        if (list == null) Later { Doing("Drawing the pages as they were…", null) } else if (list.isEmpty()) Label("The note had no pages then.", color = Colors.Quiet)
         else FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { for (i in list) Image(i, "Page", Modifier.width(210.dp).background(Colors.Page)) }
     }
 }
 
 /** Nothing is deleted by this, and one undo takes it back (SAVE-4). */
-fun goBackTo(m: AppModel, tab: NoteTab, p: HistoryPoint) = m.run("The earlier version could not be restored.", "restoring a version") {
-    if (!tab.note.flush()) return@run
+fun goBackTo(m: AppModel, tab: NoteTab, p: HistoryPoint) = m.run("The earlier version could not be restored.", "restoring a version") { m.toasts.during("Bringing that version back…", 400) {
+    if (!tab.note.flush()) return@during
     m.store.addHistory(tab.note.id, HistoryPoint.Reason.BeforeRestore)
     val then = m.stateAt(p); val now = m.store.pages(tab.note.id).map { Restoring.PageThen(it, tab.note.loadPage(it.id).all.toList()) }
     val drafts = Restoring.drafts(now, then, m.s.nowMs(), tab.note.seen)
-    if (drafts.isEmpty()) { m.toasts.show("The note is already like that."); return@run }
+    if (drafts.isEmpty()) { m.toasts.show("The note is already like that."); return@during }
     tab.note.edit(drafts)
     m.toasts.show("The note is back to that version", "Undo") { undo(m, tab) }
-}
+} }
 
 fun goBackBeforeSync(m: AppModel, note: Id) = m.run("The note could not be set back.", "going back to before a sync") { val tab = m.tabs[note] ?: return@run; m.store.history(note).firstOrNull { it.reason == HistoryPoint.Reason.BeforeSync }?.let { goBackTo(m, tab, it) } }

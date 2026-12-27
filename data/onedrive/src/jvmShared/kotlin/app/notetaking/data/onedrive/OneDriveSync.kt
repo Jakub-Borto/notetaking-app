@@ -65,7 +65,7 @@ class OneDriveSync(
     private fun changed(atOnce: Boolean) {
         if (state.value == SyncState.NotConnected) return
         val now = nowMs(); if (firstChange == 0L) firstChange = now; lastChange = now
-        if (state.value !is SyncState.Downloading && state.value != SyncState.Uploading && state.value != SyncState.Offline) state.value = SyncState.Waiting(ownLeft().toInt().coerceAtLeast(1))
+        if (state.value !is SyncState.Moving && state.value != SyncState.Offline) state.value = SyncState.Waiting(ownLeft().toInt().coerceAtLeast(1))
         // Half a minute of quiet, but never later than two minutes after the first change. With quick sync on, OneDrive is only the backup.
         val wait = if (atOnce) 1500 else if (directly()) limits.quickLatestMs - (now - firstChange) else min(limits.quietMs, limits.latestMs - (now - firstChange))
         background(wait.coerceAtLeast(0))
@@ -228,16 +228,20 @@ class OneDriveSync(
     private val retired = HashSet<String>()
 
     private suspend fun upload() {
-        for ((from, to) in own().minus(uploaded).pairs()) {
+        val left = own().minus(uploaded).pairs().toList(); val total = left.sumOf { (a, b) -> pieces(b - a + 1, limits.opsPerFile) }; var before = 0
+        for ((from, to) in left) {
             var at = from
             while (at <= to) {
-                state.value = SyncState.Uploading
+                state.value = SyncState.Uploading(before + pieces(at - from, limits.opsPerFile), total)
                 val end = send(store.device, at, to)
                 uploaded = uploaded.plus(at, end); store.setSent((store.sent() ?: Ranges.EMPTY).plus(at, end)); at = end + 1
             }
+            before += pieces(to - from + 1, limits.opsPerFile)
         }
-        if (state.value == SyncState.Uploading) state.value = SyncState.Uploaded(nowMs())
+        if (state.value is SyncState.Uploading) state.value = SyncState.Uploaded(nowMs())
     }
+    /** How many files that many operations become, at most. */
+    private fun pieces(ops: Long, each: Int) = ((ops + each - 1) / each).toInt()
 
     /** One file with the operations from [at] on. Returns the last number in it. */
     private suspend fun send(device: String, at: Long, to: Long): Long {
@@ -265,11 +269,11 @@ class OneDriveSync(
             val reported = cloud.infos.firstOrNull { it.id == d }?.let { seenOf(it.seen).devices[d] } ?: Ranges.EMPTY
             val old = if (d in former) r else if (waited) reported.union(seenOf(noted!!.seen).devices[d] ?: Ranges.EMPTY) else reported
             val due = r.minus(r.minus(old))
-            for ((from, to) in due.pairs()) { var at = from; while (at <= to) { state.value = SyncState.Uploading; at = send(d, at, to) + 1 } }
+            for ((from, to) in due.pairs()) { var at = from; while (at <= to) { state.value = SyncState.Uploading(); at = send(d, at, to) + 1 } }
         }
         val rest = missing.filterKeys { it !in former }
         if (rest.isEmpty()) { if (noted != null) store.setSetting(MISSING, null) } else if (noted == null || waited) store.setSetting(MISSING, json.encodeToString(Missing.serializer(), Missing(now, Seen(rest).toMap())))
-        if (state.value == SyncState.Uploading) state.value = SyncState.Uploaded(nowMs())
+        if (state.value is SyncState.Uploading) state.value = SyncState.Uploaded(nowMs())
     }
 
     /** Null when the file is gone, or damaged. A damaged one is put aside, so that a device that has the changes sends them again. */
@@ -324,27 +328,45 @@ class OneDriveSync(
         val there = listed.filter(::good).mapTo(HashSet()) { it.name }.also { there = it }
         // An empty one can be an upload of the other device that is still running.
         for (f in listed) if (!good(f) && f.size > 0 && files.whole(used.getValue(f.name)) != null) remote.delete("v1/files/${f.name}")
-        val first = wantedFiles(); val order = used.values.sortedWith(compareBy({ it.hash !in first }, { it.size }))
-        for (f in order) { val path = files.whole(f); if (path != null && f.hash !in there && files.check(f.hash)) { state.value = SyncState.Uploading; remote.upload("v1/files/${f.hash}", path); there += f.hash } }
-        val missing = order.filter { files.whole(it) == null }; if (missing.isEmpty()) return
+        val here = used.values.filter { it.hash !in there && files.whole(it) != null }; var bytes = 0L; var all = here.sumOf { it.size }
+        inOrder(here) { i, f ->
+            // A file that was damaged on this device is never sent.
+            val path = files.whole(f)
+            if (path != null && files.check(f.hash)) { fun at(b: Long) { state.value = SyncState.Uploading(i, here.size, Moved.Files, bytes + b, all) }; at(0); remote.upload("v1/files/${f.hash}", path, ::at); there += f.hash }
+            bytes += f.size
+        }
+        if (state.value is SyncState.Uploading) state.value = SyncState.Uploaded(nowMs())
+        val missing = used.values.filter { files.whole(it) == null }; if (missing.isEmpty()) return
         // The other device may have uploaded them since the last look.
         if (missing.any { it.hash !in there }) there += remote.list("v1/files").filter(::good).map { it.name }
-        for ((i, f) in missing.filter { it.hash in there }.withIndex()) {
-            state.value = SyncState.Downloading(i, missing.size)
+        val coming = missing.filter { it.hash in there }; bytes = 0; all = coming.sumOf { it.size }
+        inOrder(coming) { i, f ->
+            fun at(b: Long) { state.value = SyncState.Downloading(i, coming.size, Moved.Files, bytes + b, all) }; at(0)
             val part = "$tmp/file-${f.hash}"
             // A second time from the beginning, because a part from an earlier try could be wrong.
             for (attempt in 1..2) {
-                if (!remote.download("v1/files/${f.hash}", part)) { there -= f.hash; break }
+                if (!remote.download("v1/files/${f.hash}", part, ::at)) { there -= f.hash; break }
                 if (files.accept(part, f.hash)) { onFile(f.hash); break }
                 File(part).delete(); if (attempt == 2) { remote.delete("v1/files/${f.hash}"); there -= f.hash; damage = "v1/files/${f.hash}" }
             }
+            bytes += f.size
+        }
+    }
+    /** What the user looks at goes first, also when that changes meanwhile (SYNC-2). Then the small ones. */
+    private suspend fun inOrder(list: List<FileRef>, each: suspend (Int, FileRef) -> Unit) {
+        val left = list.sortedBy { it.size }.toMutableList(); var place: Id? = null; var first = emptySet<String>(); var i = 0
+        while (left.isNotEmpty()) {
+            if (i == 0 || wanted != place) { place = wanted; first = wantedFiles() }
+            val f = left.firstOrNull { it.hash in first } ?: left.first(); left -= f; each(i++, f)
         }
     }
     private fun FileStore.whole(f: FileRef) = path(f.hash)?.takeIf { File(it).length() == f.size }
     private suspend fun wantedFiles(): Set<String> {
         val id = wanted ?: return emptySet(); val library = store.library.value; val n = library.all[id] ?: return emptySet()
         val nodes = listOf(n) + library.inside(n) + listOfNotNull(library.parentOf(n)).flatMap { library.children(it.id, NodeType.Pdf) }
-        return nodes.mapNotNullTo(HashSet()) { it.file?.hash } + nodes.filter { it.type == NodeType.Note }.flatMap { store.pages(it.id) }.mapNotNull { it.slide?.file }
+        return nodes.mapNotNullTo(HashSet()) { it.file?.hash } + nodes.filter { it.type == NodeType.Note }.flatMap { store.pages(it.id) }.mapNotNull { it.slide?.file } +
+            // The pictures only of a note that is open: for a whole folder that would be too much to look through.
+            (if (n.type == NodeType.Note) store.pages(n.id).flatMap { p -> store.objects(p.id) }.mapNotNull { it.content?.image?.file?.hash } else emptyList())
     }
 
     // ---- telling the others, and cleaning up
@@ -397,12 +419,13 @@ class OneDriveSync(
 
     /** Everything in a few files, so that a device that was away for months does not need thousands (SYNC, snapshots). */
     private suspend fun makeSnapshot() {
-        val id = "%013d-%s".format(nowMs(), store.device); val seen = store.seen; val parts = ArrayList<SnapshotInfo.Part>(); var row = 0L
+        val id = "%013d-%s".format(nowMs(), store.device); val seen = store.seen; val parts = ArrayList<SnapshotInfo.Part>(); var row = 0L; val total = pieces(seen.devices.values.sumOf { it.size }, 5000)
         // From now on OneDrive can have these under this device's name.
         seen.devices[store.device]?.let { store.setSent((store.sent() ?: Ranges.EMPTY).union(it)) }
         while (true) {
             val (all, last) = store.allOps(row, 5000); if (all.isEmpty()) break; row = last
             // Operations that arrive while this is written are not promised in the list.
+            state.value = SyncState.Uploading(parts.size.coerceAtMost(total), total, Moved.Cleanup)
             val b = OpFiles.pack(all.filter { it.id in seen }); val name = "$id-${parts.size}.bin"
             remote.write("v1/snapshots/$name", b)
             // Read back before anything relies on it.

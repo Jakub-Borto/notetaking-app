@@ -63,7 +63,10 @@ fun StatusView(m: AppModel, compact: Boolean = false) {
     Pressable({ statusDialog(m) }, Modifier.testTag("status").heightIn(min = MinTouch).widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(if (compact) 7.dp else 10.dp), Alignment.CenterVertically) {
             Icon(when (line.kind) { StatusLine.Kind.Done -> Icons.CircleCheck; StatusLine.Kind.Busy -> Icons.RefreshCw; StatusLine.Kind.Problem -> Icons.TriangleAlert }, if (compact) 19.dp else 20.dp, when (line.kind) { StatusLine.Kind.Done -> Colors.Ok; StatusLine.Kind.Busy -> Colors.Quiet; StatusLine.Kind.Problem -> Colors.Bad })
-            Label(if (compact) line.text.replace(" to OneDrive at", "") else line.text, size = if (compact) 14.sp else 16.sp, color = Colors.Quiet, maxLines = if (compact) 2 else 2)
+            Column(if (line.fraction != null) Modifier.width(IntrinsicSize.Max) else Modifier, Arrangement.spacedBy(4.dp)) {
+                Label(if (compact) line.short else line.text, size = if (compact) 14.sp else 16.sp, color = Colors.Quiet, maxLines = if (compact && line.fraction != null) 1 else 2)
+                line.fraction?.let { ProgressBar(it, Modifier.fillMaxWidth().height(4.dp)) }
+            }
         }
     }
     if (line.canRetry && !compact) AppButton("Try again", { if (m.saving == SaveState.Failed) m.tabs.values.forEach { it.note.saveNow() } else syncNow(m, null, "all") })

@@ -14,6 +14,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | UI-5 Works in landscape and portrait, and in a resized Windows window. When the toolbar … | MenusTest: nothing is cut off in portrait and in small windows |
 | UI-6 Every folder has its own color, chosen from: blue #8FB0FF, green #6FD6A0, yellow … | MenusTest: pictures of every place<br>MenusTest: creating a folder, a lecture and a note where the user is<br>MenusTest: renaming, coloring, prompts and moving |
 | UI-7 The tab bar and the toolbar are low, together less than 96 dp, so that the page gets … | WritingTest: the tab bar and the toolbar leave most of the height to the page |
+| UI-8 Nothing works silently. Whatever takes longer than a moment says what it does until it … | ProgressUiTest: work that takes longer stays visible until it is over, short work shows nothing<br>ProgressUiTest: importing, files for AI and the big export say what they do and how far they are<br>ProgressUiTest: a picture that has not arrived says so in its place, and a PDF shows what OneDrive does |
 
 ## NAV
 
@@ -33,6 +34,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | NAV-12 Hovering the S Pen or mouse over any button for about half a second shows a label that … | MenusTest: hovering for half a second shows what a button does, with the shortcut on the laptop<br>By hand: Labels under a hovering S Pen: `scripts/try_menus.py` |
 | NAV-13 Windows shortcuts: Ctrl+S, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, Ctrl+C, X and V, Delete, … | WritingTest: Ctrl+Tab, Ctrl+W, zoom, and undo that belongs to each note |
 | NAV-14 A note that is opened on the laptop starts with the lasso, on the tablet with the pen. | WritingTest: the laptop starts with the lasso and the tablet with the pen |
+| NAV-15 On the laptop, notes and PDFs have a scroll bar at the right that is always visible. … | ProgressUiTest: the scroll bar of a note is always there, and pulling it goes through the whole note<br>ProgressUiTest: it stays when everything fits, is missing on a whiteboard, and PDFs have it too<br>ProgressUiTest: the tablet has no scroll bar |
 
 ## ORG
 
@@ -70,7 +72,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| PDF-1 Import a PDF into a lecture. The original file is never modified. | GraphTest: pictures and PDFs reach the other device unchanged, over a bad connection<br>PdfTest: the original file is never changed<br>SlidesTest: choosing slides one by one and all at once, and writing on them |
+| PDF-1 Import a PDF into a lecture. The original file is never modified. | GraphTest: pictures and PDFs reach the other device unchanged, over a bad connection<br>ProgressTest: copying a large file in tells how far it is, up to the end<br>PdfTest: the original file is never changed<br>SlidesTest: choosing slides one by one and all at once, and writing on them |
 | PDF-2 A new note of type "Slides" starts with no pages. The slide panel opens and the user … | PdfScreenTest: keeping the size, fitting to a custom page, and an empty note<br>SlidesTest: choosing slides one by one and all at once, and writing on them<br>SlidesTest: outside a lecture the panel asks for a PDF, and several PDFs can be chosen from |
 | PDF-3 The slide panel shows previews of all slides. "Add" inserts that slide as its own page … | SlidesTest: choosing slides one by one and all at once, and writing on them |
 | PDF-4 If a lecture has several PDFs, the panel lets the user choose one. | SlidesTest: outside a lecture the panel asks for a PDF, and several PDFs can be chosen from |
@@ -126,7 +128,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| IMG-1 Insert images from a file, the gallery, the camera (tablet), drag and drop (laptop) … | WritingTest: an image from a file and from the clipboard, stored unchanged |
+| IMG-1 Insert images from a file, the gallery, the camera (tablet), drag and drop (laptop) … | ProgressUiTest: the small picture of a page has its images in it, also when one arrives later<br>WritingTest: an image from a file and from the clipboard, stored unchanged |
 | IMG-2 The image appears within half a second. The original is stored once and never changed. | GraphTest: pictures and PDFs reach the other device unchanged, over a bad connection<br>SyncKillTest: killing both apps during imports and syncs loses nothing<br>SpeedUiTest: an image with 12 megapixels appears quickly<br>WritingTest: an image from a file and from the clipboard, stored unchanged |
 
 ## REC
@@ -139,7 +141,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | REC-4 No transcripts. | RequirementsTest: no recording, no transcripts, and every stroke knows when it was written |
 | REC-6 The player shows the real sound waves of 30 seconds, with the time every five seconds. … | AiPlanTest: loudness becomes waves that show quiet lectures too<br>PlayTest: sound waves of WAV, M4A and MP3 files<br>PlayTest: thirty seconds out of the middle of an hour are there at once<br>LectureToolsTest: the sound waves of 30 seconds, dragged like a tape and pressed<br>LectureToolsTest: a recording shorter than 30 seconds<br>LectureToolsTest: a recording whose sound cannot be read still plays |
 | REC-7 Below is the timeline of the whole recording, a plain line with a dot. What was heard … | LectureToolsTest: the timeline is a line that can be pressed and dragged |
-| REC-5 Every stroke stores when it was written, for a possible later feature. Do not build … | RequirementsTest: no recording, no transcripts, and every stroke knows when it was written |
+| REC-5 Every stroke stores when it was written, for a possible later feature. Do not build … | ProgressTest: copying a large file in tells how far it is, up to the end<br>RequirementsTest: no recording, no transcripts, and every stroke knows when it was written |
 
 ## AI
 
@@ -181,7 +183,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | Requirement | Tests |
 | --- | --- |
 | SYNC-1 OneDrive is always the main sync and backup, in the app's own folder. The app only … | GraphTest: listing, reading, writing and deleting, with several pages of names<br>OldOpFilesTest: operation files of every earlier version can be read<br>SyncTest: a new device gets everything, also when old changes are only left in a snapshot<br>SqlStoreTest: a snapshot in portions gives an empty database everything<br>By hand: The real OneDrive: HUMAN_TODO.md |
-| SYNC-2 On start, all notes sync. The user can work at once, and a note that is opened goes … | GraphTest: changes go up by themselves after a pause, and an interrupted sync tries again |
+| SYNC-2 On start, all notes sync. The user can work at once, and a note that is opened goes … | GraphTest: changes go up by themselves after a pause, and an interrupted sync tries again<br>ProgressTest: the pictures of the note on the screen come first, also when it is opened while others are on their way |
 | SYNC-3 Entering a folder, lecture or note checks OneDrive for changes to it. The local … | SyncUiTest: every place has its own sync button, and entering a place looks for changes |
 | SYNC-4 Every screen with notes has one sync button. It always works both ways: "Sync all" on … | SyncUiTest: every place has its own sync button, and entering a place looks for changes |
 | SYNC-5 Automatic uploads: about 30 seconds after the last change, and at least every 2 … | GraphTest: changes go up by themselves after a pause, and an interrupted sync tries again |
@@ -191,6 +193,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | SYNC-9 A pressed sync button says at once that it works and what it is doing (checking, … | GraphTest: pressing the button cuts off a sync that is stuck, and works at once when OneDrive answers again<br>SyncTest: damaged or deleted changes are never called up to date, and come back with the next sync of their device<br>SyncUiTest: a pressed sync button says at once what happens, and at the end how it went<br>SyncUiTest: a sync that did not work says why, with details to copy |
 | SYNC-10 The folder of the app can be copied, moved, or replaced by an older copy, and nothing … | ChaosTest: old copies, twins, an emptied or damaged OneDrive and lost devices lose nothing<br>SqlStoreTest: a copied folder becomes a device of its own, and moving it loses nothing<br>SqlStoreTest: a new identity in the middle of the work changes nothing that can be seen<br>SqlStoreTest: changes with this device's name that it does not know show that these notes are an old copy |
 | SYNC-11 What was deleted or damaged in the OneDrive folder from outside is sent again by any … | ChaosTest: old copies, twins, an emptied or damaged OneDrive and lost devices lose nothing<br>SyncTest: damaged or deleted changes are never called up to date, and come back with the next sync of their device |
+| SYNC-12 Sending and getting show how far they are, in the status line, in the message of a … | GraphTest: an upload tells how far it is, also within a part and for smaller files<br>ProgressTest: sending many changes counts up, and a single stroke stays a short word<br>ProgressTest: pictures and recordings show how many and how many megabytes, in both directions<br>ProgressTest: tidying up in OneDrive is not silent either<br>ProgressUiTest: the status line, the message and the details show how far sending is<br>ProgressUiTest: closing in the middle of a large upload asks first, a small one does not |
 
 ## MERGE
 
@@ -272,6 +275,6 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | PERF-1 The pen is measured on a page with 5,000 strokes while a sync and a PDF export run. | By hand: Measured with `scripts/measure_tablet.py`, see docs/performance.md. The real tablet: HUMAN_TODO.md |
 | PERF-2 Only the current page, the one above and the one below are kept in RAM at full … | RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview |
 | PERF-3 Pages are drawn in tiles. Large pages keep only the visible tiles and a ring around … | EditLogicTest: the table of squares finds the same as looking at everything |
-| PERF-4 Every page has a small preview stored on the device. A page or tile that is not ready … | RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview<br>SpeedUiTest: a note with 100 pages opens at once, and a page gets sharp quickly |
+| PERF-4 Every page has a small preview stored on the device. A page or tile that is not ready … | ProgressUiTest: the small picture of a page has its images in it, also when one arrives later<br>RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview<br>SpeedUiTest: a note with 100 pages opens at once, and a page gets sharp quickly |
 | PERF-5 Level of detail: when zoomed out or scrolling fast, strokes and images are simplified … | BoardTest: the board looks the same far from the middle, and the grid gets wider from far away<br>RequirementsTest: drawing detail simplifies only while something moves |
 | PERF-6 Leaving a note saves it, then removes it from RAM. If saving fails, it stays in RAM … | SpeedUiTest: a note with 100 pages opens at once, and a page gets sharp quickly<br>WritingTest: when saving fails the note stays in memory, the error opens, and trying again saves it |
