@@ -25,11 +25,11 @@ Both apps can already be installed without this (see "Installing"). This part ma
 
 - [x] (Settled by the first real install on 2026-12-27.) Confirm the application ID `app.notetaking.personal`. It can never change after the first real install.
 - [ ] **Back up the folder `secrets/`** (on this computer, not in the repository) in two safe places, for example a USB stick and a password manager: `release.keystore`, `release.password` and `update-key.pem`. Without the keystore the tablet app can never be updated again without uninstalling it. Without `update-key.pem` the apps no longer accept updates.
-- [ ] Add three secrets to the repository: github.com, your repository, Settings, "Secrets and variables", "Actions", "New repository secret".
+- [x] Add three secrets to the repository: github.com, your repository, Settings, "Secrets and variables", "Actions", "New repository secret".
   - `ANDROID_KEYSTORE_BASE64`: run `[Convert]::ToBase64String([IO.File]::ReadAllBytes("secrets\release.keystore")) | Set-Clipboard` in PowerShell in this folder, then paste.
   - `ANDROID_KEYSTORE_PASSWORD`: the content of `secrets\release.password`.
   - `UPDATE_KEY`: the whole content of `secrets\update-key.pem`, with its first and last line.
-- [ ] Then tell Claude Code to publish. It pushes a tag such as `v0.9.0`, and GitHub builds, signs and publishes both apps.
+- [x] Then tell Claude Code to publish. It pushes a tag such as `v0.9.1`, and GitHub builds, signs and publishes both apps.
 - [ ] Android developer verification. Not needed yet: installing APK files directly is not affected today, and the rules reach Europe in 2027 or later, without an exact date so far (read on 2026-12-27). When the time comes, the "limited distribution" account is free and needs no ID: <https://android.google.com/developerconsole>, choose limited distribution, register the package `app.notetaking.personal` with the SHA-256 fingerprint below, and approve the tablet.
   `00:C0:B0:32:60:51:61:4C:B9:E4:C4:04:24:AC:EE:1F:8E:2C:EA:0A:B8:9F:7F:71:7B:BF:0D:43:A7:A2:02:1E`
 

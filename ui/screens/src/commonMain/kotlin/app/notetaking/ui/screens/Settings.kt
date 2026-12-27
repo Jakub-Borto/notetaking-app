@@ -163,13 +163,14 @@ suspend fun sayUpdated(m: AppModel) {
     val now = m.s.updates.version; val settings = m.s.prefs.settings.value; val old = settings.lastVersion
     val parts = versionParts(now) ?: return
     if (now == old) return
-    m.s.prefs.update { it.copy(lastVersion = now) }
     val before = versionParts(old) ?: listOf(0)
     if (settings.firstStartDone && parts.zip(before + List(parts.size) { 0 }).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a > b } == true) m.show { close ->
         AppDialog("The update worked", close, buttons = { AppButton("OK", close, kind = ButtonKind.Primary) }) {
             Label("You now have version $now. Your notes are just as you left them.", lineHeight = 24.sp)
         }
     }
+    // Afterwards, so that a busy disk does not delay the message.
+    m.s.prefs.update { it.copy(lastVersion = now) }
 }
 
 /** Null for a development version without numbers. */

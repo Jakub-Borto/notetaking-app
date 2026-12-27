@@ -12,8 +12,8 @@ for f in ("update.json", "update.json.sig"): shutil.move(f"{rel}/{f}", f"{W}/r/l
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(s, *a): super().__init__(*a, directory=W)
     def log_message(s, *a): pass
-threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8788), H).serve_forever, daemon=True).start()
-d = Droid(P, "app.notetaking.android.MainActivity"); d.adb("uninstall", P); print(d.install("tools/downloads/update-tablet/0.9.0.apk")); d.adb("reverse", "tcp:8788", "tcp:8788")
+threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8789), H).serve_forever, daemon=True).start()
+d = Droid(P, "app.notetaking.android.MainActivity"); d.adb("uninstall", P); print(d.install("tools/downloads/update-tablet/0.9.0.apk")); d.adb("reverse", "tcp:8788", "tcp:8789")
 version = lambda: re.search(r"versionName=(\S+)", d.sh(f"dumpsys package {P}")).group(1)
 d.first(2)
 # The menu must stay open while "Update ready" appears next to it.
@@ -28,5 +28,5 @@ if version() == "0.9.0" and "Before the update, today" not in d.texts():  # Andr
         if label in t and version() == "0.9.0": d.tap(label, wait=6); break
 end = time.time() + 30
 while version() != "0.9.1" and time.time() < end: time.sleep(1)
-d.start(4, fresh=False); t = d.texts(); print("version now", version(), "note there:", any("Before the update" in x for x in t), "offered again:", "Update ready" in t); d.shot("u4"); print(d.crashes())
+d.start(4, fresh=False); t = d.texts(); print("version now", version(), "said so:", "The update worked" in t, "note there:", any("Before the update" in x for x in t), "offered again:", "Update ready" in t); d.shot("u4"); print(d.crashes())
 print("backups:", d.sh("run-as " + P + " ls files/notes/backups").split() or d.adb("root") and d.sh(f"ls /data/data/{P}/files/notes/backups").split()); print(sheet("u1.png:0,0,2800,1752:0.25", "u3.png:0,0,2800,1752:0.25"))
