@@ -23,17 +23,17 @@ A new session continues from here. Read CLAUDE.md first.
 | 3 Menus | done |
 | 4 Writing | done |
 | 5 PDFs and slides | done |
-| 6 OneDrive | done against a pretended OneDrive. **The real one was never used yet** |
+| 6 OneDrive | done against a pretended OneDrive. The user connected the real one on 2026-12-27: "works like a charm" |
 | 7 Installing and updating | done. The release workflow has never run, because it needs three secrets from the user |
 | 8 Lecture tools | done |
-| 9 Quick sync | done, never tried in a real Wi-Fi |
+| 9 Quick sync | done. Tried by the user on one real network on 2026-12-27: "nearly instant". Other networks are open |
 | 10 Polish | done, except what only the user can check |
 
 **Next step:** what the user reports from HUMAN_TODO.md. Pen problems come before everything else.
 
 ## Real notes
 
-**From here on the app can be used for real notes.** Stages 2 and 6 pass all their tests, and a backup is made on the device every day. Until OneDrive was connected and tried for real, keep a copy of anything important somewhere else, because the second copy does not exist yet.
+**From here on the app can be used for real notes.** Stages 2 and 6 pass all their tests, and a backup is made on the device every day. Since 2026-12-27 the real OneDrive is connected on both devices and holds the second copy.
 
 ## Summary: what was tested
 
@@ -53,7 +53,7 @@ Not possible yet: killing the app during a change of the database format, becaus
 - Tablet app on the emulator: menus, writing, slides, recording with the screen off and killed in the middle, syncing, update from 0.9.0 to 0.9.1.
 - Windows app: syncing with the tablet app (the user's own test case MERGE-10), quick sync with pairing, AI notes, update, a broken update that was rolled back, start and close of the finished folder, nothing left outside of it, and every library with the small Java that is included.
 
-**Not tested, the user has to check** (steps in HUMAN_TODO.md): the final app on the real tablet, Microsoft's real servers and sign-in, a real Wi-Fi, a hotspot and campus, a real camera for the pairing code, a whole recorded lecture, a real release on GitHub.
+**Not tested, the user has to check** (steps in HUMAN_TODO.md): the pen in the final app over a longer time, quick sync on a hotspot and on campus, a real camera for the pairing code, a whole recorded lecture, a real release on GitHub.
 
 ## Where the result differs from the documents
 
