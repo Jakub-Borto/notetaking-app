@@ -5,3 +5,7 @@
 *.png binary
 *.pdf binary
 *.bin binary
+*.db binary
+*.bin binary
+*.ico binary
+*.png binary

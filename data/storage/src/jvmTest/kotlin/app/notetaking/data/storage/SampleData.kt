@@ -23,7 +23,7 @@ object SampleData {
         }
         return n
     }
-    suspend fun fill(store: SqlStore) { note(store, "500 pages", 500, 60); note(store, "100 pages", 100, 250); note(store, "5000 strokes", 1, 5000); note(store, "Small", 1, 40) }
+    suspend fun fill(store: SqlStore) { note(store, "500 pages", 500, 60); note(store, "100 pages", 100, 250); note(store, "5000 strokes", 1, 5000); note(store, "Small", 1, 40); val look = note(store, "Look", 1, 0); store.commit(app.notetaking.testkit.lookPage(look, store.pages(look)[0].id)) }
 }
 
 class SpeedTest {

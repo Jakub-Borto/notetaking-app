@@ -1,7 +1,6 @@
 tools/
-secrets/
-# Only the source code of the module with this name.
-!/data/secrets/
+# Keys and passwords. The module data/secrets is source code and belongs into the repository.
+/secrets/
 *.sealed
 build/
 .gradle/
