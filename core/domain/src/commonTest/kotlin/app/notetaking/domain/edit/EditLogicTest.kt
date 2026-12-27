@@ -114,9 +114,45 @@ class EditLogicTest {
         val rnd = Random(1); repeat(500) { val s = List(rnd.nextInt(12)) { "ab \n"[rnd.nextInt(4)] }.joinToString(""); t = TextEdits.typed(t, s, Look(rnd.nextBoolean())); assertEquals(s, t.text); assertTrue(t.spans.all { it.from < it.to && it.to <= s.length }) }
     }
 
-    @Test fun `TXT-1 lists continue with Enter and end with an empty item`() {
-        assertEquals("• one\n• " to 8, TextEdits.afterEnter("• one\n", 6)); assertEquals("1. a\n2. " to 8, TextEdits.afterEnter("1. a\n", 5)); assertEquals("• one\n" to 6, TextEdits.afterEnter("• one\n• \n", 9))
-        assertEquals("1. a\n2. b", TextEdits.toggleList("a\nb", 0, 3, true).first); assertEquals("a\nb", TextEdits.toggleList("• a\n• b", 0, 7, false).first); assertEquals("x\n• a", TextEdits.toggleList("x\na", 2, 3, false).first)
+    /** Types into a text like a person: letters, "\n" for Enter, "<" for Backspace, ">" for Tab and "^" for Shift+Tab. "|" in the result is the cursor. */
+    private fun type(keys: String, start: String = "|"): String {
+        var e = Edited(RichText(start.replace("|", "")), start.indexOf('|'))
+        for (k in keys) e = when (k) {
+            '>' -> Lists.tab(e.text, e.from, e.to, false, Look()); '^' -> Lists.tab(e.text, e.from, e.to, true, Look())
+            '<' -> Lists.typed(e.text, e.text.text.removeRange(e.from - 1, e.from), e.from - 1, Look())
+            else -> Lists.typed(e.text, e.text.text.substring(0, e.from) + k + e.text.text.substring(e.from), e.from + 1, Look())
+        }
+        return e.text.text.substring(0, e.from) + "|" + e.text.text.substring(e.from)
+    }
+
+    @Test fun `TXT-4 Enter makes the next item, and an empty item ends the list`() {
+        assertEquals("• one\n• two\n|", type("- one\ntwo\n\n")); assertEquals("• one|", type("* one")); assertEquals("1. a\n2. b\n3. |", type("1. a\nb\n")); assertEquals("a) x\nb) y|", type("a) x\ny"))
+        assertEquals("• a\n• |b", type("\n", "• a|b"), "In the middle the rest becomes the next item"); assertEquals("ordinary\nlines|", type("ordinary\nlines")); assertEquals("5. e\n6. f|", type("5. e\nf"), "A list can begin anywhere")
+    }
+
+    @Test fun `TXT-4 Tab goes one level deeper with another marker, Shift+Tab goes back`() {
+        assertEquals("• a\n\t– b\n\t\t› c\n\t– d\n• e|", type("- a\n>b\n>c\n^d\n^e")); assertEquals("1. a\n\ta. b\n\tb. c\n\t\ti. d\n\t\tii. e\n2. f|", type("1. a\n>b\nc\n>d\ne\n^^f"))
+        assertEquals("a) a\n\t1) b\n\t2) c\nb) d|", type("a) a\n>b\nc\n^d")); assertEquals("• a\n\t– b\n• |", type("- a\n>b\n\n"), "Enter in an empty item goes back one level first")
+        assertEquals("→ a\n\t→ b|", type("\n>b", "→ a|")); assertEquals("\tfirst\n\tsecond|", type(">first\nsecond"), "Without a list the line is indented"); assertEquals("name\tvalue|", type("name>value"), "In the middle of a line it is a gap"); assertEquals("\t".repeat(6) + "x|", type(">".repeat(12) + "x"))
+    }
+
+    @Test fun `TXT-4 Backspace takes the marker away, and numbers always count through`() {
+        assertEquals("• a\n|", type("- a\n<")); assertEquals("• a\n• |", type("- a\n><"))
+        assertEquals("1. a\n2. new|\n3. b\n4. c", type("\nnew", "1. a|\n2. b\n3. c"))
+        val e = Lists.typed(RichText("1. a\n2. b\n3. c"), "2. b\n3. c", 0, Look()); assertEquals("1. b\n2. c", e.text.text, "Without its first item the list begins with 1 again")
+        assertEquals("1. a\n2. b\ntext\n1. c", Lists.toggle(RichText("1. a\n2. b\ntext\nc"), 15, 15, ListKind.Numbers).text.text, "Another list counts for itself"); assertEquals("i. as a word|", type("i. as a word"))
+    }
+
+    @Test fun `TXT-4 a selection becomes a list, changes its kind and becomes text again, and keeps its formatting`() {
+        val t = TextEdits.style(RichText("one\ntwo\nthree"), 4, 7) { it.copy(bold = true) }; val n = Lists.toggle(t, 0, t.text.length, ListKind.Numbers); assertEquals("1. one\n2. two\n3. three", n.text.text); fun bold(x: RichText) = x.spans.filter { it.bold }.joinToString("") { x.text.substring(it.from, it.to) }
+        assertTrue("two" in bold(n.text) && "one" !in bold(n.text) && "three" !in bold(n.text)); val a = Lists.toggle(n.text, n.from, n.to, ListKind.Letters); assertEquals("a) one\nb) two\nc) three", a.text.text); val b = Lists.indent(a.text, 9, 9, 1); assertEquals("a) one\n\t1) two\nb) three", b.text.text)
+        val off = Lists.toggle(a.text, a.from, a.to, ListKind.Letters); assertEquals("one\ntwo\nthree", off.text.text); assertEquals("two", bold(off.text)); assertEquals(ListKind.Letters, Lists.kindAt(a.text.text, 9)); assertNull(Lists.kindAt("x", 0))
+    }
+
+    @Test fun `TXT-4 no way of typing breaks a list or loses letters`() {
+        val rnd = Random(3); repeat(400) { val keys = List(60) { "abc \n\n>>^<-1.)*".random(rnd) }.joinToString(""); var e = Edited(RichText(), 0);
+            for (k in keys) { e = when (k) { '>' -> Lists.tab(e.text, e.from, e.to, false, Look()); '^' -> Lists.tab(e.text, e.from, e.to, true, Look()); '<' -> if (e.from == 0) e else Lists.typed(e.text, e.text.text.removeRange(e.from - 1, e.from), e.from - 1, Look()); else -> Lists.typed(e.text, e.text.text.substring(0, e.from) + k + e.text.text.substring(e.from), e.from + 1, Look(k == 'a')) }
+                assertTrue(e.from in 0..e.text.text.length && e.to in e.from..e.text.text.length, "$keys: $e"); assertTrue(e.text.spans.all { it.from < it.to && it.to <= e.text.text.length }); if (rnd.nextInt(6) == 0) e = Edited(e.text, rnd.nextInt(e.text.text.length + 1)) } }
     }
 
     // ---- looking things up

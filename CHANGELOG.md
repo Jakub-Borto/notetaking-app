@@ -10,6 +10,9 @@ On the tablet, turn off Samsung's Auto Blocker before you install this: Settings
 - Snapping also works with things that are scrolled away and with the pages before and after.
 - Text boxes show only their text when you are not typing in them.
 - Hold a finger on the page to paste drawings, pictures and text there. On the laptop, Ctrl+V also pastes text.
+- New laser pointer next to the lasso: what you draw disappears by itself, and lights up again when you keep drawing.
+- Lists like in Word: bullet points, numbers, letters and arrows. Enter continues, Tab and Shift+Tab change the level, "- " begins a list. On the tablet, press the list button.
+- On the laptop, notes open with the lasso.
 - The tab bar and the toolbar are lower, so you see more of the page.
 
 ## 0.9.1

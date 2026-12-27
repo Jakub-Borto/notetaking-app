@@ -42,7 +42,7 @@ fun NoteScreen(m: AppModel, id: Id) {
     // Another tool ends the selection and the text box.
     LaunchedEffect(c.tool) { c.holdAt = null; if (c.tool != Tool.Lasso) c.select.clear(); if (c.tool != Tool.Text) finishText(m, tab) }
     LaunchedEffect(c.tool, panels.side, panels.pages) {
-        val key = when { panels.side == "slides" -> "slides"; panels.side == "shapes" -> "shapes"; panels.pages -> "pages"; c.tool == Tool.Eraser -> "eraser"; c.tool == Tool.Lasso -> "lasso"; c.tool == Tool.Text -> "text"; m.s.platform.isTablet -> "write"; else -> "draw" }
+        val key = when { panels.side == "slides" -> "slides"; panels.side == "shapes" -> "shapes"; panels.pages -> "pages"; c.tool == Tool.Eraser -> "eraser"; c.tool == Tool.Lasso -> "lasso"; c.tool == Tool.Laser -> "laser"; c.tool == Tool.Text -> "text"; m.s.platform.isTablet -> "write"; else -> "draw" }
         m.tip = null; m.showTip(key)
         // One thing at a time: resizing is explained when writing is known.
         if (m.tip == null && tab.note.pages.value.getOrNull(c.currentPage)?.type.let { it == PageType.Custom || it == PageType.Slide }) m.showTip("resize")
@@ -155,7 +155,7 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
         ToolItem(Icons.FileDown, "Export as PDF", "PDF") { exportDialog(m, tab) },
     )
     BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp).background(Colors.Toolbar).testTag("toolbar")) {
-        val fixed = 2 * 46 + 21 + settings.pens.size * 46 + 2 * 46 + 21 + 46 + 24
+        val fixed = 2 * 46 + 21 + settings.pens.size * 46 + 3 * 46 + 21 + 46 + 24
         var room = maxWidth.value.toInt() - fixed
         val status = room > 560; if (status) room -= 150
         val shown = (middle + right).takeWhile { room -= it.width; room >= 0 }.toSet(); val hidden = (middle + right).filter { it !in shown }
@@ -170,6 +170,7 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
             }
             ToolButton(ToolItem(Icons.Eraser, "Eraser: removes only what you touch", on = c.tool == Tool.Eraser || c.isErasing) { if (c.tool == Tool.Eraser) eraserDialog(m) else c.tool = Tool.Eraser })
             ToolButton(ToolItem(Icons.Lasso, "Lasso: select, move, resize or copy", on = c.tool == Tool.Lasso) { c.tool = Tool.Lasso })
+            ToolButton(ToolItem(Icons.Wand, "Laser pointer: disappears by itself", on = c.tool == Tool.Laser) { c.tool = Tool.Laser })
             Divider()
             for (t in middle) if (t in shown) ToolButton(t)
             Spacer(Modifier.weight(1f))

@@ -1,6 +1,9 @@
 package app.notetaking.ui.canvas
 
 import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.runtime.getValue
@@ -42,8 +45,15 @@ sealed interface Tool {
     data object Eraser : Tool
     data object Lasso : Tool
     data object Text : Tool
+    /** Shows something and is gone a few seconds later. It never becomes part of the note (INK-11). */
+    data object Laser : Tool
     data class Place(val shape: String) : Tool
     /** One of "My shapes" */ data class PlaceSaved(val id: Id, val objects: List<Content>) : Tool
+}
+
+/** One line of the laser pointer, only on this screen. */
+class LaserLine(val page: Id, private val points: InkPoints) {
+    val path by lazy(LazyThreadSafetyMode.NONE) { ComposePathSink().also { InkOutline().build(points, it, 1f) }.path }
 }
 
 /** Where the note is on the screen: `pixel = units · scale + x`. */
@@ -337,6 +347,10 @@ class NoteController(
             buffer = live?.begin(t.pen.color, view.scale, ox, oy)?.also { add(it, x, y, inkWidth(t.pen, pressure)) }
             live?.show(nanos)
             stillX = x; stillY = y; stillSince = nanos; watchForShape()
+        } else if (t is Tool.Laser) {
+            // Everything that is still there lights up again, and stays as long as the pen is down.
+            fading?.cancel(); laserLight = 1f; eraserAt = null; laserWidth = (LASER_DP * density / view.scale).toFloat()
+            buffer = live?.begin(LASER, view.scale, ox, oy)?.also { add(it, x, y, laserWidth) }; live?.show(nanos)
         } else if (t is Tool.Lasso) select.down(p.page.id, cx(x).toDouble(), cy(y).toDouble())
         else if (t is Tool.Place || t is Tool.PlaceSaved) { val (sx, sy) = snapPoint(p.page.id, cx(x).toDouble(), cy(y).toDouble()); placing = Placing(p.page, sx, sy, sx, sy) }
         else { downAt = x to y }
@@ -353,7 +367,8 @@ class NoteController(
         val b = buffer
         if (quick != null) { followQuick(x, y); return }
         if (b != null) {
-            add(b, x, y, inkWidth((tool as Tool.Pen).pen, pressure))
+            val t = tool
+            add(b, x, y, if (t is Tool.Pen) inkWidth(t.pen, pressure) else laserWidth)
             // A hand is never completely still. A millimeter around the resting place still counts.
             if (abs(x - stillX) + abs(y - stillY) > 5 * density) { stillX = x; stillY = y; stillSince = 0 }
         }
@@ -373,7 +388,9 @@ class NoteController(
     fun penUp() {
         if (!penIsDown) return
         val b = buffer; val p = penPage!!.page; val t = tool; val q = quick
-        if (b != null && q != null) addQuickShape(p, (t as Tool.Pen).pen, b.toPoints(), q)
+        if (b != null && t is Tool.Laser) {
+            lastLive = live?.end() ?: 0; laser = laser + LaserLine(p.id, b.toPoints()); shownNumbers += lastLive; releaseShown()
+        } else if (b != null && q != null) addQuickShape(p, (t as Tool.Pen).pen, b.toPoints(), q)
         else if (b != null) {
             val id = newId()
             // Remembered first: the tiles can be ready before addStroke returns.
@@ -394,7 +411,23 @@ class NoteController(
         endPen()
     }
 
-    private fun endPen() { quickWatch?.cancel(); if (quick != null) select.guides = emptyList(); quick = null; found = null; held = null; select.forgetTargets(); downAt = null; buffer = null; penPage = null; penIsDown = false; isErasing = false; erasingNow = false; if (tool !is Tool.Eraser) eraserAt = null; errors.setPenDown(false) }
+    private fun endPen() { if (laser.isNotEmpty()) fadeLaser(); quickWatch?.cancel(); if (quick != null) select.guides = emptyList(); quick = null; found = null; held = null; select.forgetTargets(); downAt = null; buffer = null; penPage = null; penIsDown = false; isErasing = false; erasingNow = false; if (tool !is Tool.Eraser) eraserAt = null; errors.setPenDown(false) }
+
+    // ---- the laser pointer (INK-11)
+
+    /** Lines that are still visible. They are never saved, synced or exported. */
+    var laser by mutableStateOf<List<LaserLine>>(emptyList()); private set
+    /** 1 is fully visible, 0 is gone. */
+    var laserLight by mutableStateOf(1f); private set
+    private var laserWidth = 0f; private var fading: Job? = null
+
+    private fun fadeLaser() {
+        fading?.cancel()
+        fading = scope.launch {
+            delay(LASER_STAYS); animate(1f, 0f, animationSpec = tween(LASER_FADES, easing = LinearEasing)) { v, _ -> laserLight = v }
+            laser = emptyList(); laserLight = 1f
+        }
+    }
 
     // ---- quick shapes (INK-10): hold the pen still at the end
 
@@ -555,5 +588,7 @@ class NoteController(
     // Last in the class: this can start at once, and everything above must exist by then.
     init { scope.launch { note.pages.collect { relayout(it) } } }
 
-    companion object { /** The user prefers a light difference. */ const val DEFAULT_SENSITIVITY = 0.25f; private const val HOLD_NANOS = 480_000_000L; private const val TOP = 22; private const val BOTTOM = 150; private val PREVIEW = OpId("preview", 0) }
+    companion object {
+        val LASER = 0xFFFF2A2A.toInt(); /** Always equally wide on the screen, at every zoom. */ private const val LASER_DP = 4.5; const val LASER_STAYS = 1500L; const val LASER_FADES = 2000
+        /** The user prefers a light difference. */ const val DEFAULT_SENSITIVITY = 0.25f; private const val HOLD_NANOS = 480_000_000L; private const val TOP = 22; private const val BOTTOM = 150; private val PREVIEW = OpId("preview", 0) }
 }

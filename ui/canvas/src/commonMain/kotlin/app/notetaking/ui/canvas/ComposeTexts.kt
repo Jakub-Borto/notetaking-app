@@ -15,6 +15,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextIndent
+import app.notetaking.domain.edit.ListKind
+import app.notetaking.domain.edit.Lists
 import app.notetaking.domain.model.RichText
 import app.notetaking.domain.model.TextBox
 
@@ -23,7 +26,7 @@ import app.notetaking.domain.model.TextBox
  * zoom, on both devices and in PDFs. The font is part of the app.
  */
 class ComposeTexts(private val resolver: FontFamily.Resolver, private val family: FontFamily) : TextPainter {
-    private class Tools(val measurer: TextMeasurer) { val paint = Paint().apply { isAntiAlias = true } }
+    private class Tools(val measurer: TextMeasurer) { val paint = Paint().apply { isAntiAlias = true }; val widths = HashMap<Pair<AnnotatedString, Int>, Float>() }
     private val tools = ThreadLocal<Tools>()
     private fun tools() = tools.get() ?: Tools(TextMeasurer(resolver, Density(1f), LayoutDirection.Ltr, 32)).also(tools::set)
 
@@ -32,19 +35,52 @@ class ComposeTexts(private val resolver: FontFamily.Resolver, private val family
         AnnotatedString.Range(SpanStyle(if (s.color != 0) Color(s.color) else Color.Unspecified, if (s.size != 0) s.size.sp else androidx.compose.ui.unit.TextUnit.Unspecified, if (s.bold) FontWeight.Bold else null, if (s.italic) FontStyle.Italic else null), s.from, s.to)
     })
 
-    fun layout(t: RichText, width: Int): TextLayoutResult = tools().measurer.measure(annotated(t), style(t), constraints = Constraints(maxWidth = maxOf(200, width - 2 * TextBox.PAD_X)))
+    private fun widthOf(s: AnnotatedString, t: RichText): Float { val k = tools(); if (k.widths.size > 500) k.widths.clear(); return k.widths.getOrPut(s to t.size) { k.measurer.measure(s, style(t), softWrap = false).size.width.toFloat() } }
+
+    /**
+     * The text as it is laid out (TXT-4): levels have a fixed width, and the further lines of an item begin below its
+     * first word. Every letter stays at its place in the text, only tabs and line ends are shown as wide or ordinary
+     * spaces. One more space at the end makes room for the cursor in a last, empty line.
+     */
+    fun shown(t: RichText, width: Int): AnnotatedString {
+        val plain = annotated(t); val lines = t.text.split('\n'); val starts = lines.map(Lists::startOf)
+        if ('\t' !in t.text && starts.all { it.kind == null }) return plain
+        val room = maxOf(200, width - 2 * TextBox.PAD_X); val space = widthOf(AnnotatedString("i i"), t) - widthOf(AnnotatedString("ii"), t)
+        val deepest = maxOf(1, starts.maxOf { it.level }); val step = minOf(t.size * 1.6f, room * .5f / deepest)
+        val spans = ArrayList(plain.spanStyles); val paragraphs = ArrayList<AnnotatedString.Range<ParagraphStyle>>(); var at = 0
+        /** Makes the space at [i] that wide. */
+        fun wide(i: Int, w: Float) { spans += AnnotatedString.Range(SpanStyle(fontSize = t.size.sp, letterSpacing = (w - space).coerceAtLeast(0f).sp), i, i + 1) }
+        for ((line, s) in lines.zip(starts)) {
+            // The levels are a real indent, because Android leaves out half of a wide space at the start of a line. Their tabs are ordinary spaces and part of it.
+            if (s.level > 0) spans += AnnotatedString.Range(SpanStyle(fontSize = t.size.sp, fontWeight = FontWeight.Normal), at, at + s.level)
+            for (i in s.level until line.length) if (line[i] == '\t') wide(at + i, t.size * 2f)
+            var rest = s.level * step
+            if (s.kind != null) {
+                val sign = widthOf(plain.subSequence(at + s.level, at + s.length - 1), t); val column = maxOf(t.size * (if (s.kind == ListKind.Bullets) .95f else 1.4f), sign + space)
+                wide(at + s.length - 1, column - sign); rest += column
+            }
+            paragraphs += AnnotatedString.Range(ParagraphStyle(textIndent = TextIndent(firstLine = (s.level * (step - space)).coerceAtLeast(0f).sp, restLine = minOf(rest, room * .7f).sp)), at, at + line.length + 1)
+            at += line.length + 1
+        }
+        return AnnotatedString(t.text.replace('\t', ' ').replace('\n', ' ') + " ", spans, paragraphs)
+    }
+
+    fun layout(t: RichText, width: Int): TextLayoutResult = tools().measurer.measure(shown(t, width), style(t), constraints = Constraints(maxWidth = maxOf(200, width - 2 * TextBox.PAD_X)))
     override fun height(text: RichText, width: Int) = layout(text, width).size.height + 2 * TextBox.PAD_Y
 
     /** The text in pieces with one look each, at the same places as on the screen, for the PDF. */
     fun runs(t: RichText, box: app.notetaking.domain.geometry.IntRect): List<app.notetaking.application.PdfTextRun> {
-        val l = layout(t, box.width); val out = ArrayList<app.notetaking.application.PdfTextRun>(); val cuts = (t.spans.flatMap { listOf(it.from, it.to) } + 0 + t.text.length).toSortedSet().toList()
+        val l = layout(t, box.width); val out = ArrayList<app.notetaking.application.PdfTextRun>(); val cuts = (t.spans.flatMap { listOf(it.from, it.to) } + t.text.indices.filter { t.text[it] == '\t' || t.text[it] == '\n' }.flatMap { listOf(it, it + 1) } + markerEnds(t.text) + 0 + t.text.length).toSortedSet().toList()
         for (line in 0 until l.lineCount) for ((a, b) in cuts.zipWithNext()) {
-            val from = maxOf(a, l.getLineStart(line)); val to = minOf(b, l.getLineEnd(line, visibleEnd = true)); if (from >= to) continue
+            val from = maxOf(a, l.getLineStart(line)); val to = minOf(b, l.getLineEnd(line, visibleEnd = true)); if (from >= to || t.text.substring(from, to).isBlank()) continue
             val look = t.spans.firstOrNull { from >= it.from && from < it.to }
             out += app.notetaking.application.PdfTextRun(t.text.substring(from, to), box.x0 + TextBox.PAD_X + l.getHorizontalPosition(from, true), box.y0 + TextBox.PAD_Y + l.getLineBaseline(line), (look?.size?.takeIf { it != 0 } ?: t.size).toFloat(), look?.bold == true, look?.italic == true, look?.color?.takeIf { it != 0 } ?: t.color)
         }
         return out
     }
+
+    /** What follows a marker begins at its own place. */
+    private fun markerEnds(text: String): List<Int> { var at = 0; return text.split('\n').map { l -> (at + Lists.startOf(l).length).also { at += l.length + 1 } } }
 
     override fun draw(canvas: Canvas, text: RichText, x: Float, y: Float, width: Float, scale: Float, boxed: Boolean) {
         val l = layout(text, width.toInt())

@@ -32,6 +32,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | NAV-11 Folders, lectures and notes can be renamed, moved to another folder and deleted. … | MenusTest: renaming, coloring, prompts and moving<br>MenusTest: a folder can be dragged in the hierarchy |
 | NAV-12 Hovering the S Pen or mouse over any button for about half a second shows a label that … | MenusTest: hovering for half a second shows what a button does, with the shortcut on the laptop<br>By hand: Labels under a hovering S Pen: `scripts/try_menus.py` |
 | NAV-13 Windows shortcuts: Ctrl+S, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, Ctrl+C, X and V, Delete, … | WritingTest: Ctrl+Tab, Ctrl+W, zoom, and undo that belongs to each note |
+| NAV-14 A note that is opened on the laptop starts with the lasso, on the tablet with the pen. | WritingTest: the laptop starts with the lasso and the tablet with the pen |
 
 ## ORG
 
@@ -90,6 +91,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | INK-8 Undo and redo are always visible in the toolbar, faded when there is nothing to do. … | MergeTest: undo and redo always return to exactly the same state<br>WritingTest: writing with every pen, undo and redo |
 | INK-9 Each note has its own undo history. It covers only what was done on this device, … | MergeTest: undo and redo always return to exactly the same state<br>WritingTest: Ctrl+Tab, Ctrl+W, zoom, and undo that belongs to each note |
 | INK-10 Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold … | EditLogicTest: the end of a held line follows the pen, and its start stays<br>EditLogicTest: held shapes grow at the corner next to the pen, and the opposite corner stays<br>EditLogicTest: a tilted shape stays tilted and keeps its right angles while it is held<br>EditLogicTest: hand-drawn shapes become clean ones, in every size and direction<br>EditLogicTest: handwriting does not become a shape<br>WritingTest: holding still turns a stroke into a clean shape, and one undo brings back the stroke<br>WritingTest: a held line follows the pen and snaps while it moves<br>WritingTest: a held circle grows with the pen, and only resting changes nothing |
+| INK-11 Laser pointer: a tool that draws a bright red line for explaining something. It stays … | WritingTest: the laser pointer fades by itself, lights up again and leaves nothing behind |
 
 ## OBJ
 
@@ -109,9 +111,10 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| TXT-1 Typed text lives in boxes that can be placed anywhere. There is no flowing document … | EditLogicTest: formatting stays with its letters while typing<br>EditLogicTest: lists continue with Enter and end with an empty item<br>WritingTest: only the text is visible, and what is behind it shows through<br>WritingTest: typing, formatting, saving by itself and editing again |
+| TXT-1 Typed text lives in boxes that can be placed anywhere. There is no flowing document … | EditLogicTest: formatting stays with its letters while typing<br>WritingTest: only the text is visible, and what is behind it shows through<br>WritingTest: lists with Tab and Enter, buttons for the tablet, neat lines and the same in a PDF<br>WritingTest: typing, formatting, saving by itself and editing again |
 | TXT-2 Pressing a text box with the text tool edits it. Moving it needs the lasso. | WritingTest: typing, formatting, saving by itself and editing again |
 | TXT-3 Autosave while typing: at the latest half a second after the last key, and always when … | WritingTest: typing, formatting, saving by itself and editing again |
+| TXT-4 Lists and indentation as in Word: bullet points, numbers, letters and arrows. Enter … | EditLogicTest: Enter makes the next item, and an empty item ends the list<br>EditLogicTest: Tab goes one level deeper with another marker, Shift+Tab goes back<br>EditLogicTest: Backspace takes the marker away, and numbers always count through<br>EditLogicTest: a selection becomes a list, changes its kind and becomes text again, and keeps its formatting<br>EditLogicTest: no way of typing breaks a list or loses letters<br>WritingTest: lists with Tab and Enter, buttons for the tablet, neat lines and the same in a PDF |
 
 ## IMG
 

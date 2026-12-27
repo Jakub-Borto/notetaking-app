@@ -86,6 +86,17 @@ private fun extras(c: NoteController, painter: ObjectPainter, canvas: androidx.c
     }
 }
 
+/** The laser pointer, above everything (INK-11). All lines fade as one, so that crossings do not look darker. */
+private fun DrawScope.laser(c: NoteController) {
+    val lines = c.laser; if (lines.isEmpty()) return
+    val light = c.laserLight; val scale = c.view.scale.toFloat(); val paint = androidx.compose.ui.graphics.Paint().apply { isAntiAlias = true; color = Color(NoteController.LASER) }
+    drawIntoCanvas { canvas ->
+        if (light < 1f) canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), androidx.compose.ui.graphics.Paint().apply { alpha = light })
+        for (l in lines) { val p = c.layout.find(l.page) ?: continue; canvas.save(); canvas.translate(c.originX(p), c.originY(p)); canvas.scale(scale, scale); canvas.drawPath(l.path, paint); canvas.restore() }
+        if (light < 1f) canvas.restore()
+    }
+}
+
 /** What something lines up with (OBJ-7). Above all pages, because it can be on the next one. */
 private fun DrawScope.guides(c: NoteController) {
     val all = c.select.guides; if (all.isEmpty()) return
@@ -121,7 +132,7 @@ private fun DrawScope.pages(c: NoteController, painter: ObjectPainter) {
             canvas.save(); canvas.translate(x, y); canvas.scale(scale.toFloat(), scale.toFloat()); extras(c, painter, canvas, p, scale); canvas.restore()
         }
     }
-    guides(c)
+    guides(c); laser(c)
     c.eraserAt?.let { (x, y) ->
         val r = (c.eraserSize / 2 * scale).toFloat()
         drawCircle(Color(0x33A9B2C3), r, Offset(x, y)); drawCircle(Color(0xFF56607A), r, Offset(x, y), style = Stroke(1.5.dp.toPx()))

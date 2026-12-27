@@ -52,6 +52,7 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 - **NAV-11** Folders, lectures and notes can be renamed, moved to another folder and deleted. Moving works through a menu with a folder picker, and by dragging in the hierarchy.
 - **NAV-12** Hovering the S Pen or mouse over any button for about half a second shows a label that says what it does. The laptop also shows the shortcut. Without a pen, holding a finger on the button shows it. The label never appears while the pen is drawing.
 - **NAV-13** Windows shortcuts: Ctrl+S, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, Ctrl+C, X and V, Delete, Ctrl+Tab, Ctrl+W, Escape, Ctrl+mouse wheel to zoom.
+- **NAV-14** A note that is opened on the laptop starts with the lasso, on the tablet with the pen.
 
 ## 3. Folders, lectures and prompts
 
@@ -110,6 +111,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **INK-8** Undo and redo are always visible in the toolbar, faded when there is nothing to do. They cover everything on the pages: ink, erasing, shapes, moving, pasting, text, images, adding, deleting, reordering and resizing pages.
 - **INK-9** Each note has its own undo history. It covers only what was done on this device, survives switching tabs, and lasts until the app is closed.
 - **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. As long as the pen stays down, the shape follows it: the end of a line goes where the pen goes, and other shapes grow or shrink at the corner next to the pen. It snaps while it moves (OBJ-7). One undo brings back the original stroke.
+- **INK-11** Laser pointer: a tool that draws a bright red line for explaining something. It stays for one and a half seconds after the pen lifts and then fades slowly, within two seconds. When the pen touches the page again before everything is gone, all of it lights up again. It is only on this screen: never saved, synced, exported or part of undo.
 
 ## 7. Lasso, shapes and snapping
 
@@ -129,9 +131,10 @@ All positions are stored in content coordinates that never move, in hundredths o
 
 ## 8. Text and images
 
-- **TXT-1** Typed text lives in boxes that can be placed anywhere. There is no flowing document text. The box is only visible while typing in it; afterwards only the text is seen, and the paper behind it shows through, also in PDFs. Bold, italic, size, color and simple lists are enough.
+- **TXT-1** Typed text lives in boxes that can be placed anywhere. There is no flowing document text. The box is only visible while typing in it; afterwards only the text is seen, and the paper behind it shows through, also in PDFs. Bold, italic, size, color and lists (TXT-4) are enough.
 - **TXT-2** Pressing a text box with the text tool edits it. Moving it needs the lasso.
 - **TXT-3** Autosave while typing: at the latest half a second after the last key, and always when leaving the box or the app.
+- **TXT-4** Lists and indentation as in Word: bullet points, numbers, letters and arrows. Enter begins the next item, Enter in an empty item goes back a level or ends the list, and Backspace after the marker removes it. Tab goes one level deeper with another marker (• – › and 1. a. i.), Shift+Tab goes back. Without a list, Tab at the start of a line indents it, and elsewhere it leaves a gap. "- " and "* " begin a list, and numbers always count through. Further lines of an item begin below its first word. The tablet has buttons for all of it. Ctrl+B and Ctrl+I make text bold and italic.
 - **IMG-1** Insert images from a file, the gallery, the camera (tablet), drag and drop (laptop) and the clipboard. Ctrl+V places the image at the pointer or in the middle of the view.
 - **IMG-2** The image appears within half a second. The original is stored once and never changed.
 

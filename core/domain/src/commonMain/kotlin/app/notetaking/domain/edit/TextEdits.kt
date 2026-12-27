@@ -33,24 +33,9 @@ object TextEdits {
     /** Changes the look of the selected letters. */
     fun style(t: RichText, from: Int, to: Int, change: (Look) -> Look): RichText = build(t, t.text, looks(t).mapIndexed { i, l -> if (i in from until to) change(l) else l })
 
-    const val BULLET = "• "
-    private val NUMBER = Regex("""^(\d+)\. """)
-    private fun marker(line: String) = when { line.startsWith(BULLET) -> BULLET; else -> NUMBER.find(line)?.value }
-
-    /** Enter in a list begins the next item. Enter in an empty item ends the list. Returns the new text and cursor. */
-    fun afterEnter(text: String, cursor: Int): Pair<String, Int> {
-        if (cursor == 0 || text[cursor - 1] != '\n') return text to cursor
-        val lineStart = text.lastIndexOf('\n', cursor - 2) + 1; val line = text.substring(lineStart, cursor - 1); val m = marker(line) ?: return text to cursor
-        if (line == m) return text.removeRange(lineStart, cursor) to lineStart
-        val next = NUMBER.find(m)?.let { "${it.groupValues[1].toInt() + 1}. " } ?: m
-        return text.substring(0, cursor) + next + text.substring(cursor) to cursor + next.length
-    }
-
-    /** Turns the lines of the selection into a list, or back into ordinary lines. */
-    fun toggleList(text: String, from: Int, to: Int, numbers: Boolean): Pair<String, Int> {
-        val start = text.lastIndexOf('\n', from - 1) + 1; val end = text.indexOf('\n', maxOf(to, start)).let { if (it < 0) text.length else it }
-        val lines = text.substring(start, end).split('\n'); val isList = lines.all { l -> marker(l)?.let { (it == BULLET) != numbers } == true }
-        val done = lines.mapIndexed { i, l -> val bare = l.removePrefix(marker(l) ?: ""); if (isList) bare else (if (numbers) "${i + 1}. " else BULLET) + bare }.joinToString("\n")
-        return text.replaceRange(start, end, done) to start + done.length
+    /** Puts other letters in a place. They look like what follows them, and everything else keeps its look. */
+    fun replace(t: RichText, from: Int, to: Int, with: String): RichText {
+        val l = looks(t).toList(); val look = l.getOrNull(to)?.takeIf { t.text[to] != '\n' } ?: l.getOrNull(from - 1)?.takeIf { t.text[from - 1] != '\n' } ?: Look()
+        return build(t, t.text.replaceRange(from, to, with), l.take(from) + List(with.length) { look } + l.drop(to))
     }
 }

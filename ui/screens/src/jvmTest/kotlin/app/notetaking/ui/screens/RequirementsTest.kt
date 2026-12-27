@@ -64,7 +64,7 @@ class RequirementsTest {
     }
 
     @Test fun `BIN-6 a deleted stroke does not go to the bin, and undo brings it back`() = appTest {
-        samples(); note("To do"); val n = objects().size; draw(0, 3000 to 14300, 9000 to 14400); until("drawn") { objects().size == n + 1 }; press("Lasso: select, move, resize or copy"); draw(0, 2000 to 13800, 11000 to 13800, 11000 to 14900, 2000 to 14900, 2000 to 13800); until("selected") { tab.controller.select.selection != null }
+        samples(); note("To do"); press("Black pen"); val n = objects().size; draw(0, 3000 to 14300, 9000 to 14400); until("drawn") { objects().size == n + 1 }; press("Lasso: select, move, resize or copy"); draw(0, 2000 to 13800, 11000 to 13800, 11000 to 14900, 2000 to 14900, 2000 to 13800); until("selected") { tab.controller.select.selection != null }
         test.runOnIdle { tab.controller.select.delete() }; until("deleted") { objects().size == n }; settled(); assertTrue(model.binItems.isEmpty()); press("Undo"); until("back") { objects().size == n + 1 }
     }
 
@@ -102,7 +102,7 @@ class RequirementsTest {
     }
 
     @Test fun `REC-4 REC-5 no transcripts, and every stroke knows when it was written`() = appTest {
-        samples(); note("To do"); val t = System.currentTimeMillis(); draw(0, 3000 to 14300, 9000 to 14400); settled(); assertTrue(objects().maxOf { it.content?.ink?.writtenMs ?: 0 } in t - 1000..System.currentTimeMillis()); assertTrue(sources().none { "SpeechRecognizer" in it.readText() })
+        samples(); note("To do"); press("Black pen"); val t = System.currentTimeMillis(); draw(0, 3000 to 14300, 9000 to 14400); settled(); assertTrue(objects().maxOf { it.content?.ink?.writtenMs ?: 0 } in t - 1000..System.currentTimeMillis()); assertTrue(sources().none { "SpeechRecognizer" in it.readText() })
         // 64 kbit/s are 28.8 MB per hour.
         assertTrue("setAudioEncodingBitRate(64_000)" in File(root, "data/recording/src/androidMain/kotlin/app/notetaking/data/recording/TabletRecorder.kt").readText())
     }

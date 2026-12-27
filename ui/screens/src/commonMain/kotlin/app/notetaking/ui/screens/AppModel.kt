@@ -10,6 +10,7 @@ import app.notetaking.ui.canvas.ComposeTexts
 import app.notetaking.ui.canvas.Pictures
 import app.notetaking.ui.canvas.Previews
 import app.notetaking.ui.canvas.SlideRenderer
+import app.notetaking.ui.canvas.Tool
 import app.notetaking.ui.canvas.pictureOf
 import app.notetaking.ui.design.MenuItem
 import app.notetaking.ui.design.ReportActions
@@ -158,6 +159,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         val c = NoteController(note, scope, s.workers, s.workerCount, errors, s.nowMs, { pictures }, { texts }).also { it.preview = previews::of }
         run("The note could not be opened.", "opening a note") { note.load(); if ((store.history(id).firstOrNull()?.atMs ?: 0) < HybridClock.ms(library[id]?.changed ?: 0)) store.addHistory(id, HistoryPoint.Reason.SessionStart) }
         scope.launch { note.saveState.collect { saving = tabs.values.map { t -> t.note.saveState.value }.maxOrNull() ?: SaveState.Saved } }
+        // With a mouse, things are mostly looked at and moved. The pen writes on the tablet.
+        if (!s.platform.isTablet) c.tool = Tool.Lasso
         NoteTab(note, c).also { t -> applySettings(this, listOf(t)); c.onPress = { p, x, y -> pressText(this, t, p, x, y) }; c.onPulled = { addNextPage(this, t) } }
     }
 

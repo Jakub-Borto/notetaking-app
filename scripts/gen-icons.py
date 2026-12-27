@@ -1,10 +1,10 @@
 """Turns Lucide SVG files into ui/design Icons.kt.  Usage: python scripts/gen-icons.py <folder with lucide svg files>"""
 import re, sys, pathlib
 NAMES = """settings chevron-right plus check refresh-cw presentation pen arrow-left zap x file-plus chevron-down panel-left file-text
-eraser magnet palette sparkles circle-question-mark save house message-square-text lasso play folder graduation-cap files upload
+eraser magnet palette sparkles circle-question-mark save house message-square-text lasso wand play folder graduation-cap files upload
 undo-2 history redo-2 mic file-down circle-check image ellipsis clipboard-paste type trash-2 folder-plus shapes pencil file-up
 copy scissors camera bold italic list pause info wifi cloud-off folder-input triangle-alert minus search square
-clipboard-copy chevron-left download laptop smartphone rotate-ccw lightbulb arrow-up arrow-down""".split()
+clipboard-copy chevron-left list-indent-increase list-indent-decrease download laptop smartphone rotate-ccw lightbulb arrow-up arrow-down""".split()
 def num(v): return re.sub(r"\.0$", "", f"{float(v):.4f}".rstrip("0").rstrip("."))
 def shape(tag, a):
     g = lambda k, d="0": float(a.get(k, d))

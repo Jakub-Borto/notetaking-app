@@ -8,24 +8,27 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.*
 import app.notetaking.application.PickedFile
 import app.notetaking.application.Pick
@@ -224,9 +227,12 @@ private fun SavedPicture(m: AppModel, n: NodeState, size: Dp = 40.dp) {
 /** The text box that is open for typing. */
 class TextEditing(val page: Id, val id: Id, x: Int, y: Int, width: Int, text: RichText, var exists: Boolean) {
     var box by mutableStateOf(IntRect(x, y, x + width, y + 1000)); var text by mutableStateOf(text)
-    var field by mutableStateOf(TextFieldValue(text.text, TextRange(text.text.length)))
+    /** What the keyboard writes into. [text] always has the same letters, and also their looks. */
+    val field = TextFieldState(text.text, TextRange(text.text.length))
     /** The look for the next letters, when the user changed it without selecting anything. */
     var next by mutableStateOf<Look?>(null)
+    /** The second row of buttons is open. */
+    var lists by mutableStateOf(false)
     var saved: RichText? = if (exists) text else null; var firstSave = true; var transform = Affine.IDENTITY
 }
 
@@ -272,6 +278,11 @@ fun TextEditor(m: AppModel, tab: NoteTab) {
     val e = tab.text ?: return; val c = tab.controller; val p = c.layout.find(e.page) ?: return; val texts = m.texts ?: return
     val focus = remember(e.id) { FocusRequester() }
     LaunchedEffect(e.id) { focus.requestFocus() }
+    LaunchedEffect(e.id) {
+        // Moving the cursor ends a look that was only chosen for the next letters. Undo in the field itself comes in here too.
+        var seen = e.field.selection to e.field.text.toString()
+        snapshotFlow { e.field.selection to e.field.text.toString() }.collect { now -> if (now.second == seen.second && now.first != seen.first) e.next = null; seen = now; e.follow() }
+    }
     // At the latest half a second after the last key (TXT-3).
     LaunchedEffect(e.text) { delay(400); if (tab.text === e) saveText(m, tab, e) }
     DisposableEffect(e.id) { onDispose { if (tab.text === e) finishText(m, tab) } }
@@ -282,10 +293,13 @@ fun TextEditor(m: AppModel, tab: NoteTab) {
     CompositionLocalProvider(LocalDensity provides Density(real / k, k / real)) {
         Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; rotationZ = angle.toFloat() }.wrapContentSize(Alignment.TopStart, unbounded = true)) {
             BasicTextField(
-                e.field.copy(annotatedString = texts.annotated(e.text)),
-                { v -> typed(e, v, look) },
-                Modifier.layoutWidth(e.box.width).focusRequester(focus).testTag("text-editor"), textStyle = texts.style(e.text), cursorBrush = SolidColor(Colors.Handle),
-            ) { field -> Box(Modifier.drawBox().paddingUnits(TextBox.PAD_X, TextBox.PAD_Y)) { field() } }
+                e.field, Modifier.layoutWidth(e.box.width).focusRequester(focus).onPreviewKeyEvent { textKey(e, look, it) }.testTag("text-editor"),
+                // Within the same step as the key, so that nothing is lost however fast the keys come.
+                inputTransformation = { typed(e) },
+                textStyle = texts.style(e.text), cursorBrush = SolidColor(Colors.Handle),
+                outputTransformation = { show(texts.shown(e.text, e.box.width), e.text.text) },
+                decorator = { field -> Box(Modifier.drawBox().paddingUnits(TextBox.PAD_X, TextBox.PAD_Y)) { field() } },
+            )
         }
     }
     TextBar(e, look, (x).roundToInt(), y.roundToInt(), c)
@@ -296,26 +310,71 @@ private fun Modifier.layoutWidth(w: Int) = layout { m, _ -> val q = m.measure(Co
 private fun Modifier.paddingUnits(x: Int, y: Int) = layout { m, c -> val q = m.measure(c.offset(-2 * x, -2 * y)); layout(q.width + 2 * x, q.height + 2 * y) { q.place(x, y) } }
 private fun Modifier.drawBox() = drawBehind { drawIntoCanvas { ComposeTexts.frame(it, 0f, 0f, size.width, size.height, Paint().apply { isAntiAlias = true }) } }
 
-private fun typed(e: TextEditing, v: TextFieldValue, look: Look) {
-    var text = v.text; var cursor = v.selection
-    if (text != e.text.text) {
-        if (text.length == e.text.text.length + 1 && cursor.collapsed) { val (t, at) = TextEdits.afterEnter(text, cursor.start); if (t != text) { text = t; cursor = TextRange(at) } }
-        e.text = TextEdits.typed(e.text, text, look)
-    } else if (cursor != e.field.selection) e.next = null
-    e.field = TextFieldValue(text, cursor, v.composition?.takeIf { it.end <= text.length && text == v.text })
+/** How it is laid out. Every letter stays at its place, and only the additional space at the end does not exist in the text. */
+private fun TextFieldBuffer.show(shown: androidx.compose.ui.text.AnnotatedString, text: String) {
+    // Between a key and the next frame both can differ for a moment.
+    if (toString() != text) return
+    for (i in text.indices) if (shown.text[i] != text[i]) replace(i, i + 1, shown.text[i].toString())
+    if (shown.length > text.length) append(shown.text.substring(text.length))
+    for (x in shown.spanStyles) addStyle(x.item, x.start, x.end)
+    for (x in shown.paragraphStyles) addStyle(x.item, x.start, x.end)
+}
+
+/** Changes that do not come from the keyboard. */
+private fun TextEditing.put(r: Edited) { text = r.text; field.edit { if (toString() != r.text.text) replace(0, length, r.text.text); selection = TextRange(r.from, r.to) } }
+/** Takes over what the field changed by itself, for example with its own undo. */
+private fun TextEditing.follow() { val now = field.text.toString(); if (now != text.text) text = TextEdits.typed(text, now, Look()) }
+private fun TextEditing.restyle(look: Look, f: (Look) -> Look) { val s = field.selection; if (s.collapsed) next = f(look) else text = TextEdits.style(text, s.min, s.max, f) }
+
+/** Tab and Shift+Tab as in Word (TXT-4), Ctrl+B and Ctrl+I. */
+private fun textKey(e: TextEditing, look: Look, k: KeyEvent): Boolean {
+    val s = e.field.selection; val plain = !k.isAltPressed && !k.isMetaPressed
+    when {
+        k.key == Key.Tab && plain && !k.isCtrlPressed -> if (k.type == KeyEventType.KeyDown) e.put(Lists.tab(e.text, s.min, s.max, k.isShiftPressed, look))
+        k.key == Key.B && plain && k.isCtrlPressed -> if (k.type == KeyEventType.KeyDown) e.restyle(look) { it.copy(bold = !look.bold) }
+        k.key == Key.I && plain && k.isCtrlPressed -> if (k.type == KeyEventType.KeyDown) e.restyle(look) { it.copy(italic = !look.italic) }
+        else -> return false
+    }
+    return true
+}
+
+/** One step of the keyboard: what was typed, with what a list does by itself. */
+private fun TextFieldBuffer.typed(e: TextEditing) {
+    val before = originalText.toString(); if (e.text.text != before) e.text = TextEdits.typed(e.text, before, Look())
+    val now = toString(); if (now == before) return
+    val look = e.next ?: TextEdits.lookAt(e.text, originalSelection.min)
+    if (!selection.collapsed) { e.text = TextEdits.typed(e.text, now, look); return }
+    val r = Lists.typed(e.text, now, selection.start, look); e.text = r.text; val want = r.text.text
+    if (want != now) {
+        // Only the part that differs, so that the keyboard keeps its suggestions elsewhere.
+        val same = now.commonPrefixWith(want).length; val end = now.substring(same).commonSuffixWith(want.substring(same)).length
+        replace(same, now.length - end, want.substring(same, want.length - end)); selection = TextRange(r.from, r.to)
+    }
 }
 
 @Composable
 private fun TextBar(e: TextEditing, look: Look, x: Int, y: Int, c: NoteController) {
-    fun change(f: (Look) -> Look) { val s = e.field.selection; if (s.collapsed) e.next = f(look) else e.text = TextEdits.style(e.text, s.min, s.max, f) }
-    fun list(numbers: Boolean) { val s = e.field.selection; val (t, at) = TextEdits.toggleList(e.text.text, s.min, s.max, numbers); e.text = TextEdits.typed(e.text, t, Look()); e.field = TextFieldValue(t, TextRange(at)) }
+    fun change(f: (Look) -> Look) = e.restyle(look, f)
+    fun list(change: (Int, Int) -> Edited) { val s = e.field.selection; e.put(change(s.min, s.max)) }
+    val high = if (e.lists) 106 else 56
     var width by remember { mutableIntStateOf(0) }
-    Row(Modifier.offset { IntOffset(x.coerceIn(8, maxOf(8, c.width - width - 8)), if (y > 64.dp.toPx()) y - 56.dp.roundToPx() else (y + e.box.height * c.view.scale).toInt() + 12.dp.roundToPx()) }.onSizeChanged { width = it.width }.background(Colors.Card, RoundedCornerShape(12.dp)).border(1.dp, Colors.Line, RoundedCornerShape(12.dp)).padding(3.dp).testTag("text-bar"), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.offset { IntOffset(x.coerceIn(8, maxOf(8, c.width - width - 8)), if (y > (high + 8).dp.toPx()) y - high.dp.roundToPx() else (y + e.box.height * c.view.scale).toInt() + 12.dp.roundToPx()) }.onSizeChanged { width = it.width }.background(Colors.Card, RoundedCornerShape(12.dp)).border(1.dp, Colors.Line, RoundedCornerShape(12.dp)).padding(3.dp).testTag("text-bar")
+        // The keyboard stays with the text, whatever is pressed here.
+        .focusProperties { canFocus = false }) {
         @Composable fun toggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, run: () -> Unit) = Pressable(run, Modifier.size(MinTouch), label, background = if (on) Colors.Active else Color.Transparent) { Icon(icon, 20.dp, if (on) Colors.OnActive else Colors.Text) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
         toggle(Icons.Bold, "Bold", look.bold) { change { it.copy(bold = !look.bold) } }; toggle(Icons.Italic, "Italic", look.italic) { change { it.copy(italic = !look.italic) } }
         toggle(Icons.Minus, "Smaller", false) { size(e, look, -1, ::change) }; toggle(Icons.Plus, "Larger", false) { size(e, look, 1, ::change) }
-        toggle(Icons.List, "List", false) { list(false) }
+        toggle(Icons.List, "Lists and levels", e.lists) { e.lists = !e.lists }
         for (color in PEN_COLORS.take(4)) Pressable({ change { it.copy(color = if (color == PEN_COLORS[0]) 0 else color) } }, Modifier.size(36.dp, MinTouch), "Color ${penName(color).removeSuffix(" pen").lowercase()}") { Box(Modifier.size(20.dp).background(Color(color), RoundedCornerShape(10.dp)).border(if ((look.color.takeIf { it != 0 } ?: PEN_COLORS[0]) == color) 2.dp else 1.dp, Colors.Text, RoundedCornerShape(10.dp))) }
+        }
+        if (e.lists) Row(verticalAlignment = Alignment.CenterVertically) {
+            val now = Lists.kindAt(e.text.text, e.field.selection.min)
+            for ((kind, sign, label) in listOf(Triple(ListKind.Bullets, "•", "Bullet points"), Triple(ListKind.Numbers, "1.", "Numbers"), Triple(ListKind.Letters, "a)", "Letters"), Triple(ListKind.Arrows, "→", "Arrows"))) {
+                val on = now == kind; Pressable({ list { a, b -> Lists.toggle(e.text, a, b, kind) } }, Modifier.size(MinTouch), label, background = if (on) Colors.Active else Color.Transparent, hover = if (on) Colors.Active else Colors.Hover) { Label(sign, size = 18.sp, weight = FontWeight.SemiBold, color = if (on) Colors.OnActive else Colors.Text, maxLines = 1) }
+            }
+            toggle(Icons.ListIndentDecrease, "One level back", false) { list { a, b -> Lists.indent(e.text, a, b, -1) } }; toggle(Icons.ListIndentIncrease, "One level deeper", false) { list { a, b -> Lists.indent(e.text, a, b, 1) } }
+        }
     }
 }
 

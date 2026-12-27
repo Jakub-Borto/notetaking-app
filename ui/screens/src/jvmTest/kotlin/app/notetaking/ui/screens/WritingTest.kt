@@ -17,7 +17,7 @@ import kotlin.test.*
 
 /** Stage 4: everything that happens on the pages, done with mouse and keyboard like a person. */
 class WritingTest {
-    private fun TestApp.note(type: PageType = PageType.A4) { val id = runBlocking { services.organizer.note("Test", null, type) }; test.runOnIdle { model.go(Place.Note(id)) }; until("page") { tab.note.pages.value.size == 1 && tab.note.objects(tab.note.pages.value[0].id) != null && tab.controller.view.scale > 0 } }
+    private fun TestApp.note(type: PageType = PageType.A4, pen: Boolean = true) { val id = runBlocking { services.organizer.note("Test", null, type) }; test.runOnIdle { model.go(Place.Note(id)) }; until("page") { tab.note.pages.value.size == 1 && tab.note.objects(tab.note.pages.value[0].id) != null && tab.controller.view.scale > 0 }; if (pen && !platform.isTablet) press("Black pen") }
     private fun TestApp.line(y: Int, x0: Int = 2000, x1: Int = 9000) = draw(0, *(x0..x1 step 500).map { it to y }.toTypedArray())
     private fun TestApp.lasso(x0: Int, y0: Int, x1: Int, y1: Int) { press("Lasso: select, move, resize or copy"); draw(0, x0 to y0, (x0 + x1) / 2 to y0, x1 to y0, x1 to (y0 + y1) / 2, x1 to y1, (x0 + x1) / 2 to y1, x0 to y1, x0 to (y0 + y1) / 2, x0 to y0 + 50) }
     private fun TestApp.keys(k: Key, times: Int = 1, ctrl: Boolean = false, shift: Boolean = false) { test.onNodeWithTag("window").performKeyInput { if (ctrl) keyDown(Key.CtrlLeft); if (shift) keyDown(Key.ShiftLeft); repeat(times) { pressKey(k) }; if (shift) keyUp(Key.ShiftLeft); if (ctrl) keyUp(Key.CtrlLeft) }; test.waitForIdle() }
@@ -139,6 +139,37 @@ class WritingTest {
         assertTrue(changed > 50, "The text is there"); assertEquals(0, beyond, "Beside the two letters nothing covers the paper or the line"); picture("text-without-box")
     }
 
+    @Test fun `INK-11 the laser pointer fades by itself, lights up again and leaves nothing behind`() = appTest {
+        note(); line(3000); until("ink") { objects().size == 1 }; val c = tab.controller; press("Laser pointer: disappears by itself");
+        fun saved() = runBlocking { store.objects(tab.note.pages.value[0].id) }.size
+        settled(); val before = saved()
+        test.mainClock.autoAdvance = false
+        fun wait(ms: Long) { test.mainClock.advanceTimeBy(ms); test.waitForIdle() }
+        line(6000); wait(100); assertEquals(1, c.laser.size); assertEquals(1f, c.laserLight); picture("laser"); wait(1000); assertEquals(1f, c.laserLight, "It stays for a moment")
+        wait(1500); val dim = c.laserLight; assertTrue(dim in 0.2f..0.9f, "It fades slowly: $dim"); picture("laser-fading")
+        test.onNodeWithTag("canvas").performMouseInput { moveTo(screen(0, 3000, 8000)); press(); moveTo(screen(0, 5000, 8500)) }; assertEquals(1f, c.laserLight, "Everything lights up again")
+        wait(6000); assertEquals(1f, c.laserLight, "It stays as long as the pen is down"); assertEquals(1, c.laser.size); test.onNodeWithTag("canvas").performMouseInput { release() }; wait(100); assertEquals(2, c.laser.size)
+        wait(1600); assertEquals(2, c.laser.size); wait(2500); assertTrue(c.laser.isEmpty(), "All gone"); test.mainClock.autoAdvance = true
+        settled(); assertEquals(1, objects().size); assertEquals(before, saved(), "Nothing was saved"); press("Undo"); until("undo is about the ink") { objects().isEmpty() }
+        press("Black pen"); line(9000); until("the pen writes again") { objects().size == 1 }
+    }
+
+    @Test fun `NAV-14 the laptop starts with the lasso and the tablet with the pen`() { appTest { note(pen = false); assertEquals(Tool.Lasso, tab.controller.tool) }; appTest(tablet = true) { note(); assertEquals(Tool.Pen::class, tab.controller.tool::class) } }
+
+    @Test fun `TXT-4 TXT-1 lists with Tab and Enter, buttons for the tablet, neat lines and the same in a PDF`() = appTest {
+        note(); press("Text box"); draw(0, 3000 to 3000, 3000 to 3000); until("editor") { tab.text != null }
+        fun write(t: String) { for (part in Regex("\\n|>|<|- |[^\\n<>]+").findAll(t).map { it.value }) when (part) { "- " -> { test.onNodeWithTag("text-editor").performTextInput("-"); test.onNodeWithTag("text-editor").performTextInput(" ") }; "\n" -> keys(Key.Enter); ">" -> keys(Key.Tab); "<" -> keys(Key.Tab, shift = true); else -> test.onNodeWithTag("text-editor").performTextInput(part) }; test.waitForIdle() }
+        fun now() = tab.text!!.text.text
+        write("- first point that is so long that it needs a second line in this box\n>deeper\n>deepest\n<back\n<"); assertEquals("• first point that is so long that it needs a second line in this box\n\t– deeper\n\t\t› deepest\n\t– back\n• ", now())
+        picture("list-typing"); write("\nplain"); assertTrue(now().endsWith("\nplain"), now())
+        press("Lists and levels"); press("Numbers"); test.onNodeWithTag("text-editor").assertIsFocused(); assertTrue(now().endsWith("\n1. plain")); press("One level deeper"); assertTrue(now().endsWith("\n\ta. plain"), now()); press("One level back"); press("Letters"); assertTrue(now().endsWith("\na) plain")); picture("list-buttons"); press("Letters"); assertTrue(now().endsWith("\nplain"))
+        test.onNodeWithTag("text-editor").performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.B); keyUp(Key.CtrlLeft) }; write(" bold"); assertTrue(tab.text!!.text.spans.any { it.bold && now().substring(it.from, it.to) == " bold" }, "${tab.text!!.text.spans}")
+        val text = tab.text!!.text; val w = tab.text!!.box.width; press("Black pen"); until("closed") { tab.text == null }; settled(); picture("list")
+        // The second line of the first item begins below its first word, and deeper items are further to the right.
+        val texts = model.texts!!; val l = texts.layout(text, w); val word = l.getHorizontalPosition(2, true); assertEquals(word, l.getLineLeft(1), 6f); val deeper = text.text.indexOf("deeper"); assertTrue(l.getHorizontalPosition(deeper, true) > word + 300); assertTrue(l.getHorizontalPosition(text.text.indexOf("deepest"), true) > l.getHorizontalPosition(deeper, true) + 300)
+        assertEquals(text.text.count { it == '\n' } + 2, l.lineCount, "No empty lines in between"); val heights = List(l.lineCount) { l.getLineBottom(it) - l.getLineTop(it) }; assertTrue(heights.max() - heights.min() < 3f, "All lines are equally high: $heights"); val runs = texts.runs(text, app.notetaking.domain.geometry.IntRect(0, 0, w, 100)); assertTrue(runs.none { '\t' in it.text || '\n' in it.text }); assertEquals(l.getHorizontalPosition(deeper, true) + TextBox.PAD_X, runs.single { it.text == "deeper" }.x, 1f)
+    }
+
     @Test fun `OBJ-9 holding a finger offers to paste a selection, a text or a picture right there`() = appTest(tablet = true) {
         note(); fun hold(x: Int, y: Int) { val at = screen(0, x, y); test.runOnIdle { tab.controller.fingerHold(at.x, at.y) } }
         line(3000); lasso(1500, 2300, 9600, 3700); until("selected") { tab.controller.select.selection != null }; press("Copy"); until("copied") { platform.picture != null }
@@ -203,7 +234,7 @@ class WritingTest {
     }
 
     @Test fun `NAV-13 INK-9 Ctrl+Tab, Ctrl+W, zoom, and undo that belongs to each note`() = appTest {
-        note(); line(3000); val a = tab.note.id; val other = runBlocking { services.organizer.note("Second", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(other)) }; until("open") { tab.note.id == other && tab.note.pages.value.isNotEmpty() }; line(5000); until("written") { objects().size == 1 }
+        note(); line(3000); val a = tab.note.id; val other = runBlocking { services.organizer.note("Second", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(other)) }; until("open") { tab.note.id == other && tab.note.pages.value.isNotEmpty() }; press("Black pen"); line(5000); until("written") { objects().size == 1 }
         keys(Key.Tab, ctrl = true); until("first") { tab.note.id == a }; keys(Key.Z, ctrl = true); until("only here") { objects().isEmpty() }; keys(Key.Tab, ctrl = true); until("second") { tab.note.id == other }; assertEquals(1, objects().size)
         val s = tab.controller.view.scale; test.onNodeWithTag("canvas").performMouseInput { moveTo(center) }; test.onNodeWithTag("window").performKeyInput { keyDown(Key.CtrlLeft) }; test.onNodeWithTag("canvas").performMouseInput { scroll(-3f) }; test.onNodeWithTag("window").performKeyInput { keyUp(Key.CtrlLeft) }; until("zoomed") { tab.controller.view.scale > s }
         keys(Key.W, ctrl = true); until("closed") { model.nav.place == Place.Note(a) }

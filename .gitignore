@@ -1,6 +1,8 @@
 tools/
 # Keys and passwords. The module data/secrets is source code and belongs into the repository.
 /secrets/
+# Private notes of the user, only here while they are converted.
+/goodnotes/
 *.sealed
 build/
 .gradle/

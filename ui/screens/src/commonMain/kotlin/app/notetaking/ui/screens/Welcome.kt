@@ -34,6 +34,7 @@ val TIPS = mapOf(
     "draw" to "Draw with the left mouse button and erase with the right one. Ctrl and the mouse wheel zoom.",
     "eraser" to "The eraser removes only what the circle touches. Press it again to change its size.",
     "lasso" to "Draw around things to select them. Only selected things can be moved, resized, rotated or copied.",
+    "laser" to "Show something without changing the note. It disappears a few seconds after you lift the pen. Keep drawing and it stays.",
     "text" to "Press on the page to type there. To move a text box, select it with the lasso.",
     "shapes" to "Pick a shape and drag on the page. You can also draw one by hand and hold the pen still at the end.",
     "slides" to "Press “Add” below a slide to give it its own page. You can write on the slide and around it.",
