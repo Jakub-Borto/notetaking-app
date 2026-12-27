@@ -2,7 +2,9 @@
 
 The text of a version is shown in the app when the update is ready.
 
-## Next
+## 0.14.0
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
 
 - The player for recordings also shows the real sound waves of the 30 seconds around the place you hear, above the timeline of the whole recording. Drag them to find an exact place.
 - Fixed on the laptop: jumping in a recording before pressing Play went back to the beginning, and at its end a recording began again instead of stopping.
