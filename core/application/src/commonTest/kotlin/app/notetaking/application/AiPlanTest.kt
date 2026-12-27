@@ -24,5 +24,11 @@ class AiPlanTest {
         assertTrue("t19" in mixed.first { it.text != null }.text!!); assertEquals(25, AiPlan.plan(List(25) { rec(it) }).size)
     }
 
+    @Test fun `AI-2 AI-4 AI notes are PDFs, split like others and combined under their own name`() {
+        fun ai(i: Int, pages: Int) = AiPart(AiPart.Kind.AiPdf, "A$i", "a$i.pdf", pages = pages)
+        assertEquals(listOf("A0.pdf", "A1 (part 1 of 2).pdf", "A1 (part 2 of 2).pdf"), AiPlan.plan(listOf(ai(0, 3), ai(1, 150))).map { it.name })
+        assertEquals(listOf("AI notes.pdf"), AiPlan.plan(List(25) { ai(it, 2) }).map { it.name })
+    }
+
     @Test fun `AI-2 two things with the same name do not overwrite each other`() { assertEquals(listOf("A.md", "a 2.md", "A 3.md"), AiPlan.plan(listOf("A", "a", "A").map { AiPart(AiPart.Kind.AiNote, it, text = it) }).map { it.name }) }
 }

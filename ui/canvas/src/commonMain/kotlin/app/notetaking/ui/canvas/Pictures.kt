@@ -36,6 +36,9 @@ class Pictures(private val files: () -> FileStore?, private val slides: () -> Sl
     override fun slide(slide: SlideRef, pixelsPerUnit: Double) = get(slide.file, slide.index, (slide.width * pixelsPerUnit).toInt().coerceIn(1, 4096)) { path, size -> slides()?.render(path, slide.index, size) }
     override fun slideText(slide: SlideRef) = if (files()?.path(slide.file) == null) "Slide ${slide.index + 1}, waiting for OneDrive" else "Slide ${slide.index + 1}"
 
+    /** What is there already, without starting to read. For places that pass by quickly. */
+    fun ready(file: String, index: Int): ImageBitmap? = synchronized(lock) { ready.entries.filter { it.key.file == file && it.key.index == index }.maxByOrNull { it.key.size }?.value?.also { it.used = ++tick }?.image }
+
     private fun get(file: String, index: Int, pixels: Int, load: suspend (String, Int) -> ImageBitmap?): ImageBitmap? {
         // Sizes in steps, so that zooming a little does not read everything again.
         var size = 256; while (size < pixels) size = size * 3 / 2

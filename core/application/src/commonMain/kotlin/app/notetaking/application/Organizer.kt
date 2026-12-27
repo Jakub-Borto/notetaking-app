@@ -1,5 +1,6 @@
 package app.notetaking.application
 
+import app.notetaking.application.errors.ExpectedProblem
 import app.notetaking.domain.edit.Edits
 import app.notetaking.domain.model.*
 
@@ -96,10 +97,20 @@ class BinKeeper(private val store: Store, private val prefs: Prefs, private val 
     }
 
     /** Returns how many items are gone for good now. Call at the start, once a day, and after a complete sync. */
-    suspend fun purgeOld(): Int {
-        val seen = store.seen
-        if (seen.hasGaps || !clockIsSteady()) return 0
-        val library = store.library.value; val old = items().filter { it.daysLeft <= 0 }
+    suspend fun purgeOld(): Int = if (store.seen.hasGaps || !clockIsSteady()) 0 else purge(items().filter { it.daysLeft <= 0 })
+
+    /**
+     * The user deletes these for good, without waiting for the 30 days (BIN-7). Only what still is in the bin goes:
+     * the other device can have restored something while the question was on the screen.
+     */
+    suspend fun deleteForGood(ids: Set<Id>): Int {
+        if (store.seen.hasGaps) throw ExpectedProblem("Some changes from your other device are still missing here. Sync first, then try again. Nothing was deleted.")
+        return purge(items().filter { it.id in ids })
+    }
+
+    private suspend fun purge(old: List<BinItem>): Int {
+        if (old.isEmpty()) return 0
+        val seen = store.seen; val library = store.library.value
         val drafts = old.flatMap { i ->
             if (i.page != null) listOf(pageDraft(i.page, Change.Purge(seen))) else (listOf(i.node!!) + library.inside(i.node)).map { nodeDraft(it.id, Change.Purge(seen)) }
         }.distinctBy { it.target }

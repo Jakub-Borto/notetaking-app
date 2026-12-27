@@ -224,7 +224,7 @@ fun LectureScreen(m: AppModel, n: NodeState) {
                     { mod -> Section("My notes", mod, { AppButton("Note", { newNoteDialog(m) }, icon = Icons.Plus) }, "No notes yet", library.children(n.id, NodeType.Note)) { x -> NoteRow(m, x) } },
                     { mod -> Section("Slides", mod, { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, "${x.file?.pages ?: 0} slides") { pdfDialog(m, x) } } },
                     { mod -> Section("Recordings", mod, { AppButton("Import", { importRecording(m, n) }, icon = Icons.Upload); if (m.s.platform.isTablet) AppButton("Record", { recordDialog(m, n) }, icon = Icons.Mic) }, "No recordings yet", library.children(n.id, NodeType.Recording)) { x -> ItemRow(m, x, Icons.Play, duration(x.file?.durationMs ?: 0)) { playDialog(m, x) } } },
-                    { mod -> Section("AI notes", mod, { AppButton("Paste answer", { pasteAnswerDialog(m, n) }, icon = Icons.ClipboardPaste) }, "Nothing pasted yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { aiNoteDialog(m, x) } } },
+                    { mod -> Section("AI notes", mod, { AppButton("Add PDF", { importAiNotes(m, n) }, icon = Icons.Plus) }, "No AI notes yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, x.file?.let { plural(it.pages, "page") + ", " }.orEmpty() + relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { m.open(x) } } },
                 )
                 for (row in sections.chunked(if (two) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Later("Flashcards (later)", Modifier.weight(1f)); Later("Quizzes (later)", Modifier.weight(1f)) }
@@ -264,19 +264,34 @@ fun BinScreen(m: AppModel) = Column {
     val library by m.store.library.collectAsState()
     TopBar(m, { Title("Bin") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
-        Label("Deleted items stay here for 30 days on both devices, then they’re gone for good.", color = Colors.Quiet)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label("Deleted items stay here for 30 days on both devices, then they’re gone for good.", Modifier.weight(1f), color = Colors.Quiet)
+            if (m.binItems.isNotEmpty()) AppButton("Empty bin", { deleteForGoodDialog(m, m.binItems) }, icon = Icons.Trash2, kind = ButtonKind.Destructive)
+        }
         for (i in m.binItems) key(i.id) {
             CardBox(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp, 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     if (i.page != null) Preview(m, i.page, Modifier.size(44.dp, 56.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, Colors.Line, RoundedCornerShape(4.dp))) else Icon(Icons.Trash2, 22.dp, Colors.Quiet)
-                    Column(Modifier.weight(1f)) { Label(i.node?.name ?: "Page ${i.pageNumber}", weight = FontWeight.Bold, maxLines = 1); Quiet(binText(library, i)) }
+                    Column(Modifier.weight(1f)) { Label(nameOf(i), weight = FontWeight.Bold, maxLines = 1); Quiet(binText(library, i)) }
                     Label(plural(i.daysLeft, "day") + " left", color = Colors.Quiet, maxLines = 1)
                     AppButton("Restore", { m.restore(i) }, icon = Icons.Undo2)
+                    if (LocalNarrow.current) IconButton(Icons.Trash2, "Delete permanently", { deleteForGoodDialog(m, listOf(i)) }, color = Colors.Bad)
+                    else AppButton("Delete permanently", { deleteForGoodDialog(m, listOf(i)) }, icon = Icons.Trash2, kind = ButtonKind.Destructive)
                 }
             }
         }
         if (m.binItems.isEmpty()) Later("The bin is empty.", Modifier.fillMaxWidth())
     }
+}
+
+private fun nameOf(i: BinItem) = i.node?.name ?: "Page ${i.pageNumber}"
+
+/** Asks once, because nothing brings it back (BIN-7). [items]: exactly what goes, also when more comes into the bin meanwhile. */
+fun deleteForGoodDialog(m: AppModel, items: List<BinItem>): Unit = m.show { close ->
+    val one = items.singleOrNull(); val ids = items.mapTo(HashSet()) { it.id }
+    AppDialog(if (one != null) "Delete “${nameOf(one)}” permanently?" else "Delete all ${items.size} items permanently?", close, buttons = {
+        AppButton("Cancel", close); AppButton("Delete permanently", { close(); m.deleteForGood(ids, one?.let(::nameOf)) }, icon = Icons.Trash2, kind = ButtonKind.Destructive)
+    }) { Label("${if (one != null) "It is" else "They are"} then gone on both devices, with everything inside. This can’t be undone.", lineHeight = 24.sp) }
 }
 
 /** "Lecture from Algorithms, 2 notes" */

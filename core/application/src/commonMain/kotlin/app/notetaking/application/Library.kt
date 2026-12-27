@@ -26,6 +26,9 @@ class Library(nodes: Collection<NodeState>) {
 
     val recentNotes: List<NodeState> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { it.type == NodeType.Note && !isBinned(it) }.sortedByDescending { it.changed } }
 
+    /** Everything that opens as a PDF for reading: slides and AI notes of lectures. PDFs inside a note only belong to that note. */
+    val pdfs: List<NodeState> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { (it.type == NodeType.Pdf || it.type == NodeType.AiNote) && it.file != null && parentOf(it)?.type == NodeType.Lecture && !isBinned(it) }.sortedByDescending { it.changed } }
+
     /** The prompt that applies here: its own, or the closest one above it (ORG-4). */
     fun promptFor(n: NodeState): NodeState? = path(n).lastOrNull { it.prompt != null }
 

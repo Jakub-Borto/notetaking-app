@@ -47,7 +47,9 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
     private val listeners = ArrayList<(PageChange) -> Unit>()
     fun listen(l: (PageChange) -> Unit): () -> Unit { listeners += l; return { listeners -= l } }
 
-    suspend fun load() { for (p in store.pages(id)) tables.pages[p.id] = p; publish() }
+    suspend fun load() { for (p in store.pages(id)) tables.pages[p.id] = p; publish(); isLoaded.value = true }
+    /** Before that, no pages only means that they have not been read yet. */
+    val isLoaded = MutableStateFlow(false)
 
     // ---- pages in memory (PERF-2)
 
@@ -121,9 +123,21 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
         if (ops.isEmpty()) return
         if (loading.isNotEmpty()) writtenMeanwhile += ops
         apply(ops)
+        for (o in ops) if (o.change is Change.Purge && o.target == o.page) forget(o.page)
         // The size of a page can depend on objects that are not in memory. The database knows them all.
         for (p in ops.mapTo(HashSet()) { it.page }) if (p !in loaded) store.page(p)?.let { tables.pages[p] = it }
         publish()
+    }
+
+    /**
+     * A page was deleted for good. Undo must not show it again: it would only be on the screen, and what is written
+     * on it would be lost. If it came back into the bin (BIN-5), everything stays.
+     */
+    private suspend fun forget(page: Id) {
+        if (store.page(page)?.exists == true) return
+        tables.pages.remove(page); loaded.remove(page)
+        for (steps in listOf(undoSteps, redoSteps)) { val rest = steps.mapNotNull { it.without(page) }; steps.clear(); steps += rest }
+        publishUndo()
     }
 
     private fun apply(ops: List<Op>) {

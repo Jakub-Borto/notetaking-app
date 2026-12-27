@@ -46,7 +46,7 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 - **NAV-5** Every screen except Home has a Back button at the top left that returns to the previous place. Its label names that place. Going Home clears the history.
 - **NAV-6** Inside a note, **Back and Home are always visible** at the left of the tab bar. Switching tabs does not count as a step, so Back leaves the note.
 - **NAV-7** Inside a note the hierarchy is hidden. The "Folders" button slides it in from the left, over the page. This version also lists the notes in each folder and lecture.
-- **NAV-8** Open notes are tabs, like in a browser. They can come from any folder or lecture, and each tab shows the note's name and where it is from. "+" opens another note. Closing a tab never deletes anything. Opening a note that has a tab switches to it. Each device remembers its own tabs.
+- **NAV-8** Open notes and PDFs are tabs, like in a browser. They can come from any folder or lecture, and each tab shows the note's name and where it is from. "+" opens another note or a PDF of a lecture. Closing a tab never deletes anything. Opening a note that has a tab switches to it. Each device remembers its own tabs.
 - **NAV-9** Back, Slides and Sync follow the active tab.
 - **NAV-10** "New" offers: note, lecture, folder, import a PDF. New items go into the place you are in.
 - **NAV-11** Folders, lectures and notes can be renamed, moved to another folder and deleted. Moving works through a menu with a folder picker, and by dragging in the hierarchy.
@@ -70,7 +70,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **PAGE-1** Every page is white with a grid of 5 mm squares. The grid is fixed to the content, not to the page edge.
 - **PAGE-2** Four page types, which can be mixed in one note:
   - **A4:** 210 × 297 mm.
-  - **Endless A4:** 210 mm wide. It grows down by itself when something is written near the bottom. Thin dashed lines mark where A4 pages would break in a PDF.
+  - **Endless A4:** 210 mm wide. It grows down by itself when something is written near the bottom. It is one page without any lines across it. Only the PDF export can split it into A4 pages (PDF-7).
   - **Custom size:** starts as A4 and can be resized.
   - **Slide:** one slide from a PDF, with space around it. Default space: about 31 mm left and right, 6 mm above, 100 mm below. Shown at a slide width of about 143 mm.
 - **PAGE-3** Custom and slide pages can be resized **in all directions**: every edge and every corner has a handle. The opposite edge stays in place on screen while dragging. A label shows the size in millimeters. Handles also work with arrow keys on the laptop.
@@ -85,6 +85,8 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **PAGE-10** The "Pages" button shows an overview with previews in the right proportions. Pressing one jumps to it.
 - **PAGE-11** A small label shows "Page 3 of 6".
 - **PAGE-12** A new note asks for a name and the first page type.
+- **PAGE-13** While a page is resized, its width and height snap to those of the other pages in the note and to A4. The label then says what the size is equal to. It only pulls within a small distance, and the "Snap" button turns it off.
+- **PAGE-14** An endless page has a wide, low plus button at its lower edge. It makes the page one A4 page longer. Undo takes it back. Growing by itself while writing near the end (PAGE-2) stays.
 
 ## 5. Slides and PDFs
 
@@ -98,6 +100,8 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **PDF-8** In an exported PDF every page keeps its own size, so sizes can be mixed. Ink and text are vector, and the original PDF pages keep their quality and selectable text.
 - **PDF-9** After export the tablet opens the share menu and the laptop asks where to save.
 - **PDF-10** Password-protected or damaged PDFs give a clear message, not an error pop-up.
+- **PDF-11** PDF viewer: slides ("Read it") and AI notes open in a tab next to the notes, only for reading. Scrolling, zooming, fitting to the width and "Page 3 of 12", nothing else. Each tab remembers its place until it is closed. A PDF that has not arrived yet says so and opens by itself.
+- **PDF-12** "Add a page" also offers "Import a PDF as pages": every page of the PDF becomes a page at the end of the note. The user chooses "Fit to the other pages", which makes them as wide as the page before, or "Keep the size of the PDF". One undo removes all of them.
 
 ## 6. Pen and tools
 
@@ -110,7 +114,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **INK-7** The laptop draws with the mouse at an even thickness. It can stay simple, but tablet ink must look the same on both devices and in PDFs.
 - **INK-8** Undo and redo are always visible in the toolbar, faded when there is nothing to do. They cover everything on the pages: ink, erasing, shapes, moving, pasting, text, images, adding, deleting, reordering and resizing pages.
 - **INK-9** Each note has its own undo history. It covers only what was done on this device, survives switching tabs, and lasts until the app is closed.
-- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. As long as the pen stays down, the shape follows it: the end of a line goes where the pen goes, and other shapes grow or shrink at the corner next to the pen. It snaps while it moves (OBJ-7). One undo brings back the original stroke.
+- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. As long as the pen stays down, the shape follows it: the end of a line goes where the pen goes, and other shapes grow or shrink at the corner next to the pen. It never snaps. One undo brings back the original stroke.
 - **INK-11** Laser pointer: a tool that draws a bright red line for explaining something. It stays for one and a half seconds after the pen lifts and then fades slowly, within two seconds. When the pen touches the page again before everything is gone, all of it lights up again. It is only on this screen: never saved, synced, exported or part of undo.
 
 ## 7. Lasso, shapes and snapping
@@ -122,10 +126,11 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **OBJ-5** "My shapes": a lasso selection can be saved as a reusable shape. These sync between devices.
 - **OBJ-6** Shape sets are data, so new sets can be added without changing other code.
 - **OBJ-7** Snapping, on by default, has one toolbar button:
-  - Lines snap to every 45 degrees.
-  - Lines, shapes and moved or resized objects snap to the edges and centers of images, text boxes, shapes, slides and the page, also when those are scrolled out of view. Of the page before and the page after, the left edge, middle and right edge count. A thin guide shows what they align with.
+  - It is for what is already there: moving, resizing, turning and reshaping a selection, and the size of a page (PAGE-13).
+  - Drawing never snaps: neither lines and shapes from the panel, nor quick shapes, nor handwriting.
+  - Turning snaps to every 45 degrees, and so does the end of a line that is reshaped.
+  - Moved, resized and reshaped objects snap to the edges and centers of images, text boxes, shapes, slides and the page, also when those are scrolled out of view. Of the page before and the page after, the left edge, middle and right edge count. A thin guide shows what they align with.
   - It only pulls within a small distance, so any other angle or position is still possible.
-  - Handwriting is never snapped.
 - **OBJ-8** Shapes and lines are never linked to each other.
 - **OBJ-9** On the tablet, holding a finger still on the page shows a "Paste" button right there. It pastes what was copied with the lasso, a picture or text from another app. Text becomes a new text box. It goes away when the pen writes, the page is moved or another tool is picked.
 
@@ -146,11 +151,11 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **REC-4** About 30 MB per hour. No transcripts.
 - **REC-5** Every stroke stores when it was written, for a possible later feature. Do not build that feature.
 - **AI-1** "Get files for AI" in a lecture shows which prompt applies and lets the user choose: notes, slides, recordings, AI notes.
-- **AI-2** It copies the prompt to the clipboard and prepares the files, both as a zip and separately: notes and slides as PDF, AI notes as text files, recordings as audio.
+- **AI-2** It copies the prompt to the clipboard and prepares the files, both as a zip and separately: notes, slides and AI notes as PDF, recordings as audio. AI notes from before they were PDFs are text files.
 - **AI-3** The laptop then opens the folder with the files. The tablet opens the share menu. A dialog lists the next steps.
 - **AI-4** PDFs over 100 pages are split. If there would be more than 20 separate files, notes are combined first. Claude accepts at most 20 files per chat.
 - **AI-5** Without any prompt, the user can write one and choose where to save it, or continue with just the files.
-- **AI-6** "Paste answer" saves the pasted text as an AI note with a title. AI notes are kept apart from the user's own notes and shown formatted (Markdown, tables, code and formulas). They can be edited, renamed and deleted.
+- **AI-6** AI notes are PDFs that the user adds to a lecture with "Add PDF". They are kept apart from the user's own notes and open in the viewer (PDF-11). They can be renamed, moved and deleted. Text notes from earlier versions of the app stay: they are shown formatted (Markdown, tables, code and formulas) and can be edited.
 - **AI-7** The app never contacts an AI service and needs no API key.
 
 ## 10. Saving, status, history and the bin
@@ -181,6 +186,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **BIN-4** If the other device was still editing the item, that new work goes into the bin with it, and that device says so and offers to restore it.
 - **BIN-5** If a device was offline for more than 30 days and has new work in a deleted item, the item returns to the bin for another 30 days.
 - **BIN-6** Single strokes, images and text boxes do not go to the bin. Undo and version history bring them back.
+- **BIN-7** "Delete permanently" at every item and "Empty bin" delete without waiting for the 30 days, on both devices. Both ask once, because it cannot be undone, and they delete exactly what the question was about. While changes from the other device are missing, nothing is deleted and a message says so. New work of the other device in such an item brings it back into the bin (BIN-5).
 
 ## 11. Sync
 

@@ -39,6 +39,16 @@ class NavigationTest {
         n = n.closeTab("n2", lib); assertEquals(Place.Home, n.place); assertTrue(n.tabs.isEmpty())
     }
 
+    @Test fun `NAV-8 PDF-11 a PDF has a tab like a note`() {
+        val all = Library(nodes + node("pdf", NodeType.Pdf, "l3", "Slides") + node("ai", NodeType.AiNote, "l3", "Summary"))
+        var n = Navigation().go(Place.Inside("l3")).go(Place.Note("n1")).go(Place.Pdf("pdf")).go(Place.Pdf("ai")); assertEquals(listOf("n1", "pdf", "ai"), n.tabs); assertEquals(Place.Inside("l3"), n.back(all).place, "Switching between them is not a step")
+        n = n.go(Place.Pdf("pdf")).closeTab("pdf", all); assertEquals(Place.Pdf("ai"), n.place); n = n.closeTab("ai", all); assertEquals(Place.Note("n1"), n.place)
+        n = n.go(Place.Pdf("pdf")); assertEquals(Place.Note("n1"), n.repair(lib).place, "Deleted while it was open"); assertEquals(listOf("n1"), n.repair(lib).tabs)
+        val json = kotlinx.serialization.json.Json; assertEquals(n, json.decodeFromString(Navigation.serializer(), json.encodeToString(Navigation.serializer(), n)))
+        // As version 0.10 wrote it.
+        assertEquals(Place.Note("n1"), json.decodeFromString(Navigation.serializer(), """{"place":{"type":"app.notetaking.application.Place.Note","id":"n1"},"tabs":["n1"]}""").place)
+    }
+
     @Test fun `NAV-5 deleted places are skipped on the way back`() {
         val n = Navigation().go(Place.Inside("math")).go(Place.Inside("algebra")).go(Place.Bin)
         assertEquals(Place.Inside("math"), n.back(without("algebra")).place)

@@ -17,8 +17,8 @@ object NoPacker : Packer {
     override suspend fun size(path: String) = 0L
 }
 
-/** Something from a lecture that can go to the AI service. [pages]: only for PDFs. [text]: only for AI notes. */
-class AiPart(val kind: Kind, val name: String, val path: String = "", val extension: String = "pdf", val pages: Int = 0, val text: String = "") { enum class Kind { Note, Slides, Recording, AiNote } }
+/** Something from a lecture that can go to the AI service. [pages]: only for PDFs. [text]: only for AI notes from before they were PDFs. */
+class AiPart(val kind: Kind, val name: String, val path: String = "", val extension: String = "pdf", val pages: Int = 0, val text: String = "") { enum class Kind { Note, Slides, Recording, AiNote, AiPdf } }
 
 /** One file to make: pages of PDFs, a text, or a copy. */
 class AiFile(val name: String, val pdf: List<Triple<String, Int, Int>> = emptyList(), val text: String? = null, val copyOf: String? = null)
@@ -28,11 +28,11 @@ object AiPlan {
     const val MAX_FILES = 20; const val MAX_PAGES = 100
 
     fun plan(parts: List<AiPart>): List<AiFile> {
-        fun single(p: AiPart) = when (p.kind) { AiPart.Kind.Note, AiPart.Kind.Slides -> pdfs(p.name, listOf(p)); AiPart.Kind.AiNote -> listOf(AiFile("${p.name}.md", text = p.text)); AiPart.Kind.Recording -> listOf(AiFile("${p.name}.${p.extension}", copyOf = p.path)) }
-        var groups = parts.map { listOf(it) }; val names = mapOf(AiPart.Kind.Note to "My notes", AiPart.Kind.Slides to "Slides", AiPart.Kind.AiNote to "AI notes")
+        fun single(p: AiPart) = when (p.kind) { AiPart.Kind.Note, AiPart.Kind.Slides, AiPart.Kind.AiPdf -> pdfs(p.name, listOf(p)); AiPart.Kind.AiNote -> listOf(AiFile("${p.name}.md", text = p.text)); AiPart.Kind.Recording -> listOf(AiFile("${p.name}.${p.extension}", copyOf = p.path)) }
+        var groups = parts.map { listOf(it) }; val names = mapOf(AiPart.Kind.Note to "My notes", AiPart.Kind.Slides to "Slides", AiPart.Kind.AiNote to "AI notes", AiPart.Kind.AiPdf to "AI notes")
         fun files() = groups.flatMap { g -> if (g.size == 1) single(g[0]) else if (g[0].kind == AiPart.Kind.AiNote) listOf(AiFile("AI notes.md", text = g.joinToString("\n\n---\n\n") { "# ${it.name}\n\n${it.text}" })) else pdfs(names.getValue(g[0].kind), g) }
         // Notes are combined first, then slides, then AI notes. Recordings always stay as they are.
-        for (kind in listOf(AiPart.Kind.Note, AiPart.Kind.Slides, AiPart.Kind.AiNote)) { if (files().size <= MAX_FILES) break; val same = parts.filter { it.kind == kind }; if (same.size > 1) groups = (groups.filter { it[0].kind != kind } + listOf(same)).sortedBy { it[0].kind } }
+        for (kind in listOf(AiPart.Kind.Note, AiPart.Kind.Slides, AiPart.Kind.AiNote, AiPart.Kind.AiPdf)) { if (files().size <= MAX_FILES) break; val same = parts.filter { it.kind == kind }; if (same.size > 1) groups = (groups.filter { it[0].kind != kind } + listOf(same)).sortedBy { it[0].kind } }
         return unique(files())
     }
 

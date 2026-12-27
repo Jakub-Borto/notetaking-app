@@ -54,13 +54,9 @@ private val BLUR = androidx.compose.ui.graphics.Paint().apply { filterQuality = 
 
 /** Everything on top of a page that is not part of it: selection, guides, page breaks, things being placed. In page units. */
 private fun extras(c: NoteController, painter: ObjectPainter, canvas: androidx.compose.ui.graphics.Canvas, p: PlacedPage, scale: Double) {
-    val id = p.page.id; val s = c.select; val r = p.page.rect; val px = (1 / scale).toFloat() * c.density
+    val id = p.page.id; val s = c.select; val px = (1 / scale).toFloat() * c.density
     val line = androidx.compose.ui.graphics.Paint().apply { style = androidx.compose.ui.graphics.PaintingStyle.Stroke; isAntiAlias = true }
     fun stroke(color: Color, width: Float, vararg dash: Float) { line.color = color; line.strokeWidth = width * px; line.pathEffect = if (dash.isEmpty()) null else androidx.compose.ui.graphics.PathEffect.dashPathEffect(FloatArray(dash.size) { dash[it] * px }) }
-    if (p.page.type == app.notetaking.domain.model.PageType.Endless) {
-        stroke(Color(0xFF9DB0D0), 1.5f, 6f, 5f)
-        var y = r.y0 + app.notetaking.domain.geometry.A4_HEIGHT; while (y < r.y1 - 200) { canvas.drawLine(Offset(r.x0.toFloat(), y.toFloat()), Offset(r.x1.toFloat(), y.toFloat()), line); y += app.notetaking.domain.geometry.A4_HEIGHT }
-    }
     val tolerance = (0.12 / scale).toFloat().coerceAtLeast(.5f)
     fun lift(l: Lift, m: app.notetaking.domain.geometry.Affine) { canvas.save(); canvas.concat(m.toMatrix()); canvas.translate(l.area.x0.toFloat(), l.area.y0.toFloat()); val k = l.area.width.toFloat() / l.image.width; canvas.scale(k, k); canvas.drawImage(l.image, Offset.Zero, BLUR); canvas.restore() }
     s.lift?.let { if (it.page == id) lift(it, s.live) }
@@ -100,7 +96,7 @@ private fun DrawScope.laser(c: NoteController) {
 /** What something lines up with (OBJ-7). Above all pages, because it can be on the next one. */
 private fun DrawScope.guides(c: NoteController) {
     val all = c.select.guides; if (all.isEmpty()) return
-    val p = c.layout.find(c.select.selection?.page ?: c.placing?.page?.id ?: c.quick?.page ?: return) ?: return
+    val p = c.layout.find(c.select.selection?.page ?: return) ?: return
     val x = c.originX(p); val y = c.originY(p); val k = c.view.scale.toFloat()
     for (g in all) { val at = g.at * k; val a = g.from * k; val b = g.to * k; drawLine(Color(0xFFE0457B), if (g.vertical) Offset(x + at, y + a) else Offset(x + a, y + at), if (g.vertical) Offset(x + at, y + b) else Offset(x + b, y + at), 1.2.dp.toPx()) }
 }

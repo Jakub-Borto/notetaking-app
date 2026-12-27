@@ -99,8 +99,7 @@ suspend fun AppModel.exportEverything(step: (String) -> Unit): OutFile {
                 val here = place(base); x.prompt?.let { text("$here/Prompt.txt", it) }
                 for (c in l.inside(x).filter { l.parentOf(it)?.id == x.id && !it.isBinned }.sortedBy { it.type != NodeType.Pdf }) go(c, "$here/")
             }
-            NodeType.Pdf, NodeType.Recording -> { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else { val name = place(base.removeSuffix(".${f.extension}"), ".${f.extension}"); names[f.hash] = name.substringAfterLast('/'); out += OutFile(name, path) } }
-            NodeType.AiNote -> text(place(base, ".md"), x.text.sorted.joinToString("\n\n---\n\n") { it.value.text })
+            NodeType.Pdf, NodeType.Recording, NodeType.AiNote -> if (x.file == null) text(place(base, ".md"), x.text.sorted.joinToString("\n\n---\n\n") { it.value.text }) else { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else { val name = place(base.removeSuffix(".${f.extension}"), ".${f.extension}"); names[f.hash] = name.substringAfterLast('/'); out += OutFile(name, path) } }
             NodeType.Note -> {
                 val pages = store.pages(x.id).filter { it.isShown }.map { it to store.objects(it.id) }; val here = place(base, ".pdf").removeSuffix(".pdf")
                 val pdf = "$folder/${n++}"

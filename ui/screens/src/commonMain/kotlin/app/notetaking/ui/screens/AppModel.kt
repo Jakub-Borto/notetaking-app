@@ -48,6 +48,10 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     /** A sync that the user started is running, and what it does right now. */
     var syncing by mutableStateOf(false); var syncStep = ""
     val tabs = mutableStateMapOf<Id, NoteTab>()
+    /** PDFs with a tab: where the user is in them. */
+    val pdfs = HashMap<Id, PdfTab>()
+    /** Goes up when a file from the other device is here. */
+    var arrivals by mutableIntStateOf(0); private set
     val panels = NotePanels()
     /** Failed or running saves of any open note, for the status line. */
     var saving by mutableStateOf(SaveState.Saved); private set
@@ -68,7 +72,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
 
     /** A picture or PDF from the other device is here now. */
-    fun fileArrived(hash: String) { pictures.arrived(hash) }
+    fun fileArrived(hash: String) { pictures.arrived(hash); arrivals++ }
 
     /** The tip on the screen, by its key. */
     var tip by mutableStateOf<String?>(null)
@@ -103,7 +107,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         run("The list of folders could not be updated.", "watching for changes") {
             store.library.collect { l ->
                 errors.redactor.setNames(l.all.values.associate { it.name to it.id })
-                if (ready) { val next = nav.repair(l); if (next != nav) setNavigation(next); for (id in tabs.keys.toList()) if (l[id] == null) closeNote(id) }
+                if (ready) { val next = nav.repair(l); if (next != nav) setNavigation(next); for (id in tabs.keys.toList()) if (l[id] == null) closeNote(id); pdfs.keys.removeAll { l[it] == null } }
                 if (ready) refreshBin()
             }
         }
@@ -126,21 +130,23 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
 
     private fun shown() {
         val p = nav.place
-        errors.screen = when (p) { is Place.Inside -> "${library[p.id]?.type ?: "Folder"} ${p.id.take(8)}"; is Place.Note -> "Note ${p.id.take(8)}"; else -> p.toString() }
+        errors.screen = when (p) { is Place.Inside -> "${library[p.id]?.type ?: "Folder"} ${p.id.take(8)}"; is Place.Note -> "Note ${p.id.take(8)}"; is Place.Pdf -> "PDF ${p.id.take(8)}"; else -> p.toString() }
         errors.event("open ${errors.screen}")
-        s.sync.entered((p as? Place.Inside)?.id ?: (p as? Place.Note)?.id)
+        s.sync.entered((p as? Place.Inside)?.id ?: (p as? Place.Tab)?.id)
         s.quick.opened((p as? Place.Note)?.id)
     }
 
     /** The user has come back to the app: look for changes to what is on the screen (SYNC-3). */
-    fun cameBack() { if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Note)?.id) }
+    fun cameBack() { if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Tab)?.id) }
 
     fun go(p: Place) {
         if (p is Place.Inside) expand(p.id)
         if (p is Place.Note) openTab(p.id)
         setNavigation(nav.go(p))
     }
-    fun open(n: NodeState) = when (n.type) { NodeType.Folder, NodeType.Lecture -> go(Place.Inside(n.id)); NodeType.Note -> go(Place.Note(n.id)); else -> Unit }
+    fun open(n: NodeState) = when (n.type) { NodeType.Folder, NodeType.Lecture -> go(Place.Inside(n.id)); NodeType.Note -> go(Place.Note(n.id)); NodeType.Pdf, NodeType.AiNote -> if (n.file != null) go(Place.Pdf(n.id)) else aiNoteDialog(this, n); else -> Unit }
+    /** The tab next to [id] (Ctrl+Tab). */
+    fun nextTab(id: Id, back: Boolean) { val t = nav.tabs; go(Place.tab(t[(t.indexOf(id) + (if (back) t.size - 1 else 1)) % t.size], library)) }
     /** Android's Back first ends typing or a selection. */
     fun stepOutOfTool(): Boolean { val t = (nav.place as? Place.Note)?.let { tabs[it.id] } ?: return false; if (t.text != null) { finishText(this, t); return true }; if (t.controller.select.selection != null) { t.controller.select.clear(); return true }; return false }
     fun back() { val n = nav.back(library); (n.place as? Place.Note)?.let { openTab(it.id) }; setNavigation(n) }
@@ -151,7 +157,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     fun toggle(id: Id) { scope.launch { s.prefs.update { it.copy(expanded = if (id in it.expanded) it.expanded - id else it.expanded + id) } } }
 
     /** The folder or lecture where new things go (NAV-10). */
-    val here: NodeState? get() = when (val p = nav.place) { is Place.Inside -> library[p.id]; is Place.Note -> library[p.id]?.let(library::parentOf); else -> null }
+    val here: NodeState? get() = when (val p = nav.place) { is Place.Inside -> library[p.id]; is Place.Tab -> library[p.id]?.let(library::parentOf); else -> null }
 
     // ---- open notes
 
@@ -166,7 +172,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         NoteTab(note, c).also { t -> applySettings(this, listOf(t)); c.onPress = { p, x, y -> pressText(this, t, p, x, y) }; c.onPulled = { addNextPage(this, t) } }
     }
 
-    fun closeTab(id: Id) { setNavigation(nav.closeTab(id, library)); (nav.place as? Place.Note)?.let { openTab(it.id) }; closeNote(id) }
+    fun closeTab(id: Id) { setNavigation(nav.closeTab(id, library)); (nav.place as? Place.Note)?.let { openTab(it.id) }; pdfs.remove(id); closeNote(id) }
 
     /** Leaving a note saves it, then removes it from memory. If saving fails, it stays (PERF-6). */
     private fun closeNote(id: Id) {
@@ -187,10 +193,15 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         s.organizer.delete(n.id)
         toasts.show("“${n.name}” is in the bin", "Undo") { restore(n.id, n.name) }
     }
-    fun restore(id: Id, name: String) = run("The item could not be restored.", "restoring") { s.organizer.restore(id); toasts.show("“$name” restored on both devices") }
+    fun restore(id: Id, name: String) = run("The item could not be restored.", "restoring") { if (library.all[id] == null) return@run toasts.show("“$name” was already deleted permanently"); s.organizer.restore(id); toasts.show("“$name” restored on both devices") }
     fun restore(item: BinItem) = run("The page could not be restored.", "restoring") {
         val p = item.page ?: return@run Unit.also { restore(item.id, item.node!!.name) }
         s.organizer.restorePage(p); refreshBin(); toasts.show("“Page ${item.pageNumber}” restored on both devices")
+    }
+    /** Not only into the bin but gone, on both devices (BIN-7). [ids]: what the user was asked about, and nothing that came into the bin since then. */
+    fun deleteForGood(ids: Set<Id>, name: String?) = run("The bin could not be emptied.", "deleting for good") {
+        val n = s.bin.deleteForGood(ids); refreshBin()
+        toasts.show(if (n == 0) "Nothing was deleted. It isn’t in the bin any more." else if (name != null) "“$name” deleted permanently" else "${plural(n, "item")} deleted permanently")
     }
     fun move(id: Id, to: Id?) = run("The item could not be moved.", "moving") { val n = library[id] ?: return@run; s.organizer.move(id, to); toasts.show("“${n.name}” moved to ${library[to]?.name ?: "the top level"}") }
 

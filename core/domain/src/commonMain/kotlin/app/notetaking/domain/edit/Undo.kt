@@ -18,6 +18,9 @@ class UndoStep(private val parts: List<Part>) {
         return UndoStep(all)
     }
 
+    /** What is left of this step when [page] is gone for good, or null. */
+    fun without(page: Id): UndoStep? = parts.filter { it.page != page }.let { if (it.isEmpty()) null else if (it.size == parts.size) this else UndoStep(it) }
+
     /** The pages that must be in memory before this step can run. */
     val pages: Set<Id> get() = parts.mapTo(LinkedHashSet()) { it.page }
 

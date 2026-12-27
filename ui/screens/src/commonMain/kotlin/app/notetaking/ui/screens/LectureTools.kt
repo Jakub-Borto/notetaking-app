@@ -97,21 +97,15 @@ fun playDialog(m: AppModel, n: NodeState) = m.run("The recording could not be op
 
 // ---- AI notes (AI-6)
 
-fun pasteAnswerDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
-    var title by remember { mutableStateOf("") }; var text by remember { mutableStateOf("") }
-    val guess = titleOf(text)
-    AppDialog("Paste Claude’s answer", close, 860.dp, buttons = {
-        AppButton("Cancel", close)
-        AppButton("Save as AI note", { close(); m.run("The AI note could not be saved.", "saving an AI note") { m.s.organizer.aiNote(title.ifBlank { guess }, n.id, text); m.toasts.show("AI note saved") } }, kind = ButtonKind.Primary, enabled = text.isNotBlank())
-    }) {
-        TextInput(title, { title = it }, Modifier.fillMaxWidth(), guess, "Title")
-        FirstInput(text, { text = it }, "Answer", "Paste the answer here", singleLine = false, minHeight = 220.dp)
-    }
+/** What the AI made is a PDF. It is stored as it is and opens in a tab. */
+fun importAiNotes(m: AppModel, n: NodeState) = m.run("The PDF could not be imported.", "importing AI notes") {
+    val picked = m.s.platform.pick(Pick.Pdf, true); if (picked.isEmpty()) return@run
+    m.toasts.show("Importing…")
+    for (f in picked) { val pages = m.s.pdf.pages(f.path).size; m.s.organizer.file(NodeType.AiNote, pdfName(f.name), n.id, m.s.files.add(f.path, "pdf").copy(pages = pages)) }
+    m.toasts.show(if (picked.size == 1) "AI notes added" else "${picked.size} PDFs added")
 }
 
-/** The first heading or line is usually a good title. */
-fun titleOf(text: String): String = text.lineSequence().map { it.trim().trimStart('#', '*', '-', '>', ' ').replace(Regex("[*`_$]"), "").replace(Regex("\\s+"), " ").trim().trimEnd(':') }.firstOrNull { it.length > 2 }?.let { if (it.length > 60) it.take(57).substringBeforeLast(' ') + "…" else it } ?: "New summary"
-
+/** AI notes from before they were PDFs. They stay readable and can be changed. */
 fun aiNoteDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     val library by m.store.library.collectAsState(); val now = library.all[n.id] ?: n; val versions = now.text.sorted.map { it.value.text }
     var edit by remember { mutableStateOf<String?>(null) }; var title by remember { mutableStateOf(now.name) }
@@ -153,7 +147,7 @@ fun aiFilesDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
             Column(Modifier.weight(1f)) { Label(if (from != null) "Prompt from: ${from.name}" else "No prompt found", weight = FontWeight.Bold, maxLines = 1); Quiet(from?.prompt ?: "You can still get the files.") }
             AppButton(if (from != null) "Edit" else "Write one", { if (from != null) promptDialog(m, from) { aiFilesDialog(m, n) } else whereForPrompt(m, n) })
         } }
-        Column { for ((t, name, list) in all) CheckRow(name, t !in off && list.isNotEmpty(), { on -> off = if (on) off - t else off + t }, if (list.isEmpty()) "none" else if (t == NodeType.Note || t == NodeType.Pdf) "${list.size} PDF" else plural(list.size, "file"), enabled = list.isNotEmpty()) }
+        Column { for ((t, name, list) in all) CheckRow(name, t !in off && list.isNotEmpty(), { on -> off = if (on) off - t else off + t }, if (list.isEmpty()) "none" else if (t == NodeType.Note || t == NodeType.Pdf || list.all { it.file?.extension == "pdf" }) "${list.size} PDF" else plural(list.size, "file"), enabled = list.isNotEmpty()) }
         if (job != null) { Label(step.ifEmpty { "Preparing…" }, color = Colors.Quiet) }
     }
 }
@@ -173,7 +167,7 @@ suspend fun AppModel.prepareForAi(lecture: NodeState, chosen: List<NodeState>, s
     for (x in chosen) when (x.type) {
         NodeType.Note -> { step("Making a PDF of “${x.name}”…"); val f = "${s.outFolder}/${newId()}.pdf"; val pages = writePdf(x.id, f, true, true); if (pages > 0) parts += AiPart(AiPart.Kind.Note, fileName(x.name), f, pages = pages) }
         NodeType.Pdf, NodeType.Recording -> { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else parts += AiPart(if (x.type == NodeType.Pdf) AiPart.Kind.Slides else AiPart.Kind.Recording, fileName(x.name.removeSuffix(".pdf")), path, f.extension, if (x.type == NodeType.Pdf) f.pages.takeIf { it > 0 } ?: s.pdf.pages(path).size else 0) }
-        NodeType.AiNote -> parts += AiPart(AiPart.Kind.AiNote, fileName(x.name), text = x.text.sorted.joinToString("\n\n---\n\n") { it.value.text })
+        NodeType.AiNote -> if (x.file != null) { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else parts += AiPart(AiPart.Kind.AiPdf, fileName(x.name), path, pages = f.pages) } else parts += AiPart(AiPart.Kind.AiNote, fileName(x.name), text = x.text.sorted.joinToString("\n\n---\n\n") { it.value.text })
         else -> Unit
     }
     val whole = parts.associate { it.path to it.pages }; val files = ArrayList<OutFile>()
@@ -194,7 +188,7 @@ private fun aiReadyDialog(m: AppModel, prompt: String?, made: ForAi): Unit = m.s
         AppButton("Done", close, kind = ButtonKind.Primary)
     }) {
         if (made.files.isNotEmpty()) Label(if (m.s.platform.isTablet) "The share menu opens with ${plural(made.files.size, "file")}." else "The folder with your files opens: ${plural(made.files.size, "file")}, and all of them again as one zip.", lineHeight = 24.sp)
-        val steps = listOfNotNull(if (prompt != null) "Paste the prompt into Claude" else null, if (made.files.isNotEmpty()) "Add the files" else null, "Come back and press “Paste answer”")
+        val steps = listOfNotNull(if (prompt != null) "Paste the prompt into Claude" else null, if (made.files.isNotEmpty()) "Add the files" else null, "Save Claude’s answer as a PDF, come back and press “Add PDF” under “AI notes”")
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { steps.forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
         if (made.files.size > AiPlan.MAX_FILES) Quiet("Claude takes at most 20 files in one chat, and these are ${made.files.size}. Send the rest in a second chat.", maxLines = 3)
         if (made.missing.isNotEmpty()) Quiet("Not included, because they are still waiting for OneDrive: ${made.missing.joinToString()}", maxLines = 4)

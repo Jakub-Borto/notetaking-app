@@ -2,9 +2,19 @@
 
 The text of a version is shown in the app when the update is ready.
 
-## Next
+## 0.11.0
 
-A round of trying to lose notes on purpose. What was found is fixed:
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+- AI notes are now PDFs: press "Add PDF" in a lecture. Text you pasted earlier is still there.
+- PDFs open in a tab next to your notes, just for reading. For slides, press "Read it".
+- The bin has "Delete permanently" for every item, and "Empty bin".
+- "Import a PDF as pages" when you add a page: every page of the PDF becomes a page of your note, as wide as your other pages or in its own size.
+- The size of a page snaps to your other pages and to A4 while you change it.
+- Drawing lines and shapes no longer snaps. Moving and resizing with the lasso still does.
+- Endless pages have no dashed lines any more, and a big plus button at the lower edge that makes them longer.
+
+This version also makes it much harder to lose notes:
 
 - If the app's folder was copied, or an old copy was put back, new notes could stay on one device while it said "Up to date". Such a copy now counts as a device of its own.
 - If something in the OneDrive folder was deleted or damaged from outside, your devices now send it again. Until then the app says that something is missing.

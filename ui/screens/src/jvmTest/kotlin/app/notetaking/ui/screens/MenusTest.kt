@@ -49,7 +49,7 @@ class MenusTest {
 
     @Test fun `NAV-5 NAV-6 NAV-8 Back, Home and tabs`() = appTest {
         samples(); press("Expand Math"); press("Expand Algebra"); pressTag("tree-Lecture 3: Eigenvalues"); pressTag("row-Eigenvalues"); until("note") { model.nav.place is Place.Note }
-        press("Open another note"); sees("Open a note"); press("Graph search"); until("second tab") { model.nav.tabs.size == 2 }
+        press("Open another note"); sees("Open a note or PDF"); press("Graph search"); until("second tab") { model.nav.tabs.size == 2 }
         pressTag("tab-Eigenvalues"); until("first tab") { model.nav.place == Place.Note(named("Eigenvalues").id) }
         press("Back to Lecture 3"); sees("My notes"); assertEquals(Place.Inside(named("Lecture 3: Eigenvalues").id), model.nav.place)
         pressTag("row-Eigenvalues"); press("Close tab Eigenvalues"); until("neighbour") { model.nav.place == Place.Note(named("Graph search").id) }

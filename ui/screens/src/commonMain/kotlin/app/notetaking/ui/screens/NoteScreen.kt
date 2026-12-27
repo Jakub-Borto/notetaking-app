@@ -81,7 +81,7 @@ private fun shortcut(m: AppModel, tab: NoteTab, e: KeyEvent): Boolean {
         e.isCtrlPressed && e.key == Key.Z -> ({ undo(m, tab) })
         e.isCtrlPressed && e.key == Key.S -> ({ saveNow(m, tab) })
         e.isCtrlPressed && e.key == Key.W -> ({ m.closeTab(tab.note.id) })
-        e.isCtrlPressed && e.key == Key.Tab -> ({ val t = m.nav.tabs; val i = t.indexOf(tab.note.id); m.go(Place.Note(t[(i + (if (e.isShiftPressed) t.size - 1 else 1)) % t.size])) })
+        e.isCtrlPressed && e.key == Key.Tab -> ({ m.nextTab(tab.note.id, e.isShiftPressed) })
         e.isCtrlPressed && e.key == Key.C && c.select.selection != null -> ({ copySelection(m, tab) })
         e.isCtrlPressed && e.key == Key.X && c.select.selection != null -> ({ copySelection(m, tab, true) })
         e.isCtrlPressed && e.key == Key.V -> ({ paste(m, tab) })
@@ -101,7 +101,7 @@ fun redo(m: AppModel, tab: NoteTab) { m.run("Redo did not work.", "redo") { tab.
 fun saveNow(m: AppModel, tab: NoteTab) { m.run("The note could not be saved.", "saving") { if (tab.note.flush()) { m.store.addHistory(tab.note.id, HistoryPoint.Reason.SavedByUser); m.toasts.show("Saved on this device") } } }
 
 @Composable
-private fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(MinTouch).background(Colors.Sidebar).padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+internal fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(MinTouch).background(Colors.Sidebar).padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
     val library by m.store.library.collectAsState()
     val low = Modifier
     IconButton(Icons.ArrowLeft, m.backLabel, m::back, low, 24.dp, Colors.Text)
@@ -112,7 +112,7 @@ private fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(M
         val n = library[id] ?: continue; val on = id == active
         key(id) {
             Row(Modifier.weight(1f, fill = false).widthIn(min = 72.dp, max = 214.dp).height(MinTouch).background(if (on) Colors.Toolbar else Color.Transparent, RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp)), verticalAlignment = Alignment.CenterVertically) {
-                Pressable({ m.go(Place.Note(id)) }, Modifier.weight(1f).fillMaxHeight().testTag("tab-${n.name}").semantics { selected = on }, hover = if (on) Color.Transparent else Colors.SidebarHover, round = 11.dp, align = Alignment.CenterStart) {
+                Pressable({ m.go(Place.tab(id, library)) }, Modifier.weight(1f).fillMaxHeight().testTag("tab-${n.name}").semantics { selected = on }, hover = if (on) Color.Transparent else Colors.SidebarHover, round = 11.dp, align = Alignment.CenterStart) {
                     Column(Modifier.padding(start = 14.dp)) { Label(n.name, size = 15.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1, lineHeight = 18.sp); val place = library.path(n).dropLast(1).takeLast(2).joinToString(", ") { it.shortName }; if (place.isNotEmpty()) Label(place, size = 12.sp, color = Colors.Quiet, maxLines = 1, lineHeight = 15.sp) }
                 }
                 IconButton(Icons.X, "Close tab ${n.name}", { m.closeTab(id) }, Modifier.width(if (m.s.platform.isTablet) MinTouch else 38.dp), 17.dp)
@@ -124,9 +124,9 @@ private fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(M
 
 fun pickNoteDialog(m: AppModel): Unit = m.show { close ->
     val library by m.store.library.collectAsState()
-    AppDialog("Open a note", close, buttons = { AppButton("Cancel", close); AppButton("New note", { newNoteDialog(m) }, icon = Icons.Plus) }) {
-        Column { for (n in library.recentNotes) key(n.id) { Line(); Pressable({ close(); m.open(n) }, Modifier.fillMaxWidth().height(46.dp), round = 6.dp, align = Alignment.CenterStart) { Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(Icons.FileText, 20.dp, Colors.Quiet); Label(n.name, Modifier.weight(1f), maxLines = 1); Quiet(if (n.id in m.nav.tabs) "open" else library.parentOf(n)?.shortName.orEmpty()) } } } }
-        if (library.recentNotes.isEmpty()) Label("There are no notes yet.", color = Colors.Quiet)
+    AppDialog("Open a note or PDF", close, buttons = { AppButton("Cancel", close); AppButton("New note", { newNoteDialog(m) }, icon = Icons.Plus) }) {
+        Column { for (n in library.recentNotes + library.pdfs) key(n.id) { Line(); Pressable({ close(); m.open(n) }, Modifier.fillMaxWidth().height(46.dp), round = 6.dp, align = Alignment.CenterStart) { Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(if (n.type == NodeType.Note) Icons.FileText else if (n.type == NodeType.Pdf) Icons.Presentation else Icons.Sparkles, 20.dp, Colors.Quiet); Label(n.name, Modifier.weight(1f), maxLines = 1); Quiet(if (n.id in m.nav.tabs) "open" else library.parentOf(n)?.shortName.orEmpty()) } } } }
+        if (library.recentNotes.isEmpty() && library.pdfs.isEmpty()) Label("There are no notes yet.", color = Colors.Quiet)
     }
 }
 

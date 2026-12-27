@@ -233,15 +233,17 @@ class NoteController(
 
     // ---- resizing pages
 
-    class Resizing(val page: Id, val sides: String, val before: PageState, val placed: PlacedPage)
+    class Resizing(val page: Id, val sides: String, val before: PageState, val placed: PlacedPage, /** Sizes that pull (PAGE-13). */ val sizes: PageSizes, /** What the size is equal to right now, for the label. */ val match: String? = null)
     var resizing by mutableStateOf<Resizing?>(null); private set
 
-    fun startResize(p: PageState, sides: String) { val placed = layout.find(p.id) ?: return; stopMoving(); beforeMoving(); resizing = Resizing(p.id, sides, p, placed) }
+    fun startResize(p: PageState, sides: String) { val placed = layout.find(p.id) ?: return; stopMoving(); beforeMoving(); resizing = Resizing(p.id, sides, p, placed, PageSizes.of(note.pages.value, p)) }
 
     /** The whole way since the start, in units. Only the edge moves; nothing is deleted yet (PAGE-5). */
-    fun resizeBy(dx: Int, dy: Int) {
+    fun resizeBy(dx: Int, dy: Int, snap: Boolean = snapping) {
         val r = resizing ?: return
-        val now = r.before.copy(rect = Edits.dragged(r.before, r.sides, dx, dy))
+        val s = if (snap) r.sizes.pull(r.before, r.sides, dx, dy, 8 * density / view.scale) else PageSizes.Pulled(Edits.dragged(r.before, r.sides, dx, dy), null)
+        if (s.match != r.match) resizing = Resizing(r.page, r.sides, r.before, r.placed, r.sizes, s.match)
+        val now = r.before.copy(rect = s.rect)
         layout = NoteLayout(note.pages.value.map { if (it.id == r.page) now else it }, r.placed)
         refresh(false)
     }
@@ -352,7 +354,7 @@ class NoteController(
             fading?.cancel(); laserLight = 1f; eraserAt = null; laserWidth = (LASER_DP * density / view.scale).toFloat()
             buffer = live?.begin(LASER, view.scale, ox, oy)?.also { add(it, x, y, laserWidth) }; live?.show(nanos)
         } else if (t is Tool.Lasso) select.down(p.page.id, cx(x).toDouble(), cy(y).toDouble())
-        else if (t is Tool.Place || t is Tool.PlaceSaved) { val (sx, sy) = snapPoint(p.page.id, cx(x).toDouble(), cy(y).toDouble()); placing = Placing(p.page, sx, sy, sx, sy) }
+        else if (t is Tool.Place || t is Tool.PlaceSaved) { val px = cx(x).toDouble(); val py = cy(y).toDouble(); placing = Placing(p.page, px, py, px, py) }
         else { downAt = x to y }
     }
 
@@ -411,7 +413,7 @@ class NoteController(
         endPen()
     }
 
-    private fun endPen() { if (laser.isNotEmpty()) fadeLaser(); quickWatch?.cancel(); if (quick != null) select.guides = emptyList(); quick = null; found = null; held = null; select.forgetTargets(); downAt = null; buffer = null; penPage = null; penIsDown = false; isErasing = false; erasingNow = false; if (tool !is Tool.Eraser) eraserAt = null; errors.setPenDown(false) }
+    private fun endPen() { if (laser.isNotEmpty()) fadeLaser(); quickWatch?.cancel(); quick = null; found = null; held = null; select.forgetTargets(); downAt = null; buffer = null; penPage = null; penIsDown = false; isErasing = false; erasingNow = false; if (tool !is Tool.Eraser) eraserAt = null; errors.setPenDown(false) }
 
     // ---- the laser pointer (INK-11)
 
@@ -447,7 +449,7 @@ class NoteController(
                 val t = tool as? Tool.Pen ?: return@launch
                 live?.cancel()
                 found = r; quickX = stillX; quickY = stillY; showQuick(r, t.pen)
-                // A line goes to the pen and to straight angles at once. Other shapes stay until the pen really moves.
+                // A line goes to the pen at once. Other shapes stay until the pen really moves.
                 if (r.kind == "line") { val x = b.x[b.size - 1].toDouble(); val y = b.y[b.size - 1].toDouble(); held = HeldShape(r, x, y).also { moveHeld(it, x, y) } }
                 return@launch
             }
@@ -470,14 +472,8 @@ class NoteController(
     }
 
     private fun moveHeld(h: HeldShape, x: Double, y: Double) {
-        val pen = (tool as? Tool.Pen)?.pen ?: return; var (cx, cy) = h.corner(x, y); var guides = emptyList<Guide>()
-        if (snapping && h.isLevel) {
-            val near = 8 * density / view.scale; val t = select.targets(penPage!!.page.id); val c = found!!.corners
-            val s = if (h.isLine) Snap.end(c[0].toDouble(), c[1].toDouble(), cx, cy, t, near) else Snap.point(cx, cy, t, near)
-            cx += s.dx; cy += s.dy; guides = s.guides
-        }
-        val m = h.at(cx, cy); select.guides = guides.filter { if (it.vertical) m.usedX else m.usedY }
-        showQuick(m.shape, pen)
+        val pen = (tool as? Tool.Pen)?.pen ?: return; val (cx, cy) = h.corner(x, y)
+        showQuick(h.at(cx, cy), pen)
     }
 
     /** An object that is only shown, not part of the note. */
@@ -496,16 +492,8 @@ class NoteController(
     class Placing(val page: PageState, val x0: Double, val y0: Double, val x1: Double, val y1: Double)
     var placing by mutableStateOf<Placing?>(null); private set
 
-    private fun snapPoint(page: Id, x: Double, y: Double): Pair<Double, Double> {
-        if (!snapping) return x to y
-        val s = Snap.point(x, y, select.targets(page), 8 * density / view.scale); select.guides = s.guides
-        return x + s.dx to y + s.dy
-    }
-    private fun movePlacing(x: Double, y: Double) {
-        val g = placing ?: return
-        val (ex, ey) = if (snapping && (tool as? Tool.Place)?.shape in app.notetaking.domain.shape.ShapeLibrary.STRAIGHT) Snap.end(g.x0, g.y0, x, y, select.targets(g.page.id), 8 * density / view.scale).let { select.guides = it.guides; x + it.dx to y + it.dy } else snapPoint(g.page.id, x, y)
-        placing = Placing(g.page, g.x0, g.y0, ex, ey)
-    }
+    /** Drawing never snaps, only what is moved or resized afterwards (OBJ-7). */
+    private fun movePlacing(x: Double, y: Double) { val g = placing ?: return; placing = Placing(g.page, g.x0, g.y0, x, y) }
 
     /** What is being placed right now, for the screen and at the end for the note. */
     fun placed(g: Placing): List<ObjectState> = when (val t = tool) {
@@ -523,7 +511,7 @@ class NoteController(
     }
 
     private fun finishPlacing() {
-        val g = placing ?: return; placing = null; select.guides = emptyList()
+        val g = placing ?: return; placing = null
         val p = g.page
         if (tool is Tool.Place && hypot(g.x1 - g.x0, g.y1 - g.y0) < 150) return
         val drafts = placed(g).map { Draft(p.note, p.id, newId(), Change.ObjectAdd(nextZ(), it.content!!, it.transform, pageRect = p.rectOp)) }

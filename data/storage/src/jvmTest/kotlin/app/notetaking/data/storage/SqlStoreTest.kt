@@ -193,6 +193,15 @@ class SqlStoreTest {
         repeat(31) { clock += day; bin.purgeOld() }; assertTrue(bin.items().isEmpty()); assertNull(t.store.library.value.all["n"])
     }
 
+    @Test fun `BIN-7 deleting for good without waiting removes only that, and only when it is certain`() = test { t ->
+        val bin = BinKeeper(t.store, Prefs(t.store)) { t.now }; val o = Organizer(t.store) { t.now }; t.store.commit(note); val other = o.note("Other", null, PageType.A4)
+        assertEquals(0, bin.deleteForGood(setOf("n")), "Not in the bin"); assertNotNull(t.store.library.value["n"]); o.delete("n"); o.delete(other); assertEquals(1, bin.deleteForGood(setOf("n", "unknown"))); assertNull(t.store.library.value.all["n"]); assertTrue(t.store.pages("n").isEmpty()); assertEquals(other, bin.items().single().id)
+        // A page alone.
+        o.restore(other); val page = t.store.pages(other).single(); t.store.commit(listOf(pageDraft(page, Change.Bin(true, 1)))); assertEquals(1, bin.deleteForGood(setOf(page.id))); assertNotNull(t.store.library.value[other]); assertTrue(t.store.pages(other).none { it.exists })
+        // Something from the other device is missing: it could have been about this.
+        o.delete(other); val c = Change.NodeName("x"); t.store.merge(listOf(Op(OpId("far", 5), t.now shl 16, "g", "", "y", Change.kindOf(c), Change.encode(c)))); assertFailsWith<app.notetaking.application.errors.ExpectedProblem> { bin.deleteForGood(setOf(other)) }; assertNotNull(t.store.library.value.all[other])
+    }
+
     @Test fun `SAVE-5 a file that is not a database at all does not stop the start`() = test { t ->
         t.store.commit(note); t.files.dailyBackup(t.store); t.store.close()
         for (end in listOf("-wal", "-shm")) File(t.files.database.path + end).delete()

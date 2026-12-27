@@ -27,14 +27,15 @@ fun App(m: AppModel) {
                     val place = m.nav.place
                     if (m.ready) {
                         if (place is Place.Note) NoteScreen(m, place.id)
+                        else if (place is Place.Pdf) key(place.id) { PdfScreen(m, place.id) }
                         else Row(Modifier.fillMaxSize()) {
                             if (!narrow) Sidebar(m, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)))
                             Box(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))) { Content(m, place) }
                         }
-                        if (m.foldersOpen && (narrow || place is Place.Note)) {
+                        if (m.foldersOpen && (narrow || place is Place.Tab)) {
                             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))) {
                                 Pressable({ m.foldersOpen = false }, Modifier.fillMaxSize(), "Close folders", hover = Colors.Scrim, background = Colors.Scrim) {}
-                                if (place is Place.Note) SlideInFolders(m, Modifier.padding(top = 54.dp)) else Sidebar(m)
+                                if (place is Place.Tab) SlideInFolders(m, Modifier.padding(top = 54.dp)) else Sidebar(m)
                             }
                         }
                     }
@@ -55,6 +56,6 @@ private fun Content(m: AppModel, place: Place) {
     when (place) {
         Place.Home -> HomeScreen(m); Place.Bin -> BinScreen(m); Place.Settings -> SettingsScreen(m); Place.Help -> HelpScreen(m)
         is Place.Inside -> library[place.id]?.let { n -> key(n.id) { if (n.type == NodeType.Lecture) LectureScreen(m, n) else FolderScreen(m, n) } }
-        is Place.Note -> Unit
+        is Place.Tab -> Unit
     }
 }

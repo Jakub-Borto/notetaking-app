@@ -69,16 +69,17 @@ class WritingTest {
         val second = runBlocking { services.organizer.note("Other", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(second)) }; until("other page") { tab.note.id == second && tab.note.pages.value.isNotEmpty() }; keys(Key.V, ctrl = true); until("pasted there") { objects().size == 1 }
     }
 
-    @Test fun `OBJ-4 OBJ-7 placing shapes with snapping, reshaping a corner`() = appTest {
+    @Test fun `OBJ-4 OBJ-7 placing shapes goes exactly where the pen goes, and reshaping a corner snaps`() = appTest {
         note(); press("Shapes"); picture("shapes"); press("Rectangle"); draw(0, 3000 to 3000, 5000 to 4000, 7000 to 6000); until("placed") { objects().size == 1 }
         assertEquals("rectangle", objects()[0].shape!!.kind); near(objects()[0].bounds.x0, 3000, 80)
-        press("Line"); draw(0, 9000 to 9000, 11000 to 9060, 14000 to 9100); until("a line") { objects().size == 2 }; val l = objects()[1].shape!!.corners; assertEquals(l[1], l[3], "Level, because it was within a few degrees")
+        press("Line"); draw(0, 9000 to 9000, 11000 to 9060, 14000 to 9100); until("a line") { objects().size == 2 }; val l = objects()[1].shape!!.corners; near(l[1], 9000, 30); near(l[3], 9100, 30); assertNotEquals(l[1], l[3], "Drawing never snaps")
         press("Line"); draw(0, 9000 to 12000, 12000 to 12900, 15000 to 14000); until("free line") { objects().size == 3 }; val f = objects()[2].shape!!.corners; near(f[3], 14000, 60)
-        // Next to the rectangle an edge pulls.
-        press("Circle"); draw(0, 3060 to 8000, 4000 to 9000, 5000 to 10000); until("circle") { objects().size == 4 }; assertEquals(objects()[0].shape!!.corners[0], objects()[3].shape!!.corners[0], "It lines up with the left edge of the rectangle")
+        // Next to the rectangle nothing pulls either.
+        press("Circle"); draw(0, 3060 to 8000, 4000 to 9000, 5000 to 10000); until("circle") { objects().size == 4 }; near(objects()[3].shape!!.corners[0], 3060, 30); assertNotEquals(objects()[0].shape!!.corners[0], objects()[3].shape!!.corners[0]); assertTrue(tab.controller.select.guides.isEmpty())
         press("Lasso: select, move, resize or copy"); draw(0, 3000 to 4500, 3000 to 4500); until("selected by pressing") { tab.controller.select.selection?.single?.shape?.kind == "rectangle" }
         draw(0, 7000 to 6000, 7600 to 6800, 8400 to 7700); until("reshaped") { objects()[0].shape!!.corners[4] > 7900 }; assertEquals(3, objects()[0].shape!!.corners.chunked(2).count { it[0] < 7500 }, "Only one corner moved"); settled(); picture("shapes-placed")
-        press("Snapping is on"); press("Line"); draw(0, 9000 to 15000, 11000 to 15060, 14000 to 15100); until("no snapping") { objects().size == 5 }; assertNotEquals(objects()[4].shape!!.corners[1], objects()[4].shape!!.corners[3])
+        // The end of a line that is moved afterwards becomes level.
+        press("Lasso: select, move, resize or copy"); draw(0, 11500 to 9050, 11500 to 9050); until("the line") { tab.controller.select.selection?.single?.id == objects()[1].id }; draw(0, 14000 to 9100, 14500 to 9500, 15000 to 9080); until("level") { objects()[1].shape!!.corners.let { it[1] == it[3] && it[2] > 14900 } }
     }
 
     @Test fun `OBJ-5 a selection becomes one of My shapes and can be placed`() = appTest {
@@ -105,18 +106,17 @@ class WritingTest {
     private fun straight(x0: Int, y0: Int, x1: Int, y1: Int) = List(21) { x0 + (x1 - x0) * it / 20 to y0 + (y1 - y0) * it / 20 }
     private fun ring(x: Int, y: Int, r: Int) = (0..160).map { val a = 2 * PI * it / 161; (x + r * cos(a)).toInt() to (y + r * .98 * sin(a)).toInt() }
 
-    @Test fun `INK-10 OBJ-7 a held line follows the pen and snaps while it moves`() = appTest {
+    @Test fun `INK-10 OBJ-7 a held line follows the pen exactly and never snaps`() = appTest {
         note(); held(straight(3000, 3000, 9000, 4500), 9500 to 6000, 12000 to 9000); val l = objects()[0].shape!!; assertEquals("line", l.kind); near(l.corners[0], 3000); near(l.corners[1], 3000); near(l.corners[2], 12000); near(l.corners[3], 9000)
-        // Close to level it becomes level, and near another thing it goes there and shows the guide.
-        held(straight(3000, 12000, 9000, 13500), 11000 to 12200); objects()[1].shape!!.corners.let { assertEquals(it[1], it[3], "Level"); near(it[2], 11000) }
-        held(straight(3000, 16000, 9000, 17500), 12060 to 19000) { assertTrue(tab.controller.select.guides.any { it.vertical }, "A guide shows what it lines up with"); picture("held-line") }; assertEquals(l.corners[2], objects()[2].shape!!.corners[2], "Exactly below the end of the first line")
+        // Neither when it is almost level, nor near another thing.
+        held(straight(3000, 12000, 9000, 13500), 11000 to 12200); objects()[1].shape!!.corners.let { near(it[1], 12000); near(it[3], 12200); near(it[2], 11000) }
+        held(straight(3000, 16000, 9000, 17500), 12060 to 19000) { assertTrue(tab.controller.select.guides.isEmpty(), "No guide"); picture("held-line") }; near(objects()[2].shape!!.corners[2], 12060, 15)
         press("Undo"); until("the drawn stroke") { objects().size == 3 && objects().count { it.content?.ink != null } == 1 }
-        press("Redo"); press("Snapping is on"); held(straight(9000, 13000, 15000, 14500), 17000 to 13200); objects()[3].shape!!.corners.let { near(it[3], 13200); assertNotEquals(it[1], it[3], "Nothing pulls when snapping is off") }
     }
 
     @Test fun `INK-10 a held circle grows with the pen, and only resting changes nothing`() = appTest {
         note(); held(ring(8000, 8000, 2000)); val a = objects()[0].shape!!.corners; near(a[0], 6000, 120); near(a[2], 10000, 120)
-        press("Undo"); press("Undo"); until("empty") { objects().isEmpty() }; press("Snapping is on")
+        press("Undo"); press("Undo"); until("empty") { objects().isEmpty() }
         val p = ring(8000, 8000, 2000); held(p, 11000 to p.last().second, 13000 to p.last().second); val b = objects()[0].shape!!; assertEquals("circle", b.kind); near(b.corners[0], 6000, 120); near(b.corners[2], 13000, 200); near(b.corners[2] - b.corners[0], b.corners[3] - b.corners[1], 3)
     }
 
@@ -124,10 +124,12 @@ class WritingTest {
         note(); val c = tab.controller; press("Shapes"); press("Rectangle"); draw(0, 4000 to 2000, 6000 to 3000, 8000 to 4000); until("first") { objects().size == 1 }; val left = objects()[0].shape!!.corners[0]
         fun scroll(to: Int) { test.runOnIdle { c.panBy(0f, (-to * c.view.scale - c.view.y).toFloat()) }; settled() }
         scroll(9000); assertTrue(c.visiblePart(c.layout.pages[0])!!.y0 > 4200, "The rectangle is not on the screen")
-        press("Rectangle"); draw(0, left + 60 to 12000, 6000 to 13000, 9000 to 14000); until("second") { objects().size == 2 }; assertEquals(left, objects()[1].shape!!.corners[0], "The same left edge")
+        /** Moves the rectangle on [page] whose left edge is at [from] by its line, and puts it down almost below the first one. */
+        fun move(page: Int, from: Int, y: Int) { press("Lasso: select, move, resize or copy"); draw(page, from to y, from to y); until("selected") { tab.controller.select.selection?.page == tab.note.pages.value[page].id }; draw(page, from to y, from - 500 to y + 100, left + 60 to y + 200); test.runOnIdle { tab.controller.select.clear() } }
+        press("Rectangle"); draw(0, left + 1500 to 12000, 8000 to 13000, 10500 to 14000); until("second") { objects().size == 2 }; move(0, objects()[1].shape!!.corners[0], 13000); until("the same left edge") { objects()[1].snapBox.x0 == objects()[0].snapBox.x0 }
         // The page below, with the first page completely out of view.
         test.runOnIdle { addNextPage(model, tab) }; until("two pages") { tab.note.pages.value.size == 2 && tab.note.objects(tab.note.pages.value[1].id) != null }; scroll(29700 + 1200 + 4000); assertEquals(listOf(1), c.visiblePages().map { c.layout.pages.indexOf(it) })
-        press("Rectangle"); draw(1, left + 60 to 9000, 6000 to 10000, 9000 to 11000); until("on page 2") { objects(1).size == 1 }; assertEquals(left, objects(1)[0].shape!!.corners[0], "The same left edge as on page 1")
+        press("Rectangle"); draw(1, left + 1500 to 9000, 8000 to 10000, 10500 to 11000); until("on page 2") { objects(1).size == 1 }; move(1, objects(1)[0].shape!!.corners[0], 10000); until("the same left edge as on page 1") { objects(1)[0].snapBox.x0 == objects()[0].snapBox.x0 }
     }
 
     @Test fun `TXT-1 only the text is visible, and what is behind it shows through`() = appTest {

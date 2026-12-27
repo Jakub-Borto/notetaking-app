@@ -64,7 +64,10 @@ fun addNextPage(m: AppModel, tab: NoteTab) {
 }
 
 fun pageTypeDialog(m: AppModel, tab: NoteTab): Unit = m.show { close ->
-    AppDialog("Add a page", close, buttons = { AppButton("Cancel", close) }) { PageTypes(null) { t -> close(); if (t == PageType.Slide) openSlides(m, tab) else { addPage(m, tab, t); m.toasts.show("${pageTypeName(t)} added") } } }
+    AppDialog("Add a page", close, buttons = { AppButton("Cancel", close) }) {
+        PageTypes(null) { t -> close(); if (t == PageType.Slide) openSlides(m, tab) else { addPage(m, tab, t); m.toasts.show("${pageTypeName(t)} added") } }
+        DashedButton("Import a PDF as pages", Icons.FileUp, { close(); importPages(m, tab) }, Modifier.fillMaxWidth().height(64.dp))
+    }
 }
 
 fun changeTypeDialog(m: AppModel, tab: NoteTab) {
@@ -117,7 +120,7 @@ fun noteMenu(m: AppModel, tab: NoteTab): List<MenuItem> {
 }
 
 fun copyPageDialog(m: AppModel, tab: NoteTab, p: PageState) {
-    val others = m.nav.tabs.mapNotNull { id -> m.library[id]?.takeIf { id != tab.note.id } }
+    val others = m.nav.tabs.mapNotNull { id -> m.library[id]?.takeIf { it.type == NodeType.Note && id != tab.note.id } }
     if (others.isEmpty()) { copyPage(m, tab, p); return }
     m.show { close ->
         AppDialog("Copy this page to", close, buttons = { AppButton("Cancel", close) }) {
@@ -165,11 +168,13 @@ private fun sideNames(s: String) = s.map { when (it) { 'n' -> "top"; 's' -> "bot
 
 @Composable
 fun BoxScope.NoteOverlay(m: AppModel, tab: NoteTab, panels: NotePanels) {
-    val c = tab.controller; val v = c.view
-    if (v.scale == 0.0) return
+    val c = tab.controller; val v = c.view; val loaded by tab.note.isLoaded.collectAsState()
+    // A note that never had a page has no scale yet.
+    if (v.scale == 0.0) { if (loaded && c.layout.pages.isEmpty()) EmptyNote(m, tab, panels); return }
     for (p in c.visiblePages()) if (p.page.type == PageType.Custom || p.page.type == PageType.Slide) key(p.page.id) { for (s in SIDES) Handle(m, tab, p, s) }
+    for (p in c.visiblePages()) if (p.page.type == PageType.Endless) key(p.page.id) { LongerButton(m, tab, p) }
     c.resizing?.let { r -> val p = c.layout.find(r.page) ?: return@let; val x = c.originX(p) + (p.page.rect.x1 * v.scale).toFloat(); val y = c.originY(p) + (p.page.rect.y0 * v.scale).toFloat()
-        Box(Modifier.offset { IntOffset(x.roundToInt() - 150.dp.roundToPx(), y.roundToInt() + 12.dp.roundToPx()) }.background(Colors.Sidebar, RoundedCornerShape(8.dp)).padding(11.dp, 6.dp).testTag("size-label")) { Label("${p.page.rect.width / 100} × ${p.page.rect.height / 100} mm", size = 15.sp, weight = FontWeight.SemiBold) } }
+        Box(Modifier.offset { IntOffset(x.roundToInt() - (if (r.match == null) 150 else 330).dp.roundToPx(), y.roundToInt() + 12.dp.roundToPx()) }.background(if (r.match == null) Colors.Sidebar else Colors.Highlight, RoundedCornerShape(8.dp)).padding(11.dp, 6.dp).testTag("size-label")) { Label("${p.page.rect.width / 100} × ${p.page.rect.height / 100} mm${r.match?.let { ", $it" }.orEmpty()}", size = 15.sp, weight = FontWeight.SemiBold, color = if (r.match == null) Colors.Text else Colors.OnHighlight, maxLines = 1) } }
     SelectionBar(m, tab); VersionMarks(m, tab); TextEditor(m, tab); PasteButton(m, tab)
     // The buttons after the last page (PAGE-8).
     val density = LocalDensity.current; val w = with(density) { (21000 * v.scale).toFloat().toDp() }.coerceIn(240.dp, 880.dp)
@@ -191,20 +196,36 @@ private fun BoxScope.EmptyNote(m: AppModel, tab: NoteTab, panels: NotePanels) = 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { AppButton("Add a page", { pageTypeDialog(m, tab) }, icon = Icons.Plus, kind = ButtonKind.Primary); AppButton("Choose slides", { openSlides(m, tab) }, icon = Icons.Presentation) }
 }
 
+/** Wide and low, at the lower edge of an endless page: makes it one A4 page longer (PAGE-14). */
+@Composable
+private fun LongerButton(m: AppModel, tab: NoteTab, p: PlacedPage) {
+    val c = tab.controller; val r = p.page.rect; val density = LocalDensity.current
+    val wide = with(density) { (r.width * c.view.scale).toFloat().toDp() }; if (wide < 160.dp) return
+    val w = (wide * .6f).coerceIn(140.dp, 640.dp); val x = c.originX(p) + (r.centerX * c.view.scale).toFloat(); val y = c.originY(p) + (r.y1 * c.view.scale).toFloat()
+    Pressable(
+        { growPage(tab, p.page) }, Modifier.offset { IntOffset(x.roundToInt() - w.roundToPx() / 2, y.roundToInt() - 52.dp.roundToPx()) }.size(w, MinTouch).testTag("longer-${p.page.id}"),
+        "Make this page longer", background = Color(0xFFE4ECFF), hover = Color(0xFFD0DEFF), round = 12.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB9CBF5)),
+    ) { Icon(Icons.Plus, 28.dp, Colors.Handle) }
+}
+
+fun growPage(tab: NoteTab, p: PageState) { Edits.longer(p)?.let { tab.note.edit(listOf(pageDraft(p, Change.PageRect(it, tab.note.seen)))) } }
+
 /** A blue square on an edge or corner. Drag it, or move it with the arrow keys (PAGE-3). */
 @Composable
 private fun Handle(m: AppModel, tab: NoteTab, p: PlacedPage, sides: String) {
     val c = tab.controller; val scale = c.view.scale; val r = p.page.rect
     val x = c.originX(p) + ((if ('w' in sides) r.x0 else if ('e' in sides) r.x1 else r.centerX) * scale).toFloat(); val y = c.originY(p) + ((if ('n' in sides) r.y0 else if ('s' in sides) r.y1 else r.centerY) * scale).toFloat()
     val source = remember { MutableInteractionSource() }; val hasFocus by source.collectIsFocusedAsState(); val focused = hasFocus && LocalKeyboardUse.current.active; val hovered by source.collectIsHoveredAsState()
-    val page by rememberUpdatedState(p.page)
+    val page by rememberUpdatedState(p.page); val place = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    // Measured in the window: the handle itself moves with the edge, in whole pixels, and would answer its own movement forever.
+    fun inWindow(o: Offset) = place[0]?.takeIf { it.isAttached }?.localToRoot(o) ?: o
     fun finish() { if (c.endResize()) m.toasts.show("Everything outside the page was deleted.", "Undo") { undo(m, tab) } }
     Box(
-        Modifier.offset { IntOffset(x.roundToInt() - 22.dp.roundToPx(), y.roundToInt() - 22.dp.roundToPx()) }.size(44.dp).testTag("handle-$sides-${page.id}")
+        Modifier.offset { IntOffset(x.roundToInt() - 22.dp.roundToPx(), y.roundToInt() - 22.dp.roundToPx()) }.size(44.dp).onGloballyPositioned { place[0] = it }.testTag("handle-$sides-${page.id}")
             .semantics { contentDescription = "Move the ${sideNames(sides)} edge of the page. Drag, or use the arrow keys" }
             .hoverable(source).onKeyEvent { e ->
                 val (dx, dy) = when (e.key) { Key.DirectionLeft -> -500 to 0; Key.DirectionRight -> 500 to 0; Key.DirectionUp -> 0 to -500; Key.DirectionDown -> 0 to 500; else -> return@onKeyEvent false }
-                if (e.type == KeyEventType.KeyDown) { c.startResize(page, sides); c.resizeBy(dx, dy); finish() }; true
+                if (e.type == KeyEventType.KeyDown) { c.startResize(page, sides); c.resizeBy(dx, dy, false); finish() }; true
             }.focusable(interactionSource = source)
             .pointerInput(p.page.id, sides) {
                 awaitEachGesture {
@@ -217,15 +238,14 @@ private fun Handle(m: AppModel, tab: NoteTab, p: PlacedPage, sides: String) {
                         speed.calculateVelocity().let { v -> if (abs(v.y) > 200) c.fling(v.x, v.y) }
                         return@awaitEachGesture
                     }
-                    var started = false; val from = down.position; var ended = false
+                    var started = false; val from = inWindow(down.position); var ended = false
                     if (finger) { started = true; c.startResize(page, sides) }
                     while (true) {
                         val e = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (!e.pressed) { ended = true; break }
-                        val way = e.position - from
+                        val way = inWindow(e.position) - from
                         if (!started && way.getDistance() > 2.dp.toPx()) { started = true; c.startResize(page, sides) }
-                        // The handle itself moves with the edge, so its own movement has to be added.
-                        if (started) { val moved = c.resizing?.let { r -> val now = c.layout.find(r.page)!!.page.rect; val b = r.before.rect; Offset(((if ('w' in sides) now.x0 - b.x0 else if ('e' in sides) now.x1 - b.x1 else 0) * c.view.scale).toFloat(), ((if ('n' in sides) now.y0 - b.y0 else if ('s' in sides) now.y1 - b.y1 else 0) * c.view.scale).toFloat()) } ?: Offset.Zero; val total = way + moved; c.resizeBy((total.x / c.view.scale).roundToInt(), (total.y / c.view.scale).roundToInt()); e.consume() }
+                        if (started) { c.resizeBy((way.x / c.view.scale).roundToInt(), (way.y / c.view.scale).roundToInt()); e.consume() }
                     }
                     if (started) { if (ended) finish() else c.cancelResize() }
                 }

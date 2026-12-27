@@ -36,8 +36,9 @@ import kotlinx.coroutines.withContext
 suspend fun AppModel.importInto(parent: Id?, f: PickedFile): Id {
     val pages = s.pdf.pages(f.path)
     val ref = s.files.add(f.path, "pdf").copy(pages = pages.size)
-    return s.organizer.file(NodeType.Pdf, f.name.removeSuffix(".pdf").removeSuffix(".PDF"), parent, ref)
+    return s.organizer.file(NodeType.Pdf, pdfName(f.name), parent, ref)
 }
+fun pdfName(file: String) = file.removeSuffix(".pdf").removeSuffix(".PDF")
 
 /** In a lecture the PDF becomes one of its slides. In a note it is there to choose slides from. Anywhere else it opens as a note to write on. */
 fun importPdf(m: AppModel) {
@@ -77,15 +78,40 @@ fun writeOnPdf(m: AppModel, n: NodeState, parent: Id? = n.parent) = m.run("The P
     m.go(Place.Note(note))
 }
 
+/** Every page of a PDF becomes a page of this note, behind the others (PDF-12). */
+fun importPages(m: AppModel, tab: NoteTab) = m.run("The PDF could not be imported.", "importing a PDF as pages") {
+    val f = m.s.platform.pick(Pick.Pdf, many = false).firstOrNull() ?: return@run
+    val sizes = m.s.pdf.pages(f.path); val last = tab.note.pages.value.lastOrNull()
+    fun add(width: Int?) = m.run("The PDF could not be imported.", "importing a PDF as pages") {
+        m.toasts.show("Importing…")
+        val pdf = m.importInto(tab.note.id, f); val n = m.library.all.getValue(pdf); val at = tab.note.pages.value.size; var order = tab.note.pages.value.lastOrNull()?.order
+        tab.note.edit(sizes.mapIndexed { i, s -> order = Order.between(order, null, m.store.device.take(3)); val id = newId(); val slide = slideRef(n, i, s, width ?: s.width); Draft(tab.note.id, id, id, Change.PageCreate(order!!, PageType.Slide, slide.rect, slide)) })
+        tab.controller.showPage(at); m.toasts.show("${plural(sizes.size, "page")} added", "Undo") { undo(m, tab) }
+    }
+    // Without other pages there is nothing to fit to.
+    if (last == null) { add(null); return@run }
+    m.show { close ->
+        var fit by remember { mutableStateOf(true) }
+        AppDialog("Add ${plural(sizes.size, "page")} from “${pdfName(f.name)}”", close, buttons = { AppButton("Cancel", close); AppButton("Add ${plural(sizes.size, "page")}", { close(); add(if (fit) last.rect.width else null) }, icon = Icons.Plus, kind = ButtonKind.Primary) }) {
+            Column {
+                CheckRow("Fit to the other pages", fit, { fit = true }, "${last.rect.width / 100} mm wide, like page ${tab.note.pages.value.size}", true)
+                CheckRow("Keep the size of the PDF", !fit, { fit = false }, sizes[0].let { "${it.width / 100} × ${it.height / 100} mm" }, true)
+            }
+            Quiet("They are added at the end of the note. You can write on them.", maxLines = 3)
+        }
+    }
+}
+
 fun pdfDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     AppDialog(n.name, close, buttons = {
         AppButton("Close", close)
+        AppButton("Read it", { close(); m.open(n) }, icon = Icons.FileText)
         AppButton("New note with slides", { close(); m.create(n.name, { m.s.organizer.note(n.name, n.parent, PageType.Slide) }) { m.panels.pdf = n.id; m.panels.side = "slides"; m.go(Place.Note(it)) } })
         AppButton("Write on it", { close(); writeOnPdf(m, n) }, kind = ButtonKind.Primary)
     }) {
         SlidePicture(m, n.file!!.hash, 0, Modifier.fillMaxWidth().height(220.dp))
         Label("${plural(n.file!!.pages, "slide")}, ${size(n.file!!.size)}", color = Colors.Quiet)
-        Label("Open the PDF and write on every page, or choose single slides for a note.", color = Colors.Quiet, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified)
+        Label("Just read it in a tab, write on every page, or choose single slides for a note.", color = Colors.Quiet, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified)
     }
 }
 
