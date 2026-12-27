@@ -197,6 +197,26 @@ class WritingTest {
 
     private fun png(w: Int, h: Int) = File.createTempFile("test", ".png").apply { deleteOnExit(); ImageIO.write(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).also { it.createGraphics().run { color = java.awt.Color.ORANGE; fillRect(0, 0, w, h); color = java.awt.Color.BLUE; fillRect(0, 0, w / 2, h / 2); dispose() } }, "png", this) }
 
+    @Test fun `TXT-3 SAVE-1 typing without any pause is saved while typing`() = appTest {
+        note(); press("Text box"); draw(0, 4000 to 4000, 4000 to 4000); until("editor") { tab.text != null }
+        // A letter every fifth of a second, for eight seconds.
+        test.mainClock.autoAdvance = false
+        repeat(40) { test.onNodeWithTag("text-editor").performTextInput("a"); test.mainClock.advanceTimeBy(200) }
+        test.mainClock.autoAdvance = true; val written = runBlocking { store.objects(tab.note.pages.value[0].id) }.singleOrNull { it.content?.text != null }?.text?.sorted?.first()?.value?.text.orEmpty()
+        assertTrue(written.length >= 25, "After 40 letters only ${written.length} were on the disk")
+    }
+
+    @Test fun `MERGE-5 a version that arrives while typing in the same text box is not replaced`() = appTest {
+        note(); press("Text box"); draw(0, 4000 to 4000, 4000 to 4000); until("editor") { tab.text != null }; test.onNodeWithTag("text-editor").performTextInput("Hello"); val page = tab.note.pages.value[0]
+        fun box() = objects().single { it.content?.text != null }
+        until("saved") { box().text.sorted.first().value.text == "Hello" }; settled()
+        val c = Change.TextSet(RichText("from the tablet"), box().text.versions.keys.toList())
+        runBlocking { store.merge(listOf(Op(OpId("tablet", 1), System.currentTimeMillis() shl 16, "g", page.note, box().id, Change.kindOf(c), Change.encode(c), page = page.id))) }
+        until("it is here") { box().text.sorted.any { it.value.text == "from the tablet" } }
+        test.onNodeWithTag("text-editor").performTextInput(" you"); until("saved") { box().text.sorted.any { it.value.text == "Hello you" } }; press("Black pen")
+        assertEquals(setOf("Hello you", "from the tablet"), box().text.sorted.map { it.value.text }.toSet())
+    }
+
     @Test fun `IMG-1 IMG-2 an image from a file and from the clipboard, stored unchanged`() = appTest {
         note(); val f = png(4000, 3000); platform.picks = listOf(PickedFile("photo.png", f.path)); press("Add an image"); val start = System.nanoTime(); press("Choose an image"); until("on the page") { objects().size == 1 }
         val ms = (System.nanoTime() - start) / 1_000_000; val o = objects()[0]; assertContentEquals(f.readBytes(), File(services.files.path(o.content!!.image!!.file.hash)!!).readBytes(), "Byte for byte the same"); assertEquals(4.0 / 3, o.bounds.width.toDouble() / o.bounds.height, .01)

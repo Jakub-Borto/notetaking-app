@@ -3,6 +3,7 @@ package app.notetaking.data.storage
 import app.notetaking.data.storage.db.NotesDb
 import app.notetaking.data.storage.db.Op as OpRow
 import app.notetaking.domain.Ranges
+import app.notetaking.domain.merge.Moved
 import app.notetaking.domain.merge.Tables
 import app.notetaking.domain.model.*
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -61,6 +62,26 @@ internal class SqlTables(private val db: NotesDb) : Tables {
         // Also pages that are only known from what is on them, because they have not arrived yet.
         for (p in (q.pagesOf(target).executeAsList().map(::pageOf).map { it.id } + target + ops.map { it.page }.filter { it.isNotEmpty() }).toSet()) { q.deleteObjects(p); q.deletePage(p) }
         q.deleteNode(target); q.deleteHistory(target)
+    }
+
+    /** Gives the operations of one device to another name, as [m] says, and builds what they had changed again. */
+    fun move(m: Moved, now: Ranges, rebuild: (List<Op>) -> Unit) {
+        val targets = LinkedHashSet<Id>(); var at = 1L
+        while (true) {
+            val rows = q.opsOfDevice(m.from, at, 1000).executeAsList(); if (rows.isEmpty()) break; at = rows.last().seq + 1
+            for (o in rows.map { it.toOp() }) if (o.id.seq in m.numbers) {
+                val n = m.op(o); q.deleteOp(o.id.device, o.id.seq); q.insertOp(n.id.device, n.id.seq, n.time, n.group, n.note, n.page, n.target, n.kind.toLong(), n.version.toLong(), n.payload)
+                targets += n.target; if (n.change is Change.Purge) void[n.target]?.let { putVoided(n.target, m.seen(it)) }
+            }
+        }
+        val old = received[m.from] ?: Ranges.EMPTY; received[m.from] = old.minus(m.numbers); received[m.to] = now; changedDevices += m.from; changedDevices += m.to
+        for (h in q.allHistory().executeAsList()) { val s = proto.decodeFromByteArray(Seen.serializer(), h.seen); val n = m.seen(s); if (n !== s) q.setHistory(proto.encodeToByteArray(Seen.serializer(), n), h.id) }
+        val times = targets.associateWith { node(it)?.changed ?: 0 }
+        val again = targets.flatMap { t -> q.opsOnTarget(t).executeAsList().map { it.toOp() }.filter { it.change !is Change.Purge } }
+        for (t in targets) { q.deleteNode(t); q.deletePage(t); q.deleteObject(t) }
+        rebuild(again)
+        // "Recent notes" also counts what happened inside.
+        for ((id, time) in times) node(id)?.let { if (time > it.changed) put(it.copy(changed = time)) }
     }
 
     companion object {

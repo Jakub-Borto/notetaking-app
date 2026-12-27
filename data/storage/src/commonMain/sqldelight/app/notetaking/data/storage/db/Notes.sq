@@ -37,6 +37,7 @@ treeOps: SELECT * FROM op WHERE kind IN (1, 3);
 opsIn: SELECT * FROM op WHERE target = :id OR page = :id OR note = :id;
 deleteOp: DELETE FROM op WHERE device = ? AND seq = ?;
 opsOfDevice: SELECT * FROM op WHERE device = ? AND seq >= ? ORDER BY seq LIMIT ?;
+opsOnTarget: SELECT * FROM op WHERE target = ?;
 opsOfNote: SELECT * FROM op WHERE note = ?;
 
 received: SELECT * FROM received;
@@ -61,10 +62,13 @@ oneObject: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = 
 objectsOn: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.page = ?;
 shownOn: SELECT o.state, op.payload FROM object o JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.page = ? AND o.shown = 1;
 setObject: INSERT OR REPLACE INTO object VALUES (?, ?, ?, ?, ?, ?);
+deleteObject: DELETE FROM object WHERE id = ?;
 deleteObjects: DELETE FROM object WHERE page = ?;
 
 addHistory: INSERT INTO history(note, at, reason, seen) VALUES (?, ?, ?, ?);
 historyOf: SELECT * FROM history WHERE note = ? ORDER BY id DESC;
+allHistory: SELECT id, seen FROM history;
+setHistory: UPDATE history SET seen = ? WHERE id = ?;
 deleteHistory: DELETE FROM history WHERE note = ?;
 setting: SELECT value FROM setting WHERE key = ?;
 setSetting: INSERT OR REPLACE INTO setting VALUES (?, ?);

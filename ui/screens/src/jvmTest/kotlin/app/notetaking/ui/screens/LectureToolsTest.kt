@@ -83,6 +83,13 @@ class LectureToolsTest {
         for (s in listOf("\\frac", "{", "}", "x^", "_", "\\left(", "\\begin{matrix}", "\\sqrt[", "\\unknown{a}", "^^^", "\\\\", "{".repeat(500))) TexParser.parse(s)
     }
 
+    @Test fun `MERGE-5 AI-6 a version of an AI note that arrives while it is being edited is not replaced`() = appTest(audio = audio) {
+        lecture(); press("Paste answer"); type("Answer", "My title\n\nOld"); press("Save as AI note"); toast("AI note saved"); press("My title"); press("Edit"); type("Text", "Mine")
+        val n = named("My title"); val c = Change.TextSet(RichText("Theirs"), n.text.versions.keys.toList())
+        runBlocking { store.merge(listOf(Op(OpId("tablet", 1), System.currentTimeMillis() shl 16, "g", "", n.id, Change.kindOf(c), Change.encode(c)))) }
+        press("Save"); until("both") { named("My title").text.sorted.map { it.value.text }.toSet() == setOf("Mine", "Theirs") }
+    }
+
     @Test fun `AI-6 a pasted answer becomes an AI note that can be edited, renamed and deleted`() = appTest(audio = audio) {
         lecture(); press("Paste answer"); type("Answer", answer); picture("paste"); press("Save as AI note"); toast("AI note saved"); press("Eigenvalues in simple words"); until("the text") { test.onAllNodesWithTagCount("ai-note") == 1 }; picture("ai-note")
         press("Copy text"); assertEquals(answer, platform.clipboard); press("Edit"); type("Text", "New text"); type("Title", "Summary"); press("Save"); sees("New text"); press("Close"); until("renamed") { library.children(named("Lecture 3: Eigenvalues").id, NodeType.AiNote).single().name == "Summary" }

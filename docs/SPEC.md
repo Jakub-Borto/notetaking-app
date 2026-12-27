@@ -133,7 +133,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 
 - **TXT-1** Typed text lives in boxes that can be placed anywhere. There is no flowing document text. The box is only visible while typing in it; afterwards only the text is seen, and the paper behind it shows through, also in PDFs. Bold, italic, size, color and lists (TXT-4) are enough.
 - **TXT-2** Pressing a text box with the text tool edits it. Moving it needs the lasso.
-- **TXT-3** Autosave while typing: at the latest half a second after the last key, and always when leaving the box or the app.
+- **TXT-3** Autosave while typing: at the latest half a second after the last key, and always when leaving the box or the app. Someone who types without a pause is saved every 1.5 seconds.
 - **TXT-4** Lists and indentation as in Word: bullet points, numbers, letters and arrows. Enter begins the next item, Enter in an empty item goes back a level or ends the list, and Backspace after the marker removes it. Tab goes one level deeper with another marker (• ◦ › and 1. a. i.), Shift+Tab goes back. Without a list, Tab at the start of a line indents it, and elsewhere it leaves a gap. "- " and "* " begin a list, and numbers always count through. Further lines of an item begin below its first word. The tablet has buttons for all of it. Ctrl+B and Ctrl+I make text bold and italic.
 - **IMG-1** Insert images from a file, the gallery, the camera (tablet), drag and drop (laptop) and the clipboard. Ctrl+V places the image at the pointer or in the middle of the view.
 - **IMG-2** The image appears within half a second. The original is stored once and never changed.
@@ -173,11 +173,11 @@ All positions are stored in content coordinates that never move, in hundredths o
 Short states must not flicker while writing. Pressing the line shows details, such as which notes are waiting and when each device last synced.
 
 - **SAVE-4** Version history per note: Save presses, before every sync that brought changes, and the start of each writing session. Any point can be previewed and restored. Restoring is itself undoable and deletes nothing.
-- **SAVE-5** Local backups every day and before every update and migration. Keep the last 7 daily ones and the last 3 from updates.
+- **SAVE-5** Local backups every day and before every update and migration. Keep the last 7 daily ones and the last 3 from updates. Damage that is found while the app runs is repaired at the next start.
 - **SAVE-6** "Export everything" in Settings: the folder structure with PDFs, text files, original images, slides and recordings, plus the ink as documented JSON.
 - **BIN-1** Deleting a page, note, lecture or folder moves it to the bin **on both devices**.
 - **BIN-2** Restoring puts it back in its original place on both devices. A page returns to its position in its note. If the original place is gone, it is restored too.
-- **BIN-3** After 30 days it is permanently deleted from both devices and from the app's OneDrive folder. The bin shows the days left. Deleted pages show a preview and the note's name.
+- **BIN-3** After 30 days it is permanently deleted from both devices and from the app's OneDrive folder. The bin shows the days left. Deleted pages show a preview and the note's name. After the clock of a device has jumped by more than a week, nothing is deleted for good for one more day, because the clock may be wrong.
 - **BIN-4** If the other device was still editing the item, that new work goes into the bin with it, and that device says so and offers to restore it.
 - **BIN-5** If a device was offline for more than 30 days and has new work in a deleted item, the item returns to the bin for another 30 days.
 - **BIN-6** Single strokes, images and text boxes do not go to the bin. Undo and version history bring them back.
@@ -195,6 +195,8 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **SYNC-7** Only changes are sent, never a whole note because of one stroke. Files are sent once. Interrupted large uploads continue where they stopped.
 - **SYNC-8** A connection on which nothing moves for 25 seconds is given up, and the next try uses a new one. A dead connection never holds up later syncs. Slow connections that still move are not cut.
 - **SYNC-9** A pressed sync button says at once that it works and what it is doing (checking, sending, getting 3 of 10), and after 8 seconds without an answer it says that too. The button turns meanwhile. At the end it always says how it went: what was sent and added, or why it did not work (no internet, no answer, busy, full, sign in again, error). "Details" shows the time of the last complete sync and the exact problem, which can be copied.
+- **SYNC-10** The folder of the app can be copied, moved, or replaced by an older copy, and nothing is lost. A copy becomes a device of its own as soon as the app notices, and its changes never take the place of others.
+- **SYNC-11** What was deleted or damaged in the OneDrive folder from outside is sent again by any device that still has it. As long as changes that another device has reported are missing, the app says so and never shows "Up to date".
 
 ### Combining changes
 
@@ -202,7 +204,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **MERGE-2** New ink, images, text boxes, pages and notes from both devices are all kept.
 - **MERGE-3** Anything erased or deleted on one device also disappears on the other. Syncing never brings it back.
 - **MERGE-4** If both devices moved or resized the same object, the most recent change wins.
-- **MERGE-5** If both devices edited the same text box, both versions are kept side by side, marked with their device. "Choose version" keeps one or both. A text box deleted on one device but edited on the other stays.
+- **MERGE-5** If both devices edited the same text box, both versions are kept side by side, marked with their device. "Choose version" keeps one or both. A text box deleted on one device but edited on the other stays. This also holds while a text is being edited: a version that arrives meanwhile is not replaced.
 - **MERGE-6** If one device made a page smaller while the other wrote outside the new edge, the new writing is kept and the page grows to include it.
 - **MERGE-7** If two folders were moved into each other, the later move is ignored.
 - **MERGE-8** Before a sync adds anything to a note, a version history point is made.

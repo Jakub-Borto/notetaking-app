@@ -2,6 +2,17 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## Next
+
+A round of trying to lose notes on purpose. What was found is fixed:
+
+- If the app's folder was copied, or an old copy was put back, new notes could stay on one device while it said "Up to date". Such a copy now counts as a device of its own.
+- If something in the OneDrive folder was deleted or damaged from outside, your devices now send it again. Until then the app says that something is missing.
+- Text is now also saved while you type without a pause.
+- If both devices change the same text box or AI note at the same time, a version that arrives while you type is no longer replaced.
+- A damaged notes file that is found while the app runs is repaired at the next start.
+- A wrong clock on a device can no longer empty the bin early.
+
 ## 0.10.2
 
 - Fixed: after a short loss of the Wi-Fi, syncing could be stuck for many minutes.

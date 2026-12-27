@@ -7,6 +7,10 @@ sealed class RemoteProblem(message: String, cause: Throwable? = null) : Exceptio
     class Busy(val waitMs: Long) : RemoteProblem("OneDrive is busy, wait $waitMs ms")
     class SignIn(cause: Throwable? = null) : RemoteProblem("The sign-in has expired", cause)
     class Full : RemoteProblem("OneDrive is full")
+    /** Another device has reported changes that are not in OneDrive, for example because someone deleted them there. */
+    class Missing(val device: String) : RemoteProblem("Changes of a device are not in OneDrive")
+    /** A file in OneDrive has other content than it should. The device that has the changes sends them again. */
+    class Damaged(what: String) : RemoteProblem("Damaged in OneDrive: $what")
 }
 
 class RemoteFile(val name: String, val size: Long, val isFolder: Boolean = false)
@@ -23,8 +27,8 @@ interface Remote {
     /** Empty when the folder does not exist yet. */
     suspend fun list(folder: String): List<RemoteFile>
     suspend fun read(path: String): ByteArray?
-    /** Without [replace], a file that already exists stays as it is: the same name always means the same content. */
-    suspend fun write(path: String, bytes: ByteArray, replace: Boolean = false)
+    /** Without [replace], a file that already exists stays as it is: the same name always means the same content. False when that was the case. */
+    suspend fun write(path: String, bytes: ByteArray, replace: Boolean = false): Boolean
     /** Continues where an interrupted upload stopped (SYNC-7). */
     suspend fun upload(path: String, file: String, progress: (Long) -> Unit = {})
     /** Continues where an interrupted download stopped. False when the file is not there. */

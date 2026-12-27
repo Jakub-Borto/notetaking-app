@@ -15,7 +15,7 @@ class Committed(val changes: Changes, val fromOther: Boolean)
 
 /** The database. Implemented in `data:storage`. Suspending functions never block the calling thread. */
 interface Store {
-    /** The ID of this device. */
+    /** The ID of this device. It changes when this turns out to be a copy, see [newIdentity]. */
     val device: String
     /** Every folder, lecture, note and file entry, always up to date. */
     val library: StateFlow<Library>
@@ -39,7 +39,20 @@ interface Store {
     suspend fun binnedPages(): List<PageState>
 
     /** This device's own operations with these numbers, for uploading. */
-    suspend fun ownOps(fromSeq: Long, limit: Int): List<Op>
+    suspend fun ownOps(fromSeq: Long, limit: Int): List<Op> = opsOf(device, fromSeq, limit)
+    suspend fun opsOf(device: String, fromSeq: Long, limit: Int): List<Op>
+    /** Own numbers of which it is certain that OneDrive has exactly these changes. Null: it was never checked. */
+    suspend fun sent(): app.notetaking.domain.Ranges?
+    suspend fun setSent(r: app.notetaking.domain.Ranges)
+    /**
+     * Another copy of these notes uses the same ID, because the folder was copied or an old copy was put back. From now
+     * on this one has its own, and so do all changes that are not in [sent]: the other copy may have used their numbers.
+     */
+    suspend fun newIdentity()
+    /** True when [op] belongs to something that was deleted for good, with this change in it. */
+    suspend fun isVoid(op: Op): Boolean
+    /** IDs that this device had before. */
+    suspend fun former(): List<String>
     /** Operations of one note that [other] does not have yet, for quick sync. */
     suspend fun noteOps(note: Id, other: Seen): List<Op>
     /** The operations of a note as they were at a point in time. */

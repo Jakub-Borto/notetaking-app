@@ -28,7 +28,8 @@ class Organizer(private val store: Store, private val nowMs: () -> Long) {
     suspend fun color(id: Id, color: String) { store.commit(listOf(nodeDraft(id, Change.NodeColor(color)))) }
     /** An empty prompt removes it (ORG-6). */
     suspend fun prompt(id: Id, prompt: String) { store.commit(listOf(nodeDraft(id, Change.NodePrompt(prompt.trim().ifEmpty { null })))) }
-    suspend fun aiText(id: Id, text: String) { library[id]?.let { n -> store.commit(listOf(nodeDraft(id, Change.TextSet(RichText(text), n.text.versions.keys.toList())))) } }
+    /** [from]: the versions that this text was made from. Others stay next to it (MERGE-5). */
+    suspend fun aiText(id: Id, text: String, from: List<OpId>) { if (library[id] != null) store.commit(listOf(nodeDraft(id, Change.TextSet(RichText(text), from)))) }
 
     /** Where [n] can go. A lecture holds notes and files, never folders or other lectures, and nothing goes into itself (NAV-11). */
     fun canMove(n: NodeState, to: NodeState?): Boolean = when {
@@ -66,9 +67,10 @@ class BinItem(val id: Id, val node: NodeState?, val page: PageState?, val pageNu
  * can be wrong. Nothing is deleted for good while operations are missing.
  */
 class BinKeeper(private val store: Store, private val prefs: Prefs, private val nowMs: () -> Long) {
-    private suspend fun since(ids: Collection<Id>): Map<Id, Long> {
+    /** [ids]: with the time of the deletion as the operations know it. A clock that is behind must not make something look old when it is right again. */
+    private suspend fun since(ids: Map<Id, Long>): Map<Id, Long> {
         val known = prefs.binnedSince()
-        val now = ids.associateWith { known[it] ?: nowMs() }
+        val now = ids.mapValues { (id, deleted) -> known[id] ?: maxOf(nowMs(), deleted) }
         if (now != known) prefs.setBinnedSince(now)
         return now
     }
@@ -76,17 +78,27 @@ class BinKeeper(private val store: Store, private val prefs: Prefs, private val 
     suspend fun items(): List<BinItem> {
         val library = store.library.value; val nodes = library.bin
         val pages = store.binnedPages().filter { p -> library.all[p.note] != null }
-        val since = since(nodes.map { it.id } + pages.map { it.id })
+        val since = since(nodes.associate { it.id to HybridClock.ms(it.bin!!.stamp.time) } + pages.associate { it.id to HybridClock.ms(it.bin!!.stamp.time) })
         fun left(id: Id) = (DAYS - (nowMs() - since.getValue(id)) / DAY_MS).toInt().coerceIn(0, DAYS)
         return (nodes.map { BinItem(it.id, it, null, 0, left(it.id)) to it.bin!!.value.atMs } + pages.map { p ->
             BinItem(p.id, null, p, store.pages(p.note).count { it.isShown && PageState.PAGE_ORDER.compare(it, p) < 0 } + 1, left(p.id)) to p.bin!!.value.atMs
         }).sortedByDescending { it.second }.map { it.first }
     }
 
+    /**
+     * False for a day after the clock has jumped by more than a week. Either nobody used the app, then it does not matter,
+     * or the clock is wrong, and everything in the bin would be gone at once.
+     */
+    private suspend fun clockIsSteady(): Boolean {
+        val now = nowMs(); val (last, jumped) = prefs.binClock() ?: (now to 0L)
+        val jump = if (kotlin.math.abs(now - last) > 7 * DAY_MS) now else jumped
+        prefs.setBinClock(now to jump); return kotlin.math.abs(now - jump) >= DAY_MS
+    }
+
     /** Returns how many items are gone for good now. Call at the start, once a day, and after a complete sync. */
     suspend fun purgeOld(): Int {
         val seen = store.seen
-        if (seen.hasGaps) return 0
+        if (seen.hasGaps || !clockIsSteady()) return 0
         val library = store.library.value; val old = items().filter { it.daysLeft <= 0 }
         val drafts = old.flatMap { i ->
             if (i.page != null) listOf(pageDraft(i.page, Change.Purge(seen))) else (listOf(i.node!!) + library.inside(i.node)).map { nodeDraft(it.id, Change.Purge(seen)) }

@@ -115,20 +115,22 @@ fun titleOf(text: String): String = text.lineSequence().map { it.trim().trimStar
 fun aiNoteDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     val library by m.store.library.collectAsState(); val now = library.all[n.id] ?: n; val versions = now.text.sorted.map { it.value.text }
     var edit by remember { mutableStateOf<String?>(null) }; var title by remember { mutableStateOf(now.name) }
+    // The versions that the edited text was made from, and how it looked then. One that arrives meanwhile is not replaced (MERGE-5).
+    var from by remember { mutableStateOf(emptyList<OpId>()) }; var start by remember { mutableStateOf("") }
     // Written on both devices at the same time: both texts stay until the user has made one out of them.
     val whole = if (versions.size > 1) versions.mapIndexed { i, t -> "## Version ${i + 1}\n\n$t" }.joinToString("\n\n---\n\n") else versions.firstOrNull().orEmpty()
     val e = edit
-    fun leave() { if (e == null || e == whole && title == now.name) close() else m.show { back -> AppDialog("Save your changes?", back, buttons = { AppButton("Discard", back); AppButton("Save", { back(); saveAi(m, n.id, title, e) }, kind = ButtonKind.Primary) }) { Label("You changed this AI note.") } } }
+    fun leave() { if (e == null || e == start && title == now.name) close() else m.show { back -> AppDialog("Save your changes?", back, buttons = { AppButton("Discard", back); AppButton("Save", { back(); saveAi(m, n.id, title, e, from) }, kind = ButtonKind.Primary) }) { Label("You changed this AI note.") } } }
     AppDialog(if (e == null) now.name else "Edit AI note", ::leave, 900.dp, buttons = {
-        if (e == null) { AppButton("Copy text", { m.s.platform.copyText(whole); m.toasts.show("Text copied") }, icon = Icons.Copy); AppButton("Edit", { edit = whole; title = now.name }, icon = Icons.Pencil); AppButton("Close", close, kind = ButtonKind.Primary) }
-        else { AppButton("Cancel", { edit = null }); AppButton("Save", { saveAi(m, n.id, title, e); edit = null }, kind = ButtonKind.Primary) }
+        if (e == null) { AppButton("Copy text", { m.s.platform.copyText(whole); m.toasts.show("Text copied") }, icon = Icons.Copy); AppButton("Edit", { edit = whole; start = whole; from = now.text.versions.keys.toList(); title = now.name }, icon = Icons.Pencil); AppButton("Close", close, kind = ButtonKind.Primary) }
+        else { AppButton("Cancel", { edit = null }); AppButton("Save", { saveAi(m, n.id, title, e, from); edit = null }, kind = ButtonKind.Primary) }
     }) {
         if (e == null) { if (versions.size > 1) Quiet("This note was changed on both devices. Both versions are here. Edit it to make one out of them.", maxLines = 3); SelectionContainer { MarkdownView(whole, Modifier.fillMaxWidth().testTag("ai-note")) } }
         else { TextInput(title, { title = it }, Modifier.fillMaxWidth(), label = "Title"); FirstInput(e, { edit = it }, "Text", singleLine = false, minHeight = 300.dp) }
     }
 }
 
-private fun saveAi(m: AppModel, id: Id, title: String, text: String) = m.run("The AI note could not be saved.", "saving an AI note") { m.s.organizer.rename(id, title); m.s.organizer.aiText(id, text) }
+private fun saveAi(m: AppModel, id: Id, title: String, text: String, from: List<OpId>) = m.run("The AI note could not be saved.", "saving an AI note") { m.s.organizer.rename(id, title); m.s.organizer.aiText(id, text, from) }
 
 // ---- files for AI (AI-1 to AI-5)
 

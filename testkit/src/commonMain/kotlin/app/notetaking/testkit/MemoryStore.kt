@@ -29,7 +29,13 @@ class MemoryStore(val d: SimDevice) : Store {
     override suspend fun pageVersion(page: Id) = t.log.values.filter { it.page == page }.maxOfOrNull { it.time } ?: 0
     override suspend fun binnedPages() = t.nodes().flatMap { t.pagesOf(it.id) }.filter { it.isBinned }
 
-    override suspend fun ownOps(fromSeq: Long, limit: Int) = t.log.values.filter { it.id.device == device && it.id.seq >= fromSeq }.sortedBy { it.id.seq }.take(limit)
+    private var sent: app.notetaking.domain.Ranges? = null
+    override suspend fun sent() = sent
+    override suspend fun setSent(r: app.notetaking.domain.Ranges) { sent = r }
+    override suspend fun isVoid(op: Op) = sequenceOf(op.target, op.page, op.note).any { it.isNotEmpty() && t.voided(it)?.contains(op.id) == true }
+    override suspend fun former() = emptyList<String>()
+    override suspend fun newIdentity() = error("A simulated device was taken for a copy of another one")
+    override suspend fun opsOf(device: String, fromSeq: Long, limit: Int) = t.log.values.filter { it.id.device == device && it.id.seq >= fromSeq }.sortedBy { it.id.seq }.take(limit)
     override suspend fun noteOps(note: Id, other: Seen) = t.log.values.filter { it.note == note && it.id !in other }
     override suspend fun noteOpsAt(note: Id, at: Seen) = t.log.values.filter { it.note == note && it.id in at }
     override suspend fun allOps(fromRow: Long, limit: Int): Pair<List<Op>, Long> { val l = t.log.values.drop(fromRow.toInt()).take(limit); return l to fromRow + l.size }

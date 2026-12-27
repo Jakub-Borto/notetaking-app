@@ -28,13 +28,18 @@ class OneDriveSync(
     private val tmp: String, private val deviceName: () -> String, private val appVersion: String, private val nowMs: () -> Long, private val onError: (Throwable, String) -> Unit, private val onFile: (String) -> Unit = {}, private val limits: Limits = Limits(),
 ) : SyncControl {
     /** Smaller in tests. */
-    class Limits(val opsPerFile: Int = 2000, val filesBeforeSnapshot: Int = 150, val quietMs: Long = 30_000, val latestMs: Long = 120_000, val quickLatestMs: Long = 300_000, val placeMs: Long = 10_000, val retryMs: Long = 2_000)
+    class Limits(val opsPerFile: Int = 2000, val filesBeforeSnapshot: Int = 150, val quietMs: Long = 30_000, val latestMs: Long = 120_000, val quickLatestMs: Long = 300_000, val placeMs: Long = 10_000, val othersMs: Long = 600_000, val retryMs: Long = 2_000)
 
     override val state = MutableStateFlow<SyncState>(SyncState.NotConnected)
     override val notices = MutableSharedFlow<SyncNotice>(extraBufferCapacity = 20)
     /** Quick sync is connected right now. When it is only switched on, OneDrive keeps its normal pace (QS-8). */
     var directly: () -> Boolean = { false }
     override val devices = MutableStateFlow<List<OtherDevice>>(emptyList())
+    /** Since the start, OneDrive was asked whether this device is still the only one with its name. Quick sync waits for that, see [whoAmI]. */
+    var knowsItself = false; private set
+    private val firstLook = CompletableDeferred<Unit>()
+    /** At once when OneDrive is not connected or cannot be reached. */
+    suspend fun awaitFirstLook(limitMs: Long = 10_000) { if (signedIn()) withTimeoutOrNull(limitMs) { firstLook.await() } }
     override val lastSyncMs = MutableStateFlow(0L)
     override val problem = MutableStateFlow<SyncProblem?>(null)
     override fun silentMs() = remote.silentMs()
@@ -55,7 +60,7 @@ class OneDriveSync(
     }
     /** After signing in, and when the app starts. */
     fun connected() { if (signedIn()) { state.value = SyncState.Waiting(0); background(0) } else state.value = SyncState.NotConnected }
-    fun disconnected() { timer?.cancel(); there = null; ownFiles = null; uploaded = Ranges.EMPTY; lastReport = ""; state.value = SyncState.NotConnected }
+    fun disconnected() { timer?.cancel(); there = null; uploaded = Ranges.EMPTY; lastReport = ""; state.value = SyncState.NotConnected }
 
     private fun changed(atOnce: Boolean) {
         if (state.value == SyncState.NotConnected) return
@@ -103,16 +108,16 @@ class OneDriveSync(
             failures++; val why = reason(e); problem.value = SyncProblem(nowMs(), why, exact(e))
             when (e) {
                 is RemoteProblem.Offline -> SyncState.Offline; is RemoteProblem.SignIn -> SyncState.Failed(needsSignIn = true)
-                is RemoteProblem.Busy, is RemoteProblem.Full -> SyncState.Failed(reason = why)
+                is RemoteProblem.Busy, is RemoteProblem.Full, is RemoteProblem.Damaged, is RemoteProblem.Missing -> SyncState.Failed(reason = why)
             }.also { if (e !is RemoteProblem.SignIn) background(maxOf((e as? RemoteProblem.Busy)?.waitMs ?: 0, limits.retryMs * (1L shl failures.coerceAtMost(8)))) }
         } catch (e: Exception) { failures++; onError(e, "syncing with OneDrive"); background(limits.retryMs * (1L shl failures.coerceIn(3, 9))); SyncState.Failed(reason = "An error stopped the sync.").also { problem.value = SyncProblem(nowMs(), it.reason, exact(e)) } }
-        state.value = now
+        state.value = now; firstLook.complete(Unit)
         if (now is SyncState.UpToDate && lastChange > 0 && ownLeft() > 0) state.value = SyncState.Waiting(1)
         collected.report(now, byUser)
     }
 
     private fun reason(e: RemoteProblem) = when (e) {
-        is RemoteProblem.Full -> "Your OneDrive is full."; is RemoteProblem.SignIn -> "Microsoft wants you to sign in again."; is RemoteProblem.Busy -> "OneDrive is busy right now."
+        is RemoteProblem.Full -> "Your OneDrive is full."; is RemoteProblem.SignIn -> "Microsoft wants you to sign in again."; is RemoteProblem.Busy -> "OneDrive is busy right now."; is RemoteProblem.Damaged -> "Something in OneDrive was damaged. The device that has it sends it again when it syncs."; is RemoteProblem.Missing -> "Some changes from “${e.device}” are missing in OneDrive. Open the app on your other device and sync."
         is RemoteProblem.Offline -> { val all = generateSequence<Throwable>(e) { it.cause }.toList(); when {
             all.any { it is WentSilent } -> "OneDrive doesn’t answer."
             all.any { it is java.nio.channels.UnresolvedAddressException || it is java.net.UnknownHostException || it is java.net.ConnectException || it is java.net.NoRouteToHostException } -> "No internet connection."
@@ -127,107 +132,215 @@ class OneDriveSync(
 
     // ---- one round
 
-    private suspend fun exchange(c: Collected) = coroutineScope {
-        firstChange = 0
-        // Asked at the same time, so that a check is short.
-        val infoJob = async { others() }
-        val snapshotJob = async { snapshots() }
-        val filesJob = async { remote.list("v1/ops").filter { it.isFolder && it.name != store.device }.map { d -> async { d.name to remote.list("v1/ops/${d.name}").mapNotNull { f -> OpFiles.range(f.name)?.let { f.name to it } } } }.awaitAll().toMap() }
-        val infos = infoJob.await(); known = infos; devices.value = infos.filter { !it.removed }.map { OtherDevice(it.id, it.name, it.syncedMs) }
-        val snapshots = snapshotJob.await(); val opFiles = filesJob.await()
-        ownFiles = ownFiles ?: remote.list("v1/ops/${store.device}").mapNotNullTo(LinkedHashSet()) { f -> OpFiles.range(f.name)?.let { f.name to it } }
-        // Own operations that are only left in a snapshot are uploaded too.
-        uploaded = (ownFiles!!.map { Ranges(longArrayOf(it.second.first, it.second.second)) } + snapshots.mapNotNull { seenOf(it.second.seen).devices[store.device] }).fold(uploaded, Ranges::union)
+    /** What OneDrive has right now. Asked again in every round, because someone can delete things there. */
+    private class Cloud(val names: Set<String>, val infos: List<DeviceInfo>, val snapshots: List<Pair<String, SnapshotInfo>>, val broken: List<String>, val opFiles: Map<String, List<OpFile>>, val files: List<RemoteFile>) {
+        fun inFiles(device: String) = opFiles[device].orEmpty().fold(Ranges.EMPTY) { x, f -> x.plus(f.from, f.to) }
+        fun inSnapshots(device: String) = snapshots.fold(Ranges.EMPTY) { x, s -> x.union(seenOf(s.second.seen).devices[device] ?: Ranges.EMPTY) }
+    }
+    private class OpFile(val device: String, val name: String, val from: Long, val to: Long) { val path get() = "v1/ops/$device/$name"; val range get() = Ranges(longArrayOf(from, to)) }
+
+    /** Everything is asked at the same time, so that a check is short. */
+    private suspend fun look(): Cloud = coroutineScope {
+        val infos = async { val names = remote.list("v1/devices").map { it.name.removeSuffix(".json") }; names.toSet() to names.map { n -> async { remote.read("v1/devices/$n.json")?.let { json.decodeFromString(DeviceInfo.serializer(), it.decodeToString()) } } }.awaitAll().filterNotNull() }
+        val snapshots = async { snapshots() }
+        val ops = async { remote.list("v1/ops").filter { it.isFolder }.map { d -> async { d.name to remote.list("v1/ops/${d.name}").mapNotNull { f -> OpFiles.range(f.name)?.let { (a, b) -> OpFile(d.name, f.name, a, b) } } } }.awaitAll().toMap() }
+        val files = async { remote.list("v1/files") }
+        Cloud(infos.await().first, infos.await().second, snapshots.await().first, snapshots.await().second, ops.await(), files.await())
+    }
+
+    private suspend fun exchange(c: Collected) {
+        firstChange = 0; damage = null
+        val cloud = look()
+        whoAmI(cloud); knowsItself = true; firstLook.complete(Unit)
+        val infos = cloud.infos.filter { it.id != store.device }.map { if (it.id in store.former() && !it.removed) retire(it) else it }
+        known = infos; devices.value = infos.filter { !it.removed }.map { OtherDevice(it.id, it.name, it.syncedMs) }
+        ownFiles = cloud.opFiles[store.device].orEmpty().toMutableList()
+        val sent = store.sent() ?: Ranges.EMPTY
+        // Only what this device itself has seen arrive counts, and only as long as it is still there.
+        uploaded = cloud.inFiles(store.device).union(cloud.inSnapshots(store.device)).let { it.minus(it.minus(sent)) }
         c.unsent = own().minus(uploaded)
-        upload()
-        fromSnapshot(snapshots, opFiles, c)
-        download(opFiles, c)
+        upload(); uploadForOthers(cloud)
+        fromSnapshot(cloud, c)
+        val complete = download(cloud, c)
         // Operations that were brought back or made meanwhile.
         upload()
-        transferFiles()
-        report()
-        tidy(infos.filter { !it.removed }, snapshots)
+        transferFiles(cloud.files)
+        report(store.device in cloud.names)
+        tidy(infos.filter { !it.removed }, cloud)
+        damage?.let { throw RemoteProblem.Damaged(it) }
+        if (!complete) throw RemoteProblem.Busy(0)
+        // Never "Up to date" while another device has reported changes that are neither here nor in OneDrive.
+        fun behind() = infos.filter { d -> !d.removed && !(store.seen.devices[d.id] ?: Ranges.EMPTY).containsAll(seenOf(d.seen).devices[d.id] ?: Ranges.EMPTY) }
+        if (behind().isNotEmpty()) { val again = look(); fromSnapshot(again, c); download(again, c); behind().firstOrNull()?.let { throw RemoteProblem.Missing(it.name) } }
     }
 
-    private suspend fun others(): List<DeviceInfo> = coroutineScope { remote.list("v1/devices").map { it.name.removeSuffix(".json") }.filter { it != store.device }.map { n -> async { remote.read("v1/devices/$n.json")?.let { json.decodeFromString(DeviceInfo.serializer(), it.decodeToString()) } } }.awaitAll().filterNotNull() }
     private var known = emptyList<DeviceInfo>()
+    /** Something in OneDrive that could not be used in this round. */
+    private var damage: String? = null
 
-    /** The lists of all snapshots, newest first. They never change, so each is read once. */
-    private suspend fun snapshots(): List<Pair<String, SnapshotInfo>> {
-        val names = remote.list("v1/snapshots").map { it.name }.filter { it.endsWith(".json") }.sortedDescending()
+    /** The lists of all snapshots that are complete, newest first, and the names of the others. They never change, so each is read once. */
+    private suspend fun snapshots(): Pair<List<Pair<String, SnapshotInfo>>, List<String>> {
+        val all = remote.list("v1/snapshots").mapTo(HashSet()) { it.name }; val names = all.filter { it.endsWith(".json") }.sortedDescending()
         lists.keys.retainAll(names.toSet())
-        return names.mapNotNull { n -> (lists[n] ?: remote.read("v1/snapshots/$n")?.let { json.decodeFromString(SnapshotInfo.serializer(), it.decodeToString()) }?.also { lists[n] = it })?.let { n to it } }
+        val found = names.mapNotNull { n -> (lists[n] ?: remote.read("v1/snapshots/$n")?.let { try { json.decodeFromString(SnapshotInfo.serializer(), it.decodeToString()) } catch (e: IllegalArgumentException) { SnapshotInfo(emptyMap(), listOf(SnapshotInfo.Part("unreadable", ""))) } }?.also { lists[n] = it })?.let { n to it } }
+        val (good, bad) = found.partition { (_, s) -> s.parts.all { it.name in all } }
+        return good to bad.map { it.first }
     }
     private val lists = java.util.concurrent.ConcurrentHashMap<String, SnapshotInfo>()
-    /** This device's own operation files. Nobody else writes them, so they are listed once. */
-    private var ownFiles: MutableSet<Pair<String, Pair<Long, Long>>>? = null
+    /** The operation files with this device's name. */
+    private var ownFiles = mutableListOf<OpFile>()
+
+    /**
+     * Two copies of the same notes have the same name: when the folder was copied, or an old copy was put back. They would
+     * use the same numbers for different changes, and every device would only take the first. So whatever has this
+     * device's name in OneDrive must be exactly what is here. Otherwise this device takes another name.
+     */
+    private suspend fun whoAmI(cloud: Cloud) {
+        val me = store.device; val own = own(); val sent = store.sent(); val sure = sent ?: Ranges.EMPTY
+        // Read after the lists, so what this device wrote meanwhile is already in it.
+        val claimed = cloud.infos.fold(cloud.inFiles(me).union(cloud.inSnapshots(me))) { r, i -> r.union(seenOf(i.seen).devices[me] ?: Ranges.EMPTY) }
+        var same = own.containsAll(claimed); var checked = sure
+        for (f in cloud.opFiles[me].orEmpty()) if (!checked.containsAll(f.range)) { val ops = readOps(f) ?: continue; if (isMine(ops, f.range)) checked = checked.plus(f.from, f.to) else same = false }
+        // The other device can have put changes into a snapshot that came to it directly, before this one had sent them.
+        for ((_, s) in cloud.snapshots) {
+            val open = (seenOf(s.seen).devices[me] ?: Ranges.EMPTY).let { it.minus(checked).minus(it.minus(own)) }; if (open.isEmpty || !same) continue
+            val ops = ArrayList<Op>(); var whole = true
+            for (p in s.parts) ops += readPart(p)?.filter { it.id.device == me && it.id.seq in open } ?: run { whole = false; emptyList() }
+            if (!isMine(ops, open)) same = false else if (whole) checked = checked.union(open)
+        }
+        if (checked != sent) store.setSent(checked)
+        if (!same) { store.newIdentity(); there = null; lastReport = "" }
+    }
+
+    /** What this device has deleted for good is not here any more, and that is fine. */
+    private suspend fun isMine(ops: List<Op>, range: Ranges): Boolean {
+        if (!own().containsAll(range)) return false
+        val here = HashMap<Long, Op>()
+        for ((from, to) in range.pairs()) { var at = from; while (at <= to) { val l = store.ownOps(at, 2000); if (l.isEmpty()) break; l.forEach { here[it.id.seq] = it }; at = l.last().id.seq + 1 } }
+        return ops.all { o -> here[o.id.seq]?.let { it.time == o.time && it.target == o.target && it.kind == o.kind && it.payload.contentEquals(o.payload) } ?: store.isVoid(o) }
+    }
+
+    /** This device had that name before. It must not hold up cleaning, unless another copy still uses it and says so. */
+    private suspend fun retire(d: DeviceInfo): DeviceInfo {
+        if (retired.add(d.id)) { val r = d.copy(removed = true); remote.write("v1/devices/${d.id}.json", json.encodeToString(DeviceInfo.serializer(), r).encodeToByteArray(), true); return r }
+        return d
+    }
+    private val retired = HashSet<String>()
 
     private suspend fun upload() {
         for ((from, to) in own().minus(uploaded).pairs()) {
             var at = from
             while (at <= to) {
                 state.value = SyncState.Uploading
-                val all = store.ownOps(at, limits.opsPerFile); val ops = all.filter { it.id.seq <= to }
-                // Numbers without an operation were deleted for good before they were ever uploaded.
-                val end = if (all.size < limits.opsPerFile || ops.size < all.size) to else ops.last().id.seq
-                val name = OpFiles.name(at, end); remote.write("v1/ops/${store.device}/$name", OpFiles.pack(ops))
-                ownFiles!! += name to (at to end); uploaded = uploaded.plus(at, end); at = end + 1
+                val end = send(store.device, at, to)
+                uploaded = uploaded.plus(at, end); store.setSent((store.sent() ?: Ranges.EMPTY).plus(at, end)); at = end + 1
             }
         }
         if (state.value == SyncState.Uploading) state.value = SyncState.Uploaded(nowMs())
     }
 
-    private suspend fun fromSnapshot(snapshots: List<Pair<String, SnapshotInfo>>, opFiles: Map<String, List<Pair<String, Pair<Long, Long>>>>, c: Collected) {
-        for ((_, info) in snapshots) {
+    /** One file with the operations from [at] on. Returns the last number in it. */
+    private suspend fun send(device: String, at: Long, to: Long): Long {
+        val all = store.opsOf(device, at, limits.opsPerFile); val ops = all.filter { it.id.seq <= to }
+        // Numbers without an operation were deleted for good before they were ever uploaded.
+        val end = if (all.size < limits.opsPerFile || ops.size < all.size) to else ops.last().id.seq
+        val f = OpFile(device, OpFiles.name(at, end), at, end)
+        // The name exists although it was not in the list: the next round looks whose it is.
+        if (!remote.write(f.path, OpFiles.pack(ops)) && device == store.device) throw RemoteProblem.Busy(0)
+        if (device == store.device) ownFiles += f
+        return end
+    }
+
+    /**
+     * Changes of other devices that are here but not in OneDrive: because someone deleted them there, or because they came
+     * directly and the other device was lost before it could send them. Usually it sends them itself, so it gets time for that.
+     */
+    private suspend fun uploadForOthers(cloud: Cloud) {
+        val former = store.former().toSet(); val now = nowMs()
+        val missing = store.seen.devices.filterKeys { it != store.device }.mapValues { (d, r) -> r.minus(cloud.inFiles(d)).minus(cloud.inSnapshots(d)) }.filterValues { !it.isEmpty }
+        val noted = store.setting(MISSING)?.let { try { json.decodeFromString(Missing.serializer(), it) } catch (e: IllegalArgumentException) { null } }
+        val waited = noted != null && (now - noted.sinceMs > limits.othersMs || now < noted.sinceMs)
+        for ((d, r) in missing) {
+            // What a device has reported as sent was there once, and is needed again at once.
+            val reported = cloud.infos.firstOrNull { it.id == d }?.let { seenOf(it.seen).devices[d] } ?: Ranges.EMPTY
+            val old = if (d in former) r else if (waited) reported.union(seenOf(noted!!.seen).devices[d] ?: Ranges.EMPTY) else reported
+            val due = r.minus(r.minus(old))
+            for ((from, to) in due.pairs()) { var at = from; while (at <= to) { state.value = SyncState.Uploading; at = send(d, at, to) + 1 } }
+        }
+        val rest = missing.filterKeys { it !in former }
+        if (rest.isEmpty()) { if (noted != null) store.setSetting(MISSING, null) } else if (noted == null || waited) store.setSetting(MISSING, json.encodeToString(Missing.serializer(), Missing(now, Seen(rest).toMap())))
+        if (state.value == SyncState.Uploading) state.value = SyncState.Uploaded(nowMs())
+    }
+
+    /** Null when the file is gone, or damaged. A damaged one is put aside, so that a device that has the changes sends them again. */
+    private suspend fun readOps(f: OpFile) = checked(f.path) { OpFiles.unpack(it) }
+    private suspend fun readPart(p: SnapshotInfo.Part) = checked("v1/snapshots/${p.name}") { b -> if (hex(OpFiles.sha(b)) == p.sha) OpFiles.unpack(b) else null }
+    private suspend fun <T : Any> checked(path: String, open: (ByteArray) -> T?): T? {
+        val b = remote.read(path) ?: return null; open(b)?.let { return it }
+        // Once more: it may only have been damaged on the way.
+        val again = remote.read(path) ?: return null; open(again)?.let { return it }
+        remote.write("v1/damaged/${path.removePrefix("v1/").replace('/', '-')}", again, true); remote.delete(path); damage = path; return null
+    }
+
+    private suspend fun fromSnapshot(cloud: Cloud, c: Collected) {
+        for ((_, info) in cloud.snapshots) {
             val has = seenOf(info.seen)
             // Only needed when something in it is neither here nor in an operation file.
-            val missing = has.devices.any { (d, r) -> val files = opFiles[d].orEmpty().fold(Ranges.EMPTY) { x, f -> x.plus(f.second.first, f.second.second) }; !r.minus(store.seen.devices[d] ?: Ranges.EMPTY).minus(files).isEmpty }
+            val missing = has.devices.any { (d, r) -> !r.minus(store.seen.devices[d] ?: Ranges.EMPTY).minus(cloud.inFiles(d)).isEmpty }
             if (!missing) continue
             var ok = true
             for ((i, p) in info.parts.withIndex()) {
                 state.value = SyncState.Downloading(i, info.parts.size)
-                val ops = remote.read("v1/snapshots/${p.name}")?.takeIf { hex(OpFiles.sha(it)) == p.sha }?.let(OpFiles::unpack)
+                val ops = readPart(p)
                 if (ops == null) { ok = false; break }
                 val new = ops.filter { it.id !in store.seen }; c.before(new); c.merged(store.mergeSnapshot(new, null))
             }
-            if (ok) { store.mergeSnapshot(emptyList(), has); return }
+            if (ok) store.mergeSnapshot(emptyList(), has)
         }
     }
 
-    private suspend fun download(opFiles: Map<String, List<Pair<String, Pair<Long, Long>>>>, c: Collected) {
-        val need = opFiles.flatMap { (d, list) -> val have = store.seen.devices[d] ?: Ranges.EMPTY; list.filter { (_, r) -> !have.containsAll(Ranges(longArrayOf(r.first, r.second))) }.sortedBy { it.second.first }.map { d to it } }
+    /** False when something has to be looked for again. */
+    private suspend fun download(cloud: Cloud, c: Collected): Boolean {
+        fun lacks(f: OpFile) = !(store.seen.devices[f.device] ?: Ranges.EMPTY).containsAll(f.range)
+        val need = cloud.opFiles.filterKeys { it != store.device }.flatMap { (_, l) -> l.filter(::lacks).sortedBy { it.from } }; var complete = true
         for ((i, f) in need.withIndex()) {
             state.value = SyncState.Downloading(i, need.size)
-            val (d, file) = f
-            // Tidied up since it was listed: the next round finds it in a snapshot.
-            val b = remote.read("v1/ops/$d/${file.first}") ?: throw RemoteProblem.Busy(0)
-            // Not complete yet or damaged on the way: the next round tries again.
-            val ops = (OpFiles.unpack(b) ?: throw RemoteProblem.Busy(0)).filter { it.id !in store.seen }
+            if (!lacks(f)) continue
+            // Tidied up since it was listed, then the next round finds it in a snapshot. Or damaged. The others can still be used.
+            val ops = (readOps(f) ?: run { complete = false; null })?.filter { it.id !in store.seen } ?: continue
             c.before(ops); c.merged(store.merge(ops))
             // Numbers in the range without an operation will never come: they were deleted for good before the upload.
-            store.mergeSnapshot(emptyList(), Seen(mapOf(d to Ranges(longArrayOf(file.second.first, file.second.second)))))
+            store.mergeSnapshot(emptyList(), Seen(mapOf(f.device to f.range)))
         }
+        return complete
     }
 
     // ---- images, PDFs and recordings (SYNC-7: every file is sent once)
 
-    private suspend fun transferFiles() {
-        val used = store.usedFiles(); val isNew = used.keys != lastUsed; lastUsed = used.keys
-        if (used.isEmpty()) return
-        val there = there?.takeIf { !isNew } ?: remote.list("v1/files").mapTo(HashSet()) { it.name }.also { there = it }
+    private suspend fun transferFiles(listed: List<RemoteFile>) {
+        val used = store.usedFiles(); if (used.isEmpty()) return
+        // One with another size than it should have does not count. Also not on this device, then it is fetched again.
+        fun good(f: RemoteFile) = f.size == (used[f.name]?.size ?: f.size)
+        val there = listed.filter(::good).mapTo(HashSet()) { it.name }.also { there = it }
+        // An empty one can be an upload of the other device that is still running.
+        for (f in listed) if (!good(f) && f.size > 0 && files.whole(used.getValue(f.name)) != null) remote.delete("v1/files/${f.name}")
         val first = wantedFiles(); val order = used.values.sortedWith(compareBy({ it.hash !in first }, { it.size }))
-        for (f in order) { val path = files.path(f.hash); if (path != null && f.hash !in there) { state.value = SyncState.Uploading; remote.upload("v1/files/${f.hash}", path); there += f.hash } }
-        val missing = order.filter { files.path(it.hash) == null }; if (missing.isEmpty()) return
+        for (f in order) { val path = files.whole(f); if (path != null && f.hash !in there && files.check(f.hash)) { state.value = SyncState.Uploading; remote.upload("v1/files/${f.hash}", path); there += f.hash } }
+        val missing = order.filter { files.whole(it) == null }; if (missing.isEmpty()) return
         // The other device may have uploaded them since the last look.
-        if (missing.any { it.hash !in there }) there += remote.list("v1/files").map { it.name }
+        if (missing.any { it.hash !in there }) there += remote.list("v1/files").filter(::good).map { it.name }
         for ((i, f) in missing.filter { it.hash in there }.withIndex()) {
             state.value = SyncState.Downloading(i, missing.size)
             val part = "$tmp/file-${f.hash}"
-            if (!remote.download("v1/files/${f.hash}", part)) { there -= f.hash; continue }
-            if (files.accept(part, f.hash)) onFile(f.hash) else File(part).delete()
+            // A second time from the beginning, because a part from an earlier try could be wrong.
+            for (attempt in 1..2) {
+                if (!remote.download("v1/files/${f.hash}", part)) { there -= f.hash; break }
+                if (files.accept(part, f.hash)) { onFile(f.hash); break }
+                File(part).delete(); if (attempt == 2) { remote.delete("v1/files/${f.hash}"); there -= f.hash; damage = "v1/files/${f.hash}" }
+            }
         }
     }
-    private var lastUsed = emptySet<String>()
+    private fun FileStore.whole(f: FileRef) = path(f.hash)?.takeIf { File(it).length() == f.size }
     private suspend fun wantedFiles(): Set<String> {
         val id = wanted ?: return emptySet(); val library = store.library.value; val n = library.all[id] ?: return emptySet()
         val nodes = listOf(n) + library.inside(n) + listOfNotNull(library.parentOf(n)).flatMap { library.children(it.id, NodeType.Pdf) }
@@ -236,10 +349,12 @@ class OneDriveSync(
 
     // ---- telling the others, and cleaning up
 
-    private suspend fun report() {
+    private suspend fun report(isThere: Boolean) {
         // Only when something is different, so that a quiet sync writes nothing. Once a day anyway, to show that the device is in use.
-        val now = nowMs(); val text = "${store.seen.toMap()} ${deviceName()} $appVersion ${now / 86_400_000}"; if (text == lastReport) return
-        remote.write("v1/devices/${store.device}.json", json.encodeToString(DeviceInfo.serializer(), DeviceInfo(store.device, deviceName(), appVersion, store.seen.toMap(), now)).encodeToByteArray(), true); lastReport = text
+        // Only what OneDrive really has, so that nobody waits for changes that were made during this sync.
+        val reported = Seen(store.seen.devices + (store.device to own().let { it.minus(it.minus(uploaded)) })).toMap()
+        val now = nowMs(); val text = "$reported ${deviceName()} $appVersion ${now / 86_400_000}"; if (text == lastReport && isThere) return
+        remote.write("v1/devices/${store.device}.json", json.encodeToString(DeviceInfo.serializer(), DeviceInfo(store.device, deviceName(), appVersion, reported, now)).encodeToByteArray(), true); lastReport = text
     }
     private var lastReport = ""
 
@@ -249,15 +364,18 @@ class OneDriveSync(
         remote.write("v1/devices/$id.json", json.encodeToString(DeviceInfo.serializer(), d.copy(removed = true)).encodeToByteArray(), true); devices.value = devices.value.filter { it.id != id }
     }
 
-    private suspend fun tidy(others: List<DeviceInfo>, before: List<Pair<String, SnapshotInfo>>) {
-        val mine = ownFiles!!; var all = before
-        val purges = store.purges(); val newest = before.firstOrNull()
+    private suspend fun tidy(others: List<DeviceInfo>, cloud: Cloud) {
+        for (n in cloud.broken) remote.delete("v1/snapshots/$n")
+        // The one with the most in it counts, not the newest name: a clock can be wrong.
+        fun List<Pair<String, SnapshotInfo>>.bestFirst() = sortedWith(compareByDescending<Pair<String, SnapshotInfo>> { s -> seenOf(s.second.seen).devices.values.sumOf { it.size } }.thenByDescending { it.first })
+        val former = store.former(); val mine = ownFiles + former.flatMap { cloud.opFiles[it].orEmpty() }; var all = cloud.snapshots.bestFirst()
+        val purges = store.purges(); val newest = all.firstOrNull()
         // What was deleted for good has to disappear from OneDrive too (BIN-3), but not with a full copy for every single thing.
-        val outdated = purges.isNotEmpty() && (newest == null || seenOf(newest.second.seen).let { s -> purges.any { it !in s } } && nowMs() - newest.first.take(13).toLong() > 86_400_000)
-        if (mine.size >= limits.filesBeforeSnapshot || outdated) { makeSnapshot(); all = snapshots() }
+        val outdated = purges.isNotEmpty() && (newest == null || seenOf(newest.second.seen).let { s -> purges.any { it !in s } } && kotlin.math.abs(nowMs() - newest.first.take(13).toLong()) > 86_400_000)
+        if (mine.size >= limits.filesBeforeSnapshot || outdated) { makeSnapshot(); all = snapshots().first.bestFirst() }
         // Every file that goes away has to be in a snapshot, and every device in use must have received it.
         val best = all.firstOrNull()?.second ?: return; val has = seenOf(best.seen)
-        for (f in mine.toList()) { val r = Ranges(longArrayOf(f.second.first, f.second.second)); if ((has.devices[store.device] ?: Ranges.EMPTY).containsAll(r) && others.all { (seenOf(it.seen).devices[store.device] ?: Ranges.EMPTY).containsAll(r) }) { remote.delete("v1/ops/${store.device}/${f.first}"); mine -= f } }
+        for (f in mine) if ((has.devices[f.device] ?: Ranges.EMPTY).containsAll(f.range) && others.all { (seenOf(it.seen).devices[f.device] ?: Ranges.EMPTY).containsAll(f.range) }) remote.delete(f.path)
         // One older snapshot stays as a second copy, unless it still has something that was deleted for good.
         for ((i, s) in all.withIndex().drop(1)) { val old = seenOf(s.second.seen); if (has.containsAll(old) && (i > 1 || purges.any { it in has && it !in old })) { remote.delete("v1/snapshots/${s.first}"); s.second.parts.forEach { remote.delete("v1/snapshots/${it.name}") } } }
         removeUnusedFiles(others)
@@ -280,6 +398,8 @@ class OneDriveSync(
     /** Everything in a few files, so that a device that was away for months does not need thousands (SYNC, snapshots). */
     private suspend fun makeSnapshot() {
         val id = "%013d-%s".format(nowMs(), store.device); val seen = store.seen; val parts = ArrayList<SnapshotInfo.Part>(); var row = 0L
+        // From now on OneDrive can have these under this device's name.
+        seen.devices[store.device]?.let { store.setSent((store.sent() ?: Ranges.EMPTY).union(it)) }
         while (true) {
             val (all, last) = store.allOps(row, 5000); if (all.isEmpty()) break; row = last
             // Operations that arrive while this is written are not promised in the list.
@@ -293,7 +413,11 @@ class OneDriveSync(
         remote.write("v1/snapshots/$id.json", json.encodeToString(SnapshotInfo.serializer(), SnapshotInfo(seen.toMap(), parts)).encodeToByteArray())
     }
 
+    @kotlinx.serialization.Serializable private class Missing(val sinceMs: Long, val seen: Map<String, List<Long>>)
+
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+
+    private companion object { /** Changes of others that are not in OneDrive, and since when. */ const val MISSING = "missingInCloud" }
 
     // ---- what was new
 

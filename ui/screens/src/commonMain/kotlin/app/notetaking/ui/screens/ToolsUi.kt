@@ -233,6 +233,8 @@ class TextEditing(val page: Id, val id: Id, x: Int, y: Int, width: Int, text: Ri
     var next by mutableStateOf<Look?>(null)
     /** The second row of buttons is open. */
     var lists by mutableStateOf(false)
+    /** The versions of the text that this one was made from. One that arrives meanwhile is not replaced (MERGE-5). */
+    var known: Set<OpId> = emptySet()
     var saved: RichText? = if (exists) text else null; var firstSave = true; var transform = Affine.IDENTITY
 }
 
@@ -245,7 +247,7 @@ fun pressText(m: AppModel, tab: NoteTab, page: PageState, x: Double, y: Double) 
 }
 
 fun startText(m: AppModel, tab: NoteTab, page: PageState, o: ObjectState?, x: Double = 0.0, y: Double = 0.0) {
-    val e = if (o != null) { val b = o.box!!; TextEditing(page.id, o.id, b.x0, b.y0, b.width, o.text.sorted.first().value, true).also { it.transform = o.transform; it.box = b } }
+    val e = if (o != null) { val b = o.box!!; TextEditing(page.id, o.id, b.x0, b.y0, b.width, o.text.sorted.first().value, true).also { it.transform = o.transform; it.box = b; it.known = o.text.versions.keys } }
         else { val w = min(TextBox.DEFAULT_WIDTH, page.rect.width - 400); val left = (x.toInt() - TextBox.PAD_X).coerceIn(page.rect.x0, max(page.rect.x0, page.rect.x1 - w)); TextEditing(page.id, newId(), left, y.toInt() - 580, w, RichText(size = m.textSize, color = 0xFF1B2233.toInt()), false) }
     tab.text = e
     if (o != null) tab.controller.hide(page.id, setOf(o.id))
@@ -257,10 +259,10 @@ fun saveText(m: AppModel, tab: NoteTab, e: TextEditing) {
     val height = m.texts?.height(e.text, e.box.width) ?: e.box.height; e.box = e.box.copy(y1 = e.box.y0 + height)
     if (!e.exists) {
         if (e.text.text.isBlank()) return
-        tab.note.edit(tab.controller.preparePage(p, e.box.y1) + Draft(p.note, p.id, e.id, Change.ObjectAdd(tab.controller.nextZ(), Content(text = TextBox(e.box.x0, e.box.y0, e.box.width, e.text, height)), pageRect = p.rectOp)))
-        e.exists = true; e.firstSave = false; tab.controller.hide(e.page, setOf(e.id))
+        val made = tab.note.edit(tab.controller.preparePage(p, e.box.y1) + Draft(p.note, p.id, e.id, Change.ObjectAdd(tab.controller.nextZ(), Content(text = TextBox(e.box.x0, e.box.y0, e.box.width, e.text, height)), pageRect = p.rectOp)))
+        e.known = setOf(made.last().id); e.exists = true; e.firstSave = false; tab.controller.hide(e.page, setOf(e.id))
     } else if (o != null) {
-        tab.note.edit(listOfNotNull(objectDraft(o, Change.TextSet(e.text, o.text.versions.keys.toList())), if (o.box?.height != height) objectDraft(o, Change.ObjectShape(box = e.box, pageRect = p.rectOp)) else null), join = !e.firstSave); e.firstSave = false
+        e.known = e.known + tab.note.edit(listOfNotNull(objectDraft(o, Change.TextSet(e.text, o.text.versions.keys.filter { it in e.known })), if (o.box?.height != height) objectDraft(o, Change.ObjectShape(box = e.box, pageRect = p.rectOp)) else null), join = !e.firstSave).first().id; e.firstSave = false
     }
     e.saved = e.text
 }
@@ -268,7 +270,7 @@ fun saveText(m: AppModel, tab: NoteTab, e: TextEditing) {
 fun finishText(m: AppModel, tab: NoteTab) {
     val e = tab.text ?: return
     val o = tab.note.objects(e.page)?.get(e.id)
-    if (e.text.text.isBlank()) { if (e.exists && o != null) tab.note.edit(listOf(Edits.delete(o)), join = !e.firstSave) } else saveText(m, tab, e)
+    if (e.text.text.isBlank()) { if (e.exists && o != null) tab.note.edit(listOf(objectDraft(o, Change.ObjectDelete(o.text.versions.keys.filter { it in e.known }))), join = !e.firstSave) } else saveText(m, tab, e)
     tab.text = null; tab.controller.show(e.page)
 }
 
@@ -285,6 +287,8 @@ fun TextEditor(m: AppModel, tab: NoteTab) {
     }
     // At the latest half a second after the last key (TXT-3).
     LaunchedEffect(e.text) { delay(400); if (tab.text === e) saveText(m, tab, e) }
+    // Someone who types without a pause does not have to wait for one.
+    LaunchedEffect(e.id) { while (true) { delay(1500); if (tab.text === e) saveText(m, tab, e) } }
     DisposableEffect(e.id) { onDispose { if (tab.text === e) finishText(m, tab) } }
     val scale = c.view.scale.toFloat(); val real = LocalDensity.current.density; val look = e.next ?: TextEdits.lookAt(e.text, e.field.selection.min)
     val x = c.originX(p) + (e.transform.x(e.box.x0.toDouble(), e.box.y0.toDouble()) * scale).toFloat(); val y = c.originY(p) + (e.transform.y(e.box.x0.toDouble(), e.box.y0.toDouble()) * scale).toFloat()

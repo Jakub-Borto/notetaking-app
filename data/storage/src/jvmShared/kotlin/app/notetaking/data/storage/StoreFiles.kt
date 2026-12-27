@@ -30,20 +30,30 @@ class StoreFiles(
     val database = File(folder, "notes.db")
     private val backups = File(folder, "backups")
     private val damaged = File(folder, "damaged")
+    /** Its content says what is wrong with the database. The next start repairs it. */
+    private val broken = File(folder, "repair.txt")
 
     /** Call on a background thread. */
     fun open(): OpenedStore {
+        // Found by the check while the app was running.
+        if (broken.exists() && database.exists()) { val why = broken.readText(); return recover(why).also { broken.delete() } }
         migrationCopy()
         val cause = try { return OpenedStore(newStore(), null) } catch (e: Exception) { if (!e.isDamage()) throw e; e.toString() }
         return recover(cause)
     }
 
+    /** Where the notes are, without the letter of the drive, which changes with a USB stick. */
+    private val place = database.absolutePath.substringAfter(':').lowercase()
+
     /** When opening fails, nothing may keep the file open: Windows could not move it away then. */
     private fun newStore(): SqlStore {
         val open = ArrayList<app.cash.sqldelight.db.SqlDriver>(); val c = connect(database)
         val tracked = object : Connections { override fun writer() = c.writer().also(open::add); override fun reader() = c.reader().also(open::add) }
-        try { return SqlStore(tracked, writing, reading, nowMs) } catch (e: Throwable) { open.forEach { it.close() }; throw e }
+        try { return SqlStore(tracked, writing, reading, nowMs).also { s -> runBlocking { s.checkPlace(place) } } } catch (e: Throwable) { open.forEach { it.close() }; throw e }
     }
+
+    /** Looks for damage in the background. When there is some, the next start repairs it. Returns what is wrong, or null. */
+    suspend fun check(store: SqlStore): String? = (try { store.findDamage() } catch (e: Exception) { if (!e.isDamage()) throw e; e.toString() })?.also { broken.writeText(it) }
 
     /** A migration changes the whole file, so there is always a copy from just before it. */
     private fun migrationCopy() {
@@ -74,7 +84,11 @@ class StoreFiles(
         for (end in listOf("", "-wal", "-shm")) File(database.path + end).let { if (it.exists()) Files.move(it.toPath(), File(kept, it.name).toPath(), StandardCopyOption.REPLACE_EXISTING) }
         val backup = allBackups().firstOrNull { it.isGood() }
         if (backup != null) Files.copy(backup.toPath(), database.toPath())
-        connect(database).writer().run { try { NotesDb(this).notesQueries.setSetting("device", newId()) } finally { close() } }
+        connect(database).writer().run { try { NotesDb(this).notesQueries.run {
+            // What was made under the old name and is not in OneDrive yet is still sent.
+            setting(SqlStore.DEVICE).executeAsOneOrNull()?.let { old -> setSetting(SqlStore.FORMER, (setting(SqlStore.FORMER).executeAsOneOrNull()?.split(',').orEmpty() + old).joinToString(",")) }
+            setSetting(SqlStore.DEVICE, newId()); deleteSetting(SqlStore.SENT)
+        } } finally { close() } }
         val store = newStore()
         val rescued = rescue(File(kept, "notes.db"), store)
         return OpenedStore(store, Recovery(cause, backup?.name, rescued, kept.name))

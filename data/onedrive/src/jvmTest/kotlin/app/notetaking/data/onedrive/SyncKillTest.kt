@@ -22,8 +22,8 @@ import kotlin.test.*
 class FolderRemote(private val root: File) : Remote {
     override suspend fun list(folder: String) = File(root, folder).listFiles().orEmpty().filter { !it.name.endsWith(".part") }.map { RemoteFile(it.name, it.length(), it.isDirectory) }
     override suspend fun read(path: String) = try { File(root, path).takeIf { it.exists() }?.readBytes() } catch (e: java.io.FileNotFoundException) { null }
-    override suspend fun write(path: String, bytes: ByteArray, replace: Boolean) { val f = File(root, path); if (f.exists() && !replace) return; f.parentFile.mkdirs(); val p = File("${f.path}.${System.nanoTime()}.part"); p.writeBytes(bytes); var tries = 0; while (true) try { Files.move(p.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); return } catch (e: AccessDeniedException) { if (++tries > 200) throw e; delay(5) } }
-    override suspend fun upload(path: String, file: String, progress: (Long) -> Unit) = write(path, File(file).readBytes())
+    override suspend fun write(path: String, bytes: ByteArray, replace: Boolean): Boolean { val f = File(root, path); if (f.exists() && !replace) return false; f.parentFile.mkdirs(); val p = File("${f.path}.${System.nanoTime()}.part"); p.writeBytes(bytes); var tries = 0; while (true) try { Files.move(p.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); return true } catch (e: AccessDeniedException) { if (++tries > 200) throw e; delay(5) } }
+    override suspend fun upload(path: String, file: String, progress: (Long) -> Unit) { write(path, File(file).readBytes()) }
     override suspend fun download(path: String, file: String, progress: (Long) -> Unit): Boolean { val f = File(root, path); if (!f.exists()) return false; File(file).parentFile.mkdirs(); f.inputStream().use { i -> File(file).outputStream().use { o -> i.copyTo(o, 4096) } }; return true }
     override suspend fun delete(path: String) { File(root, path).delete() }
 }

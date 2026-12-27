@@ -5,6 +5,7 @@ import app.notetaking.application.*
 import app.notetaking.data.storage.db.NotesDb
 import app.notetaking.domain.Ranges
 import app.notetaking.domain.merge.Changes
+import app.notetaking.domain.merge.Moved
 import app.notetaking.domain.merge.Reducer
 import app.notetaking.domain.model.*
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,9 +34,13 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     private val reads = NotesDb(readDriver).notesQueries
     private val tables = SqlTables(db)
 
-    override val device: String = db.notesQueries.setting(DEVICE).executeAsOneOrNull() ?: deviceName().also { db.notesQueries.setSetting(DEVICE, it) }
-    private val reducer = Reducer(tables, device, nowMs)
-    private val maker: OpMaker
+    @kotlin.concurrent.Volatile override var device: String = db.notesQueries.setting(DEVICE).executeAsOneOrNull() ?: deviceName().also { db.notesQueries.setSetting(DEVICE, it) }; private set
+    private var reducer = Reducer(tables, device, nowMs, formerNames())
+    private fun formerNames() = db.notesQueries.setting(FORMER).executeAsOneOrNull()?.split(',').orEmpty().toSet()
+    private var maker: OpMaker
+    private val clock: HybridClock
+    /** Changes can still be on their way to the disk with an ID that this device has given up. */
+    private var moved = emptyList<Moved>()
     private val lock = Any()
 
     override val library = MutableStateFlow(Library(tables.nodes()))
@@ -45,7 +50,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     init {
         // Numbers that were given to changes which never reached the disk will not be used again. Without this they would look like something still to come.
         seen.devices[device]?.let { r -> if (r.count > 1 || !r.isEmpty && r.ends[0] != 1L) { db.transaction { tables.receivedAll(Seen(mapOf(device to Ranges(longArrayOf(1, r.ends.last()))))); tables.finish() }; seen = tables.seen() } }
-        val clock = HybridClock(nowMs, driver.long("SELECT coalesce(max(time), 0) FROM op"))
+        clock = HybridClock(nowMs, driver.long("SELECT coalesce(max(time), 0) FROM op"))
         maker = OpMaker(device, clock, (seen.devices[device]?.ends?.lastOrNull() ?: 0L) + 1)
     }
 
@@ -53,17 +58,55 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
 
     override suspend fun write(ops: List<Op>) { withContext(writing) { apply(ops, false) } }
 
-    override suspend fun merge(ops: List<Op>): Changes = withContext(writing) { synchronized(lock) { maker.saw(ops) }; apply(ops, true) }
+    override suspend fun merge(ops: List<Op>): Changes = withContext(writing) {
+        // Someone else has made changes with this device's name: these notes are an old copy.
+        if (ops.any { it.id.device == device && it.id !in seen }) giveNewIdentity()
+        synchronized(lock) { maker.saw(ops) }; apply(ops, true)
+    }
+
+    // ---- who this device is
+
+    override suspend fun sent() = withContext(reading) { reads.setting(SENT).executeAsOneOrNull()?.let(::ranges) }
+    override suspend fun setSent(r: Ranges) { withContext(writing) { db.notesQueries.setSetting(SENT, r.ends.joinToString(",")) } }
+    private fun ranges(s: String) = Ranges(if (s.isEmpty()) LongArray(0) else s.split(',').map { it.toLong() }.toLongArray())
+    override suspend fun former() = withContext(reading) { reads.setting(FORMER).executeAsOneOrNull()?.split(',').orEmpty() }
+    override suspend fun isVoid(op: Op) = withContext(writing) { sequenceOf(op.target, op.page, op.note).any { it.isNotEmpty() && tables.voided(it)?.contains(op.id) == true } }
+    override suspend fun newIdentity() { withContext(writing) { giveNewIdentity() } }
+
+    /** The folder was moved or copied. If it was copied, the other one may give the next numbers to other changes. */
+    internal suspend fun checkPlace(place: String) { withContext(writing) {
+        val before = db.notesQueries.setting(PLACE).executeAsOneOrNull(); if (before == place) return@withContext
+        if (before != null) giveNewIdentity()
+        db.notesQueries.setSetting(PLACE, place)
+    } }
+
+    /** On the writer thread. */
+    private fun giveNewIdentity() {
+        val old = device; val new = newId(); val own = seen.devices[old] ?: Ranges.EMPTY
+        val m = Moved(old, db.notesQueries.setting(SENT).executeAsOneOrNull()?.let(::ranges) ?: own, new)
+        val next = Reducer(tables, new, nowMs, formerNames() + old)
+        try { db.transaction {
+            // The new name continues with the numbers of the old one, so nothing that is on its way needs another number.
+            tables.move(m, Ranges(longArrayOf(1, maxOf(1, own.ends.lastOrNull() ?: 0)))) { next.rebuild(it) }
+            tables.finish(); db.notesQueries.setSetting(DEVICE, new); db.notesQueries.deleteSetting(SENT)
+            db.notesQueries.setSetting(FORMER, (db.notesQueries.setting(FORMER).executeAsOneOrNull()?.split(',').orEmpty() + old).joinToString(","))
+        } } catch (e: Throwable) { tables.reload(); throw e }
+        synchronized(lock) { moved = moved + m; reducer = next; device = new; maker = OpMaker(new, clock, maxOf(maker.nextSeq, 2)) }
+        seen = tables.seen(); library.value = Library(tables.nodes())
+    }
 
     /** For tests: every write fails, like on a broken disk. */
     @kotlin.concurrent.Volatile var breakWrites = false
 
     /** On the writer thread. */
-    private fun apply(ops: List<Op>, fromOther: Boolean): Changes {
+    private fun apply(given: List<Op>, fromOther: Boolean): Changes {
+        val ops = if (fromOther || moved.isEmpty()) given else given.map { o -> moved.fold(o) { x, m -> m.op(x) } }
         if (breakWrites) throw IllegalStateException("disk I/O error (test)")
         val changes = try {
             db.transactionWithResult<Changes> {
                 val c = reducer.apply(ops)
+                // Never say "Saved" about a change whose number was taken already.
+                check(fromOther || c.ops.size == ops.size) { "${ops.size - c.ops.size} of ${ops.size} changes were not written, because their numbers exist already" }
                 for (r in c.revivals) { val again = reducer.apply(prepare(r.drafts, newId())); c.ops += again.ops; c.nodes += again.nodes; c.pages += again.pages; c.objects += again.objects }
                 tables.finish()
                 c
@@ -85,7 +128,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     override suspend fun pageVersion(page: Id) = withContext(reading) { reads.pageVersion(page).executeAsOneOrNull()?.max ?: 0L }
     override suspend fun binnedPages() = withContext(reading) { reads.binnedPages().executeAsList().map(SqlTables::pageOf).filter { it.bin?.value?.quiet != true || reads.shownCount(it.id).executeAsOne() > 0 } }
 
-    override suspend fun ownOps(fromSeq: Long, limit: Int) = withContext(reading) { reads.opsOfDevice(device, fromSeq, limit.toLong()).executeAsList().map { it.toOp() } }
+    override suspend fun opsOf(device: String, fromSeq: Long, limit: Int) = withContext(reading) { reads.opsOfDevice(device, fromSeq, limit.toLong()).executeAsList().map { it.toOp() } }
     override suspend fun noteOps(note: Id, other: Seen) = withContext(reading) { reads.opsOfNote(note).executeAsList().map { it.toOp() }.filter { it.id !in other } }
     override suspend fun noteOpsAt(note: Id, at: Seen) = withContext(reading) { reads.opsOfNote(note).executeAsList().map { it.toOp() }.filter { it.id in at } }
 
@@ -133,7 +176,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
 
     fun close() { readDriver.close(); driver.close() }
 
-    companion object { private const val DEVICE = "device" }
+    companion object { internal const val DEVICE = "device"; internal const val SENT = "sent"; internal const val FORMER = "former"; private const val PLACE = "place" }
 }
 
 internal fun SqlDriver.strings(sql: String): List<String> = executeQuery(null, sql, { c ->

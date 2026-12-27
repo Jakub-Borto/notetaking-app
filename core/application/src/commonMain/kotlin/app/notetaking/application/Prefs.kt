@@ -51,6 +51,10 @@ class Prefs(private val store: Store) {
     suspend fun binnedSince(): Map<Id, Long> = read("binnedSince", TIMES) ?: emptyMap()
     suspend fun setBinnedSince(m: Map<Id, Long>) = store.setSetting("binnedSince", json.encodeToString(TIMES, m))
 
+    /** When the bin was last looked at, and when the clock last jumped. */
+    suspend fun binClock(): Pair<Long, Long>? = store.setting("binClock")?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+    suspend fun setBinClock(c: Pair<Long, Long>) = store.setSetting("binClock", "${c.first},${c.second}")
+
     /** Settings that cannot be read are not worth stopping the app for: the defaults are used. */
     private suspend fun <T> read(key: String, type: KSerializer<T>): T? = store.setting(key)?.let { try { json.decodeFromString(type, it) } catch (e: IllegalArgumentException) { null } }
     private companion object { val TIMES = MapSerializer(String.serializer(), Long.serializer()) }

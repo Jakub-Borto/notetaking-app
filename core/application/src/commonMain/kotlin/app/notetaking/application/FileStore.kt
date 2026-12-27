@@ -10,6 +10,8 @@ interface FileStore {
     fun path(hash: String): String?
     /** For files that arrive from the other device: checks the content before it counts. */
     suspend fun accept(path: String, hash: String): Boolean
+    /** Reads the whole file again and says whether it is still what it was. */
+    suspend fun check(hash: String): Boolean
     suspend fun all(): Map<String, Long>
     /** Removes what nothing refers to any more. Files that came in during the last day stay: their note may still be on its way. */
     suspend fun deleteUnused(used: Set<String>)

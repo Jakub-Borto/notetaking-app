@@ -26,7 +26,7 @@ class Message(
  */
 class DirectSync(
     private val store: Store, private val files: FileStore, secrets: Secrets, private val prefs: Prefs, private val scope: CoroutineScope, override val listens: Boolean, private val ownName: String,
-    private val tmp: String, private val onFile: (String) -> Unit, private val onError: (Throwable) -> Unit, private val port: Int = Finder.PORT + 1, private val find: (ByteArray) -> InetSocketAddress? = { Finder.find(it, 1500) }, private val finderPort: Int = Finder.PORT, private val retryMs: Long = 3000,
+    private val tmp: String, private val onFile: (String) -> Unit, private val onError: (Throwable) -> Unit, private val port: Int = Finder.PORT + 1, private val find: (ByteArray) -> InetSocketAddress? = { Finder.find(it, 1500) }, private val finderPort: Int = Finder.PORT, private val retryMs: Long = 3000, /** Until it is certain that these notes are not an old copy. */ private val ready: suspend () -> Unit = {},
 ) : QuickSync {
     private val saved = Peers(secrets)
     override val state = MutableStateFlow<QuickState>(QuickState.Off)
@@ -142,6 +142,7 @@ class DirectSync(
         fun close() = channel.close()
 
         suspend fun work() = coroutineScope {
+            ready()
             // Listening starts before anything is compared, so that no change can fall between the two.
             val local = launch(start = CoroutineStart.UNDISPATCHED) { store.commits.collect { c -> if (!c.fromOther) c.changes.ops.filter { it.note.isNotEmpty() }.let { if (it.isNotEmpty()) events.trySend(Local(it)) } } }
             launch(Dispatchers.IO) { while (true) { val m = select { urgent.onReceive { it }; slow.onReceive { it } }; channel.send(ProtoBuf.encodeToByteArray(Message.serializer(), m)) } }
@@ -163,6 +164,8 @@ class DirectSync(
                 refresh(); state.value = QuickState.Connected(m.name)
             }
             Message.COMPARE, Message.ANSWER -> {
+                // The other device knows changes with this device's name that are not here: these notes are an old copy.
+                if (m.seen?.devices?.get(store.device)?.minus(store.seen.devices[store.device] ?: app.notetaking.domain.Ranges.EMPTY)?.isEmpty == false) store.newIdentity()
                 val has = store.library.value[m.note] != null
                 if (m.kind == Message.COMPARE) urgent.trySend(Message(Message.ANSWER, m.note, store.seen, has = has))
                 if (has && (m.kind == Message.COMPARE || m.has)) { shared += m.note; sendOps(m.note, store.noteOps(m.note, m.seen ?: Seen())); wantFiles(store.pages(m.note).flatMap { p -> store.objects(p.id) }.mapNotNull { it.content?.image?.file }) }

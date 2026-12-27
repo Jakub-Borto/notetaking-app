@@ -1,5 +1,8 @@
 package app.notetaking.data.storage
 
+import app.notetaking.application.BinKeeper
+import app.notetaking.application.Organizer
+import app.notetaking.application.Prefs
 import app.notetaking.application.commit
 import app.notetaking.domain.edit.Edits
 import app.notetaking.domain.merge.MemoryTables
@@ -132,6 +135,62 @@ class SqlStoreTest {
         assertTrue(readable.isNotEmpty()); assertEquals(emptySet(), readable - found)
         assertNotEquals(device, r.store.device, "Old numbers must never be used again"); assertNull(r.store.findDamage())
         assertTrue(File(t.folder, "damaged").walk().any { it.name == "notes.db" }); r.store.close()
+    }
+
+    @Test fun `SAVE-5 damage that is found while the app runs is repaired at the next start`() = test { t ->
+        t.store.commit(note); repeat(50) { t.store.commit(listOf(line("l$it", it))) }; t.files.dailyBackup(t.store); assertNull(t.files.check(t.store)); t.store.commit(listOf(line("after", 1)))
+        // One page of the file is overwritten. Often opening still works, and only the check notices.
+        t.store.close(); val good = t.files.database.readBytes(); var found = 0
+        for (page in good.size / 4096 - 1 downTo 2) {
+            val bad = good.copyOf(); Random(page).nextBytes(4096).copyInto(bad, page * 4096); t.files.database.writeBytes(bad); t.reopenClosed()
+            val why = if (t.opened.recovery == null) t.files.check(t.store) else null
+            if (why != null) { found++; t.reopen(); assertEquals(why, t.opened.recovery?.cause); assertNull(t.files.check(t.store)); assertTrue(t.store.objects("p").size >= 50); t.reopen(); assertNull(t.opened.recovery) }
+            t.store.close(); if (found == 5) break
+        }
+        assertTrue(found > 0); t.reopenClosed()
+    }
+
+    @Test fun `SYNC-10 INST-1 a copied folder becomes a device of its own, and moving it loses nothing`() = test { t ->
+        t.store.commit(note); t.store.commit(listOf(line("a", 1))); val device = t.store.device; val before = t.picture(); t.store.close()
+        val other = Files.createTempDirectory("copy").toFile(); t.folder.copyRecursively(other); t.reopenClosed(); assertEquals(device, t.store.device)
+        TestStore(other).use { c -> assertNotEquals(device, c.store.device); assertEquals(listOf(device), c.store.former()); assertEquals(before, c.picture()); c.store.commit(listOf(line("b", 2))); val id = c.store.device; c.reopen(); assertEquals(id, c.store.device); assertFalse(c.store.seen.hasGaps); assertEquals(2, c.store.objects("p").size) }
+    }
+
+    @Test fun `SYNC-10 INK-8 a new identity in the middle of the work changes nothing that can be seen`() = repeat(20) { seed ->
+        // The same work on a device that gets a new name in between, and on one that does not.
+        val rnd = Random(seed); var now = 1_800_000_000_000; val memory = SimDevice("m", { now }); val user = RandomUser(memory, rnd)
+        TestStore().use { t -> runBlocking {
+            val name = t.store.device; fun mine(l: List<Op>) = l.map { app.notetaking.domain.merge.Moved("m", app.notetaking.domain.Ranges.EMPTY, name).op(it) }
+            var done = 0; suspend fun write() { t.store.write(mine(memory.made.drop(done))); done = memory.made.size }
+            repeat(20) { now += 500; if (rnd.nextInt(3) == 0) user.outside() else user.inside() }; write(); if (t.store.seen.devices[name] == null) return@runBlocking
+            val sent = rnd.nextInt(done + 1).toLong(); t.store.setSent(if (sent == 0L) app.notetaking.domain.Ranges.EMPTY else app.notetaking.domain.Ranges(longArrayOf(1, sent))); val before = t.picture()
+            t.store.newIdentity(); assertEquals(before, t.picture(), "Seed $seed")
+            assertTrue(t.store.opsOf(name, 1, 100_000).all { it.id.seq <= sent }, "What was not sent has the new name")
+            // What an open note still has in its memory uses the old name: undo, erasing and texts go on as before.
+            repeat(30) { now += 500; if (rnd.nextInt(3) == 0) user.outside() else user.inside() }; write(); assertEquals(memory.picture(), t.picture(), "Seed $seed"); t.reopen(); assertEquals(memory.picture(), t.picture()); assertNull(t.store.findDamage())
+        } }
+    }
+
+    @Test fun `SYNC-10 changes with this device's name that it does not know show that these notes are an old copy`() = test { t ->
+        t.store.commit(note); t.store.setSent(app.notetaking.domain.Ranges(longArrayOf(1, 2))); val old = t.store.device; t.store.commit(listOf(line("mine", 1)))
+        // The number 3 was used before the old copy was put back. The other device sends what it got then.
+        val c = Change.ObjectAdd(1, stroke(0, 9, 40, 5000, 9, 40)); t.store.merge(List(2) { Op(OpId(old, 3L + it), t.now shl 16, "g", "n", "theirs$it", Change.kindOf(c), Change.encode(c), page = "p") })
+        assertNotEquals(old, t.store.device); assertEquals(setOf("mine", "theirs0", "theirs1"), t.store.objects("p").map { it.id }.toSet())
+    }
+
+    @Test fun `SAVE-1 a change whose number is taken is reported and never silently dropped`() = test { t ->
+        val ops = t.store.commit(note); val c = Change.NodeName("lost"); assertFails { t.store.write(listOf(Op(ops[0].id, 5, "g", "", "n", Change.kindOf(c), Change.encode(c)))) }
+    }
+
+    @Test fun `BIN-3 a wrong clock does not empty the bin`() = test { t ->
+        val prefs = Prefs(t.store); var clock = 1_800_000_000_000; val day = 86_400_000L; val bin = BinKeeper(t.store, prefs) { clock }; val o = Organizer(t.store) { clock }
+        t.store.commit(note); assertEquals(0, bin.purgeOld()); t.store.commit(listOf(nodeDraft("n", Change.Bin(true, clock)))); assertEquals(30, bin.items().single().daysLeft)
+        // Three years ahead for some hours, then right again.
+        clock += 1000 * day; assertEquals(0, bin.purgeOld()); clock += day / 4; assertEquals(0, bin.purgeOld()); clock -= 1000 * day; assertEquals(0, bin.purgeOld()); assertEquals(1, bin.items().size)
+        // Something is deleted while the clock is years behind, and it is right again afterwards.
+        val right = t.now; t.now -= 2000 * day; clock = t.now; o.restore("n"); bin.items(); o.delete("n"); bin.items(); clock = right; t.now = right; assertEquals(0, bin.purgeOld()); clock += 2 * day; assertEquals(0, bin.purgeOld()); assertTrue(bin.items().single().daysLeft > 20)
+        // Ordinary use: after 30 days it is gone.
+        repeat(31) { clock += day; bin.purgeOld() }; assertTrue(bin.items().isEmpty()); assertNull(t.store.library.value.all["n"])
     }
 
     @Test fun `SAVE-5 a file that is not a database at all does not stop the start`() = test { t ->

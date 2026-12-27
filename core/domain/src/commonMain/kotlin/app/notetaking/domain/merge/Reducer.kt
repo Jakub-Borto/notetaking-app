@@ -45,7 +45,9 @@ class Changes {
  * the other device. The result does not depend on the order, on repetitions or on gaps: it is always what the
  * operations in the log add up to, without the void ones.
  */
-class Reducer(private val t: Tables, private val device: String, private val nowMs: () -> Long) {
+class Reducer(private val t: Tables, private val device: String, private val nowMs: () -> Long, /** Names this device had before. */ private val former: Set<String> = emptySet()) {
+    private fun mine(op: OpId?) = op != null && (op.device == device || op.device in former)
+
     fun apply(ops: List<Op>): Changes {
         val done = Changes()
         val fresh = ops.filter { t.insert(it) }
@@ -58,6 +60,9 @@ class Reducer(private val t: Tables, private val device: String, private val now
         if (purges.isNotEmpty()) purge(purges, done)
         return done
     }
+
+    /** Builds states again from operations that are in the log already. The old states must be gone. */
+    fun rebuild(ops: List<Op>): Changes = Changes().also { build(ops, it) }
 
     private fun isVoid(op: Op) = sequenceOf(op.target, op.page, op.note).any { it.isNotEmpty() && t.voided(it)?.contains(op.id) == true }
 
@@ -112,13 +117,13 @@ class Reducer(private val t: Tables, private val device: String, private val now
             val rest = all.filterNot(::isVoid)
             build(rest, done)
             // Only the author brings it back, so that it does not happen twice.
-            if (rest.any { it.id.device == device }) again += target
+            if (rest.any { mine(it.id) }) again += target
             done.nodes += target; done.pages += target
         }
         replayTree(done)
         // A folder also comes back when this device put something new into it.
         do {
-            val more = before.keys.filter { f -> f !in again && t.node(f)?.exists != true && t.nodes().any { it.parent == f && (it.id in again || it.made?.stamp?.op?.device == device) } }
+            val more = before.keys.filter { f -> f !in again && t.node(f)?.exists != true && t.nodes().any { it.parent == f && (it.id in again || mine(it.made?.stamp?.op)) } }
             again += more
         } while (more.isNotEmpty())
         for (target in again) done.revivals += Revival(target, names[target].orEmpty(), before.getValue(target)())

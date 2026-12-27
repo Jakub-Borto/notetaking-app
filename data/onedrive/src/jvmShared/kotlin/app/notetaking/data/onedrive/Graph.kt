@@ -93,8 +93,8 @@ class Graph(private val newClient: () -> HttpClient, private val account: Accoun
         return try { full.bodyAsBytes().also { b -> full.contentLength()?.let { if (b.size.toLong() != it) throw RemoteProblem.Offline() } } } catch (e: java.io.IOException) { throw RemoteProblem.Offline(e) }
     }
 
-    // 409 means that the name exists, from an attempt whose answer was lost.
-    override suspend fun write(path: String, bytes: ByteArray, replace: Boolean) { call(HttpMethod.Put, url(path, "/content") + "?%40microsoft.graph.conflictBehavior=" + if (replace) "replace" else "fail") { setBody(ByteArrayContent(bytes, ContentType.Application.OctetStream)) } }
+    // 409 means that the name exists, usually from an attempt whose answer was lost.
+    override suspend fun write(path: String, bytes: ByteArray, replace: Boolean) = call(HttpMethod.Put, url(path, "/content") + "?%40microsoft.graph.conflictBehavior=" + if (replace) "replace" else "fail") { setBody(ByteArrayContent(bytes, ContentType.Application.OctetStream)) }.status != HttpStatusCode.Conflict
 
     override suspend fun delete(path: String) { call(HttpMethod.Delete, "$base:/${path.split('/').joinToString("/") { it.encodeURLPathPart() }}") }
 

@@ -13,6 +13,7 @@ class NoFiles : FileStore {
     override suspend fun add(path: String, extension: String) = throw UnsupportedOperationException()
     override fun path(hash: String): String? = null
     override suspend fun accept(path: String, hash: String) = false
+    override suspend fun check(hash: String) = false
     override suspend fun all() = emptyMap<String, Long>()
     override suspend fun deleteUnused(used: Set<String>) = Unit
 }
@@ -69,6 +70,17 @@ class SyncTest {
         a.sync.removeDevice("b"); a.sync(); assertTrue(cloud.files.keys.count { it.startsWith("v1/ops/a/") } < all)
         // It turns up again after all, and still gets everything.
         b.sync(); assertEquals(a.d.picture(), b.d.picture())
+    }
+
+    @Test fun `SYNC-11 SYNC-9 damaged or deleted changes are never called up to date, and come back with the next sync of their device`() = test {
+        for (cut in listOf(true, false)) {
+            val cloud = MemoryRemote(); val a = device("a", cloud); note(a); val l = line(a, 10); a.sync(); val b = device("b", cloud)
+            for (k in cloud.files.keys.filter { "/ops/" in it }) if (cut) cloud.files[k] = cloud.files[k]!!.let { it.copyOf(it.size / 2) } else cloud.files.remove(k)
+            repeat(3) { assertIs<SyncState.Failed>(b.sync().state) }; assertTrue("Device a" in b.sync.problem.value!!.text, b.sync.problem.value!!.text)
+            assertIs<SyncState.UpToDate>(a.sync().state); assertIs<SyncState.UpToDate>(b.sync().state); assertEquals(setOf(l), shown(b))
+            // The device that made them is lost, and they are gone again: the other one has them too and sends them at once.
+            cloud.files.keys.filter { "/ops/" in it }.forEach(cloud.files::remove); b.sync(); val c = device("c", cloud); assertIs<SyncState.UpToDate>(c.sync().state); assertEquals(setOf(l), shown(c))
+        }
     }
 
     @Test fun `BIN-3 what was deleted for good also disappears from OneDrive`() = test {
