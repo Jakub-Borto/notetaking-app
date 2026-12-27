@@ -138,6 +138,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | REC-3 Import existing audio files on both devices. Pressing a recording opens the player: … | PlayTest: playing, seeking and speed on the laptop, without a sound<br>LectureToolsTest: importing and playing with seeking and speed |
 | REC-4 No transcripts. | RequirementsTest: no recording, no transcripts, and every stroke knows when it was written |
 | REC-6 The timeline of the player shows the real sound waves of the recording. Pressing or … | AiPlanTest: loudness becomes bars that show quiet lectures too<br>PlayTest: sound waves of WAV, M4A and MP3 files<br>PlayTest: a whole hour is read quickly, shows what is known so far, and can be stopped<br>LectureToolsTest: the sound waves are the timeline<br>LectureToolsTest: a recording whose sound cannot be read still plays |
+| REC-7 Above the timeline the player shows the sound waves of 30 seconds in detail, with the … | LectureToolsTest: the sound waves of 30 seconds, dragged like a tape and pressed<br>LectureToolsTest: a short recording only has the detailed view |
 | REC-5 Every stroke stores when it was written, for a possible later feature. Do not build … | RequirementsTest: no recording, no transcripts, and every stroke knows when it was written |
 
 ## AI

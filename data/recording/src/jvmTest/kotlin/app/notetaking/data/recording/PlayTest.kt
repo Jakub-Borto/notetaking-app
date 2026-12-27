@@ -12,7 +12,7 @@ import kotlin.test.*
 class PlayTest {
     /** Two seconds of silence, two loud ones, two quiet ones. */
     private fun check(w: app.notetaking.application.Waves, what: String) {
-        assertEquals(120.0, w.loudness.size.toDouble(), 4.0, "$what: 20 values per second"); fun at(second: Double) = w.loudness[(second * 20).toInt()].toInt() and 0xFF
+        assertEquals(300.0, w.loudness.size.toDouble(), 10.0, "$what: 50 values per second"); fun at(second: Double) = w.loudness[(second * 50).toInt()].toInt() and 0xFF
         assertTrue(at(1.0) < 20, "$what: silence ${at(1.0)}"); assertTrue(at(3.0) > 170, "$what: loud ${at(3.0)}"); assertTrue(at(5.0) in 40..110, "$what: quiet ${at(5.0)}"); assertTrue(at(2.3) > 170 && at(4.3) < 110, "$what: at the right time")
     }
 
@@ -28,7 +28,7 @@ class PlayTest {
         val folder = Files.createTempDirectory("hour").toFile(); val a = LaptopAudio(File(folder, "t"), muted = true); val f = AudioFormat(16000f, 16, 1, true, false); val n = 16000L * 3600; val wav = File(folder, "hour")
         val zeros = object : java.io.InputStream() { var left = n * 2; override fun read() = if (left-- > 0) 7 else -1; override fun read(b: ByteArray, o: Int, l: Int): Int { if (left <= 0) return -1; val k = minOf(l.toLong(), left).toInt(); b.fill(7, o, o + k); left -= k; return k } }
         AudioSystem.write(AudioInputStream(zeros, f, n), AudioFileFormat.Type.WAVE, wav); val parts = ArrayList<Int>(); val start = System.nanoTime(); val w = a.waves(wav.path, "wav") { parts += it.loudness.size }; val ms = (System.nanoTime() - start) / 1_000_000
-        println("RESULT one hour of sound: $ms ms"); assertEquals(72_000, w.loudness.size); assertTrue(ms < 20_000); assertEquals(parts.sorted(), parts)
+        println("RESULT one hour of sound: $ms ms"); assertEquals(180_000, w.loudness.size); assertTrue(ms < 20_000); assertEquals(parts.sorted(), parts)
         val job = launch(Dispatchers.Default) { a.waves(wav.path, "wav") }; delay(60); job.cancel(); withTimeout(3000) { job.join() }; folder.deleteRecursively(); Unit
     }
 
@@ -40,6 +40,12 @@ class PlayTest {
         val a = LaptopAudio(File(folder, "t"), muted = true); assertEquals(6000.0, a.duration(stored.path, "wav").toDouble(), 100.0)
         val p = a.player(stored.path, "wav"); p.speed(2f); p.play(); delay(1500); val at = p.state.value; assertTrue(at.playing && at.positionMs in 1500..3800, "${at.positionMs}"); assertEquals(2f, at.speed)
         p.pause(); delay(300); p.seek(5000); delay(500); assertEquals(5000.0, p.state.value.positionMs.toDouble(), 150.0); assertFalse(p.state.value.playing); p.close()
+        // Jumping before it was ever played, and then it plays from there.
+        val q = a.player(stored.path, "wav"); q.seek(3000); delay(600); assertEquals(3000.0, q.state.value.positionMs.toDouble(), 150.0, "A jump before the first Play counts"); assertFalse(q.state.value.playing); q.play(); delay(700); assertTrue(q.state.value.positionMs in 3200..4500, "${q.state.value.positionMs}")
+        // After the end it is back at the beginning, and jumping works again.
+        q.seek(5600); delay(1500); assertFalse(q.state.value.playing); assertTrue(q.state.value.positionMs < 200, "${q.state.value.positionMs}"); q.seek(2000); delay(500); assertEquals(2000.0, q.state.value.positionMs.toDouble(), 150.0); assertFalse(q.state.value.playing)
+        // Pressed right after the end, while it still comes to rest: nothing the user asks for is lost.
+        q.seek(5800); q.play(); val end = System.currentTimeMillis() + 3000; while (q.state.value.let { it.playing || it.positionMs != 0L } && System.currentTimeMillis() < end) delay(2); q.play(); delay(900); assertTrue(q.state.value.playing && q.state.value.positionMs in 200..1300, "${q.state.value.playing} ${q.state.value.positionMs}"); q.close()
         assertFailsWith<ExpectedProblem> { a.duration(stored.path, "ogg") }; File(folder, "bad").writeText("not sound"); assertFailsWith<ExpectedProblem> { a.duration(File(folder, "bad").path, "mp3") }; Unit
     }
 }

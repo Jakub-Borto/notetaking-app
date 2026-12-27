@@ -25,8 +25,18 @@ interface Audio {
     val left: LeftRecordings? get() = null
 }
 
-/** How loud a recording is, 20 times per second (REC-6). One hour takes 72 KB. */
+/** How loud a recording is, 50 times per second (REC-6). One hour takes 180 KB. */
 class Waves(/** The square root of the loudness from 0 to 255, so that quiet voices keep their detail. */ val loudness: ByteArray) {
+    /** What counts as loud in this recording. Lectures are often recorded quietly, and a single knock must not make everything else tiny. */
+    private val loud: Float by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val many = IntArray(256); for (b in loudness) many[b.toInt() and 0xFF]++
+        var left = (loudness.size - many[0]) / 100; var v = 255; while (v > 1 && left - many[v] >= 0) { left -= many[v]; v-- }
+        max(power(v), .002f)
+    }
+    private fun power(v: Int): Float { val a = v / 255f; return a * a }
+    /** The height of one single value, from 0 to 1. 0 where nothing is known. */
+    fun height(index: Int): Float = if (index !in loudness.indices) 0f else (power(loudness[index].toInt() and 0xFF) / loud).coerceAtMost(1f).pow(.75f)
+
     /**
      * The heights of [count] bars, from 0 to 1. They are compared with the loud parts of this recording, because lectures are often recorded quietly.
      * [total]: how many values the whole recording has, while only its beginning is known. Bars behind that are 0.
@@ -42,7 +52,7 @@ class Waves(/** The square root of the loudness from 0 to 255, so that quiet voi
         return FloatArray(count) { (power[it] / loud).coerceAtMost(1f).pow(.7f) }
     }
 
-    companion object { const val PER_SECOND = 20 }
+    companion object { const val PER_SECOND = 50 }
 }
 
 /** Makes [Waves] out of samples between -1 and 1, one after the other. */
@@ -50,7 +60,7 @@ class WaveMeter(private val rate: Int, private val channels: Int) {
     private var out = ByteArray(4096); private var size = 0
     private var sum = 0.0; private var n = 0; private var frames = 0L
     private var next = end(0)
-    // Counted from the beginning, so that nothing adds up when the rate cannot be divided by 20.
+    // Counted from the beginning, so that nothing adds up when the rate cannot be divided by 50.
     private fun end(bucket: Int) = (bucket + 1L) * rate / Waves.PER_SECOND * channels
     fun add(sample: Float) { sum += sample * sample; n++; if (++frames >= next) close() }
     /** The same for many at once. */

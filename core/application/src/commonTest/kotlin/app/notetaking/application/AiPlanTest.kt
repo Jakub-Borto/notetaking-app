@@ -35,17 +35,18 @@ class AiPlanTest {
 
 class WavesTest {
     @Test fun `REC-6 loudness becomes bars that show quiet lectures too`() {
-        // 11025 does not divide by 20: after ten minutes there must still be exactly 20 values per second.
-        val m = WaveMeter(11025, 1); repeat(11025 * 600) { m.add(if (it / 11025 % 2 == 0) .02f else 0f) }; val w = m.finish(); assertEquals(12_000, w.loudness.size)
+        // 11025 does not divide by 20: after ten minutes there must still be exactly 50 values per second.
+        val m = WaveMeter(11025, 1); repeat(11025 * 600) { m.add(if (it / 11025 % 2 == 0) .02f else 0f) }; val w = m.finish(); assertEquals(30_000, w.loudness.size)
         val b = w.bars(600); assertTrue(b[0] > .95f && b[1] < .05f && b[598] > .95f && b[599] < .05f, "Every second at its place, and a quiet voice still fills the height")
         // While only a part is known, the rest stays empty and nothing moves.
-        val half = Waves(w.loudness.copyOf(6000)).bars(600, 12_000); assertEquals(b[0], half[0], .02f); assertEquals(0f, half[400]); assertEquals(600, half.size)
+        val half = Waves(w.loudness.copyOf(15_000)).bars(600, 30_000); assertEquals(b[0], half[0], .02f); assertEquals(0f, half[400]); assertEquals(600, half.size)
         // One loud knock does not make everything else tiny.
-        val knock = Waves(ByteArray(4000) { if (it == 77) -1 else 90 }).bars(400); assertTrue(knock[200] > .9f); assertEquals(1f, knock[7])
+        val knock = Waves(ByteArray(4000) { if (it == 77) -1 else 90 }); knock.bars(400).let { assertTrue(it[200] > .9f); assertEquals(1f, it[7]) }
+        assertTrue(knock.height(300) > .9f && knock.height(77) == 1f, "Single values are measured alike"); assertEquals(0f, knock.height(-1)); assertEquals(0f, knock.height(4000)); assertTrue(w.height(10) > .9f && w.height(75) == 0f)
         for (x in listOf(Waves(ByteArray(0)), Waves(ByteArray(3)))) for (n in listOf(0, 1, 50)) assertTrue(x.bars(n).let { it.size == n && it.all { v -> v == 0f } })
         // Many at once give the same as one by one, however they are cut.
         val rnd = kotlin.random.Random(3); val all = ShortArray(40_000) { rnd.nextInt(-20000, 20000).toShort() }; val one = WaveMeter(11025, 2); for (v in all) one.add(v / 32768f); val many = WaveMeter(11025, 2); var at = 0; while (at < all.size) { val k = minOf(rnd.nextInt(1, 3000), all.size - at); many.add(all.copyOfRange(at, at + k), k); at += k }
         assertContentEquals(one.finish().loudness, many.finish().loudness)
-        val stereo = WaveMeter(48000, 2); repeat(96_000) { stereo.add(1f) }; assertEquals(20, stereo.finish().loudness.size)
+        val stereo = WaveMeter(48000, 2); repeat(96_000) { stereo.add(1f) }; assertEquals(50, stereo.finish().loudness.size)
     }
 }
