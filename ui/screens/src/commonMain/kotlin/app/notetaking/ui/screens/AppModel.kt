@@ -61,6 +61,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     /** Set by the screen, which knows the fonts. */
     var texts: ComposeTexts? = null
     val pictures = Pictures({ s.files }, { slides }, scope, s.workers) { errors.report(it, "An image could not be read.", "reading an image") }.also { p -> p.onReady = { f -> for (t in tabs.values) t.controller.pictureReady(f) } }
+    val waves = SoundWaves(this)
     /** What was copied inside the app. */
     var clip: Clip? = null
     var textSize = 430

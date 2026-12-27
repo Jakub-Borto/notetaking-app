@@ -158,7 +158,7 @@ private fun goBackDialog(m: AppModel): Unit = m.show { close ->
     }
 }
 
-private fun restartInto(m: AppModel, change: suspend () -> Unit) = m.run("The update could not be installed.", "installing an update") { if (m.s.audio?.recorder?.state?.value != null) m.toasts.show("Stop the recording first.") else if (m.saveEverything()) change() else m.toasts.show("Something is not saved yet. Please try again in a moment.") }
+private fun restartInto(m: AppModel, change: suspend () -> Unit) = m.run("The update could not be installed.", "installing an update") { if (m.saveEverything()) change() else m.toasts.show("Something is not saved yet. Please try again in a moment.") }
 
 /** Says once that an update worked (INST-9). Not after the first start, and not after going back to an older version. */
 suspend fun sayUpdated(m: AppModel) {

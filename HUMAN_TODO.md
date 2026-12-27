@@ -46,13 +46,13 @@ The finished files of version 0.9.0 are in the folder `builds/` on this computer
 - [x] Pen test 2. Result: "feels really good", also fast on a full page. Wishes: pressure even lighter and as a slider; the S Pen button stays an eraser until it was let go and the pen was lifted.
 - [x] Pen test 3. Found: a stroke sometimes disappears for a split second when the pen lifts.
 - [x] Pen test 4. Result: "works like a charm". The pen is decided.
-- [ ] **Pen in the final app:** write on the tablet for a few minutes, also with a recording running, and fill one page completely. Is it as good as in the last pen test?
+- [ ] **Pen in the final app:** write on the tablet for a few minutes and fill one page completely. Is it as good as in the last pen test?
 - [ ] After the next update: draw a line, hold still and keep moving. Hold a finger on the page and paste. Does "Paste" ever appear by itself while your hand rests on the page?
 - [x] First sync between tablet and laptop through OneDrive. Result (2026-12-27): "works like a charm".
-- [ ] Record something for a longer time on the tablet, with the screen off, and listen to it on the laptop after a sync. If Samsung stops the recording in the background: Settings, Apps, Notetaking App, Battery, "Unrestricted".
 - [x] Pair the devices: laptop, Settings, "Paired devices", "Pair new". Tablet, the same place, "Take a photo of the code". Then open the same note on both and write.
 - [x] Quick sync on a first real network. Result (2026-12-27): "nearly instant".
 - [ ] Quick sync on the other networks: at home, on a phone hotspot and on campus.
 - [ ] After the update to 0.11.0: add a PDF under "AI notes" and zoom in it with two fingers, import a PDF as pages, and drag the edge of a custom page until it snaps.
 - [ ] After the update to 0.12.0 on both devices: write on a whiteboard with the pen, throw it in every direction with a finger, zoom far out, and drag a folder between two others (hold it first on the tablet).
+- [ ] After the next update: open a long recording on both devices. How long do the sound waves take to appear, and does jumping feel right?
 - [x] Update from one version to the next on both devices. Result (2026-12-27, 0.9.0 to 0.9.1): both worked. Samsung's Auto Blocker has to be off while the tablet installs an update.

@@ -5,7 +5,7 @@ val system = System.getProperty("os.name").lowercase().let { if ("win" in it) "w
 kotlin {
     sourceSets {
         commonMain.dependencies { api(project(":core:application")) }
-        jvmMain.dependencies { for (l in listOf(libs.javafx.base, libs.javafx.graphics, libs.javafx.media)) { val m = l.get(); implementation("${m.module}:${m.version}:$system") } }
-        androidMain.dependencies { implementation(libs.androidx.core); implementation(libs.serialization.json) }
+        jvmMain.dependencies { implementation(libs.jna.platform); for (l in listOf(libs.javafx.base, libs.javafx.graphics, libs.javafx.media)) { val m = l.get(); implementation("${m.module}:${m.version}:$system") } }
+        androidMain.dependencies { implementation(libs.serialization.json) }
     }
 }

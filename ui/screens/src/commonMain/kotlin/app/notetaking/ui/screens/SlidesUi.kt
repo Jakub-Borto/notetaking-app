@@ -102,19 +102,6 @@ fun importPages(m: AppModel, tab: NoteTab) = m.run("The PDF could not be importe
     }
 }
 
-fun pdfDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
-    AppDialog(n.name, close, buttons = {
-        AppButton("Close", close)
-        AppButton("Read it", { close(); m.open(n) }, icon = Icons.FileText)
-        AppButton("New note with slides", { close(); m.create(n.name, { m.s.organizer.note(n.name, n.parent, PageType.Slide) }) { m.panels.pdf = n.id; m.panels.side = "slides"; m.go(Place.Note(it)) } })
-        AppButton("Write on it", { close(); writeOnPdf(m, n) }, kind = ButtonKind.Primary)
-    }) {
-        SlidePicture(m, n.file!!.hash, 0, Modifier.fillMaxWidth().height(220.dp))
-        Label("${plural(n.file!!.pages, "slide")}, ${size(n.file!!.size)}", color = Colors.Quiet)
-        Label("Just read it in a tab, write on every page, or choose single slides for a note.", color = Colors.Quiet, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified)
-    }
-}
-
 /** A slide as it looks, or its number while it is being drawn. */
 @Composable
 fun SlidePicture(m: AppModel, file: String, index: Int, modifier: Modifier) = BoxWithConstraints(modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFEAF0FB)), Alignment.Center) {
@@ -147,7 +134,10 @@ private fun next(m: AppModel, tab: NoteTab): Pair<NodeState, Int>? {
     return (s.index + 1 until n.file!!.pages).firstOrNull { it !in used }?.let { n to it }
 }
 fun nextSlideName(m: AppModel, tab: NoteTab) = next(m, tab)?.let { "slide ${it.second + 1}" } ?: "a page"
-fun addNextSlide(m: AppModel, tab: NoteTab, last: PageState) { val (n, i) = next(m, tab) ?: return pageTypeDialog(m, tab); addSlides(m, tab, n, listOf(i), tab.note.pages.value.size - 1) }
+fun addNextSlide(m: AppModel, tab: NoteTab, last: PageState) { val (n, i) = next(m, tab) ?: return pageTypeDialog(m, tab)
+    // After the pages of an imported PDF the next one looks like them, without space around it.
+    if (last.isFixed) { m.run("The page could not be added.", "adding a page of a PDF") { val path = m.s.files.path(n.file!!.hash) ?: return@run m.toasts.show("This PDF is still waiting for OneDrive."); val s = slideRef(n, i, m.s.pdf.pages(path)[i], last.slide!!.width); addPage(m, tab, PageType.Slide, s, rect = s.rect) }; return }
+    addSlides(m, tab, n, listOf(i), tab.note.pages.value.size - 1) }
 
 /** Each slide becomes a page of its own, in order, after page [after]. */
 fun addSlides(m: AppModel, tab: NoteTab, n: NodeState, indices: List<Int>, after: Int) = m.run("The slide could not be added.", "adding slides") {

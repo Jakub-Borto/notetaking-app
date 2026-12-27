@@ -4,7 +4,7 @@ Every screen against the ten points of SPEC section 16. "Test" names an automate
 
 | # | Point | How the app does it | Where it was checked |
 | --- | --- | --- | --- |
-| 1 | System status | The status line on every screen says where the work is, and pressing it shows details. The active tool is highlighted. A red sign with the time shows on every screen while recording. The circle shows what the eraser will take. | SAVE-3, REC-1 |
+| 1 | System status | The status line on every screen says where the work is, and pressing it shows details. The active tool is highlighted. The circle shows what the eraser will take. | SAVE-3 |
 | 2 | Real world | Folder, lecture, slide, note. Technical words only in the error pop-up and in "Keys and IDs", where Microsoft uses them too. | texts of all dialogs |
 | 3 | Control | Undo and redo for everything on pages, bin, version history. Every dialog has Cancel or Close, and Escape or Back does the same. Exports and downloads can be cancelled. | INK-8, BIN-2, SAVE-4, PDF-7 |
 | 4 | Consistency | The same screens, names and icons on both devices, because it is the same code. Windows shortcuts work as usual. | NAV-1, NAV-13 |

@@ -26,7 +26,7 @@ class PdfScreenTest {
     private fun TestApp.lecture(): Id { samples(); val id = named("Lecture 3: Eigenvalues").id; test.runOnIdle { model.go(Place.Inside(id)) }; test.waitForIdle(); return id }
     private fun TestApp.pdfTab() = model.pdfs.getValue((model.nav.place as Place.Pdf).id)
     private fun TestApp.keys(key: Key, ctrl: Boolean = false) { test.onNodeWithTag("window").performKeyInput { if (ctrl) keyDown(Key.CtrlLeft); pressKey(key); if (ctrl) keyUp(Key.CtrlLeft) }; test.waitForIdle() }
-    private fun TestApp.addAiPdf(f: File) { platform.picks = listOf(PickedFile("Summary.pdf", f.path)); press("Add PDF"); toast("AI notes added") }
+    private fun TestApp.addAiPdf(f: File) { platform.picks = listOf(PickedFile("Summary.pdf", f.path)); press("PDF", 1); toast("AI notes added") }
     private fun TestApp.drawn(page: Int) = until("page ${page + 1} drawn") { model.pictures.ready(library.all.getValue(pdfTab().id).file!!.hash, page) != null }
 
     @Test fun `AI-6 PDF-11 AI notes are a PDF that opens in a tab, and the file stays as it is`() = appTest {
@@ -67,7 +67,7 @@ class PdfScreenTest {
     }
 
     @Test fun `PDF-11 pages of different sizes, the slides of a lecture, and Back`() = appTest {
-        lecture(); platform.picks = listOf(PickedFile("Slides.pdf", pdf(254 to 143, 210 to 297, 100 to 100).path)); press("PDF"); press("Choose a PDF"); toast("PDF imported"); pressTag("row-Slides"); press("Read it"); sees("Page 1 of 3"); val t = pdfTab()
+        lecture(); platform.picks = listOf(PickedFile("Slides.pdf", pdf(254 to 143, 210 to 297, 100 to 100).path)); press("PDF"); press("Choose a PDF"); toast("PDF imported"); pressTag("row-Slides"); sees("Page 1 of 3"); val t = pdfTab()
         val (a, b, c) = (0..2).map(t::place); assertEquals(254f / 100, a.width / c.width, .02f, "Every page in proportion to the others"); assertEquals(a.center.x, c.center.x, 1f); assertTrue(a.bottom < b.top && b.bottom < c.top); drawn(0); picture("pdf-mixed")
         // Deleted while it is open: the tab goes too.
         runBlocking { services.organizer.delete(t.id) }; until("left") { model.nav.place !is Place.Pdf && model.nav.tabs.isEmpty() && model.pdfs.isEmpty() }
@@ -79,7 +79,7 @@ class PdfScreenTest {
         val part = File(folder, "arriving").apply { writeBytes(f.readBytes()) }; assertTrue(runBlocking { services.files.accept(part.path, ref.hash) }); test.runOnIdle { model.fileArrived(ref.hash) }; sees("Page 1 of 2"); drawn(0)
     }
 
-    @Test fun `PDF-10 AI-6 a damaged PDF gives a message and adds nothing`() = appTest { val l = lecture(); platform.picks = listOf(PickedFile("x.pdf", File.createTempFile("broken", ".pdf").apply { writeText("%PDF-1.4 no") }.path)); press("Add PDF"); toast("This PDF is damaged"); assertTrue(library.children(l, NodeType.AiNote).isEmpty()) }
+    @Test fun `PDF-10 AI-6 a damaged PDF gives a message and adds nothing`() = appTest { val l = lecture(); platform.picks = listOf(PickedFile("x.pdf", File.createTempFile("broken", ".pdf").apply { writeText("%PDF-1.4 no") }.path)); press("PDF", 1); toast("This PDF is damaged"); assertTrue(library.children(l, NodeType.AiNote).isEmpty()) }
 
     @Test fun `PDF-12 a PDF becomes pages that fit to the other pages, and one undo takes them back`() = appTest {
         val id = runBlocking { services.organizer.note("Mine", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); val f = pdf(254 to 143, 100 to 200); platform.picks = listOf(PickedFile("Exercise.pdf", f.path))
@@ -88,6 +88,8 @@ class PdfScreenTest {
         for (p in listOf(b, c)) { assertEquals(21000, p.rect.width, "As wide as the page before"); assertEquals(p.slide!!.rect, p.rect, "Nothing around it") }
         assertEquals(21000 * 143 / 254, b.rect.height, 25); assertEquals(42000, c.rect.height, 60); assertEquals(listOf(0, 1), listOf(b, c).map { it.slide!!.index }); until("there") { tab.controller.currentPage == 1 }
         until("drawn") { model.pictures.slide(b.slide!!, 0.03) != null }; settled(); draw(1, 3000 to 3000, 9000 to 5000, button = MouseButton.Primary); press("Black pen"); draw(1, 3000 to 4000, 9000 to 6000); until("written on it") { objects(1).size == 1 }; settled(); picture("pdf-pages")
+        // Its size was chosen once and stays: nothing to drag, and no other type.
+        assertEquals(0, test.onAllNodes(hasContentDescription("edge of the page", substring = true)).fetchSemanticsNodes().size); press("More"); press("Change page type"); toast("Pages of a PDF keep their size.")
         press("Undo"); press("Undo"); until("gone in one step") { tab.note.pages.value.size == 1 }; press("Redo"); until("again") { tab.note.pages.value.size == 3 }
     }
 
@@ -100,6 +102,13 @@ class PdfScreenTest {
         test.runOnIdle { addPage(model, tab, PageType.Custom, rect = IntRect(-1000, 0, 15000, 9000)) }; until("custom") { tab.note.pages.value.size == 4 }; import(); until("fits") { tab.note.pages.value.size == 5 }; assertEquals(16000, tab.note.pages.value[4].rect.width)
         // Cancelled: nothing at all is imported.
         val files = library.all.size; test.runOnIdle { importPages(model, tab) }; sees("Add 1 page from “A”"); press("Cancel"); assertEquals(files, library.all.size)
+    }
+
+    @Test fun `PAGE-8 PDF-12 a custom page begins as A4 also after a changed one, and the next PDF page looks like the others`() = appTest {
+        val id = runBlocking { services.organizer.note("Mine", null, PageType.Custom) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); test.runOnIdle { tab.controller.startResize(tab.note.pages.value[0], "se"); tab.controller.resizeBy(-8000, -9000, false); tab.controller.endResize() }; until("smaller") { tab.note.pages.value[0].rect.width == 13000 }
+        test.runOnIdle { addNextPage(model, tab) }; until("next") { tab.note.pages.value.size == 2 }; assertEquals(IntRect(0, 0, 21000, 29700), tab.note.pages.value[1].rect); assertEquals(PageType.Custom, tab.note.pages.value[1].type)
+        platform.picks = listOf(PickedFile("A.pdf", pdf(100 to 150, 100 to 100).path)); test.runOnIdle { importPages(model, tab) }; press("Add 2 pages"); until("four") { tab.note.pages.value.size == 4 }; test.runOnIdle { deletePage(model, tab, tab.note.pages.value[3]) }; until("three") { tab.note.pages.value.size == 3 }
+        test.runOnIdle { addNextPage(model, tab) }; until("the second page of the PDF again") { tab.note.pages.value.size == 4 }; tab.note.pages.value[3].let { assertEquals(1, it.slide!!.index); assertTrue(it.isFixed); assertEquals(21000, it.rect.width) }
     }
 
     private fun assertEquals(want: Int, got: Int, tolerance: Int) = assertTrue(abs(want - got) <= tolerance, "$got instead of $want")
@@ -139,9 +148,26 @@ class PdfScreenTest {
         val id = runBlocking { services.organizer.note("Long", null, PageType.Endless) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); test.runOnIdle { addPage(model, tab, PageType.A4) }; until("two") { tab.note.pages.value.size == 2 }; val p = tab.note.pages.value[0].id; val c = tab.controller; fun height() = tab.note.pages.value[0].rect.height
         test.runOnIdle { c.showPage(0); c.panBy(0f, (-20000 * c.view.scale).toFloat()) }; settled(); val b = test.onNodeWithTag("longer-$p").fetchSemanticsNode().boundsInRoot; picture("endless-plus")
         assertTrue(b.width > 400 && b.height in 44f..60f, "Wide but low: $b"); assertTrue(b.bottom <= screen(0, 0, 29700).y + test.onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot.top, "On its own page, not on the next one"); val top = screen(0, 0, 0)
-        press("Make this page longer"); until("longer") { height() == 2 * 29700 }; assertEquals(top, screen(0, 0, 0), "What was on the screen stays there"); assertEquals(PageType.Endless, tab.note.pages.value[0].type); press("Undo"); until("as before") { height() == 29700 }; press("Redo"); until("longer again") { height() == 2 * 29700 }
+        press("Make this page longer"); until("longer") { height() == 29700 * 3 / 2 }; assertEquals(top, screen(0, 0, 0), "What was on the screen stays there"); assertEquals(PageType.Endless, tab.note.pages.value[0].type); press("Undo"); until("as before") { height() == 29700 }; press("Redo"); until("longer again") { height() == 29700 * 3 / 2 }
         // Only endless pages have it.
         test.runOnIdle { c.showPage(1) }; settled(); assertEquals(0, test.onAllNodesWithTag("longer-${tab.note.pages.value[1].id}").fetchSemanticsNodes().size)
+    }
+
+    @Test fun `PAGE-3 the squares for resizing are small and equally large at every zoom, on custom pages and on slides`() = appTest {
+        for (type in listOf(PageType.Custom, PageType.Slide)) {
+        val id = runBlocking { services.organizer.note("Mine $type", null, type) }; test.runOnIdle { model.go(Place.Note(id)) }
+        if (type == PageType.Slide) { sees("No pages yet"); platform.picks = listOf(PickedFile("S.pdf", pdf(254 to 143).path)); test.runOnIdle { importPdf(model) }; press("Choose a PDF"); press("Add slide 1"); until("slide") { tab.note.pages.value.size == 1 }; test.runOnIdle { model.panels.side = null } }
+        settled()
+        val p = tab.note.pages.value[0].id; val c = tab.controller; val sizes = ArrayList<Int>()
+        for (zoom in listOf(1f, 2.5f, .3f, .4f)) {
+            // The corner stays where it is while zooming.
+            fun corner() = test.onNodeWithTag("handle-nw-$p").fetchSemanticsNode().boundsInRoot.center
+            test.runOnIdle { val o = c.layout.pages[0]; c.zoomBy(zoom, c.originX(o) + (o.page.rect.x0 * c.view.scale).toFloat(), c.originY(o) + (o.page.rect.y0 * c.view.scale).toFloat()) }; settled(); val at = corner(); val shot = test.onNodeWithTag("window").captureToImage().toPixelMap(); val b = app.notetaking.ui.design.Colors.Handle
+            fun blue(x: Int, y: Int) = shot[x, y].let { abs(it.red - b.red) + abs(it.green - b.green) + abs(it.blue - b.blue) < .3f }
+            val x = at.x.toInt(); val y = at.y.toInt(); val wide = (-30..30).filter { blue(x + it, y) }; sizes += wide.last() - wide.first() + 1; picture("handles-$type-$zoom"); assertTrue(test.onNodeWithTag("handle-nw-$p").fetchSemanticsNode().boundsInRoot.width >= 44, "Easy to take hold of")
+        }
+        assertTrue(sizes.all { it in 7..11 }, "$sizes pixels"); assertTrue(sizes.max() - sizes.min() <= 1, "$sizes")
+        }
     }
 
     @Test fun `PAGE-2 an endless page has no lines across it`() = appTest {

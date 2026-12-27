@@ -76,7 +76,7 @@ class NotesApp : Application() {
             else OneDriveAccount(secrets, { HttpClient(OkHttp) }, Dispatchers.IO, redirectAddress(this@NotesApp), { TabletAccount(this@NotesApp, it) { platform.current } }) }
         val version = packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
         lateinit var m: AppModel
-        val audio = TabletAudio(this, File(filesDir, "recordings"), platform::allowMicrophone) { errors.report(it, "Something about the recording did not work.", "recording", "What was recorded so far is saved.") }
+        val audio = TabletAudio(File(filesDir, "recordings")) { errors.report(it, "An interrupted recording could not be packed.", "saving an interrupted recording", "The recording itself is kept.") }
         val updates = BuildConfig.UPDATES.takeIf { it.isNotEmpty() }?.let { url ->
             val installer = ApkInstaller(this, { platform.current }) { files.updateBackup(opened.store, "before-update") }
             Updater(version, BuildConfig.VERSION_CODE, url, { HttpClient(OkHttp) }, File(cacheDir, "updates"), installer, UpdateVerifier.OWN, Dispatchers.IO, tasks, { errors.report(it, "The update could not be downloaded.", "looking for updates", "The app keeps working as before.") }).also { it.start() }

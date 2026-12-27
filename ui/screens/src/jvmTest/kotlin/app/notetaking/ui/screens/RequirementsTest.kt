@@ -101,10 +101,10 @@ class RequirementsTest {
         test.runOnIdle { model.go(app.notetaking.application.Place.Note(n)) }; settled(); assertEquals("Slide 12, waiting for OneDrive", model.pictures.slideText(slide)); assertEquals(1, objects().size); picture("slide-missing")
     }
 
-    @Test fun `REC-4 REC-5 no transcripts, and every stroke knows when it was written`() = appTest {
+    @Test fun `REC-1 REC-4 REC-5 no recording, no transcripts, and every stroke knows when it was written`() = appTest {
         samples(); note("To do"); press("Black pen"); val t = System.currentTimeMillis(); draw(0, 3000 to 14300, 9000 to 14400); settled(); assertTrue(objects().maxOf { it.content?.ink?.writtenMs ?: 0 } in t - 1000..System.currentTimeMillis()); assertTrue(sources().none { "SpeechRecognizer" in it.readText() })
-        // 64 kbit/s are 28.8 MB per hour.
-        assertTrue("setAudioEncodingBitRate(64_000)" in File(root, "data/recording/src/androidMain/kotlin/app/notetaking/data/recording/TabletRecorder.kt").readText())
+        // Neither the permission nor the code for the microphone is left.
+        assertTrue(File(root, "app").walk().filter { it.name == "AndroidManifest.xml" && "build" !in it.path.split(File.separator) }.none { "RECORD_AUDIO" in it.readText() || "microphone" in it.readText() }); assertTrue(sources().none { "MediaRecorder" in it.readText() })
     }
 
     @Test fun `INST-3 INST-4 INST-8 private storage, own development builds, and releases only from a tag`() {

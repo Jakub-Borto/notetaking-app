@@ -44,7 +44,7 @@ class SlidesTest {
     }
 
     @Test fun `PDF-6 writing on a whole PDF gives one page per PDF page in its own size`() = appTest {
-        lecture(); import(pdf(4, portrait = true)); pressTag("row-Slides"); press("Write on it"); until("note") { model.nav.place is Place.Note && tab.note.pages.value.size == 4 }; val r = tab.note.pages.value[0].rect; assertTrue(abs(r.width - 21000) < 20 && abs(r.height - 29700) < 20, "$r"); assertEquals(r, tab.note.pages.value[0].slide!!.rect)
+        platform.picks = listOf(PickedFile("Slides.pdf", pdf(4, portrait = true).path)); press("New"); press("Import a PDF"); press("Choose a PDF"); until("note") { model.nav.place is Place.Note && tab.note.pages.value.size == 4 }; val r = tab.note.pages.value[0].rect; assertTrue(abs(r.width - 21000) < 20 && abs(r.height - 29700) < 20, "$r"); assertEquals(r, tab.note.pages.value[0].slide!!.rect)
     }
 
     @Test fun `PDF-2 PDF-4 outside a lecture the panel asks for a PDF, and several PDFs can be chosen from`() = appTest {

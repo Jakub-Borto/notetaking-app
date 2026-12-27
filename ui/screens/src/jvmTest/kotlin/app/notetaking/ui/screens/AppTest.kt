@@ -53,8 +53,9 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: 
     val errors = ErrorCenter(AppInfo("1.0.0", "1", "Test", "Test"), FileReportStore(File(folder, "errors")), nowMs = System::currentTimeMillis, formatTime = ::formatLocalTime, newId = { newId().take(8) }, lock = JvmLock())
     val store = StoreFiles(File(folder, "notes"), ::JdbcConnections, writing, reading, System::currentTimeMillis).open().store
     val platform = FakePlatform(tablet)
-    val services = Services(store, Prefs(store), errors, platform, platform, { System.currentTimeMillis() + ahead }, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, workers = Dispatchers.Default, workerCount = 4, sync = sync, updates = updates, placeWarning = warning, audio = audio, packer = app.notetaking.data.files.FilePacker(folder, Dispatchers.IO), quick = quick, notesFolder = File(folder, "notes").path)
+    val services = Services(store, Prefs(store), errors, platform, platform, { System.currentTimeMillis() + ahead }, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, app.notetaking.data.files.FolderCache(File(folder, "cache"), Dispatchers.IO), workers = Dispatchers.Default, workerCount = 4, sync = sync, updates = updates, placeWarning = warning, audio = audio, packer = app.notetaking.data.files.FilePacker(folder, Dispatchers.IO), quick = quick, notesFolder = File(folder, "notes").path)
     lateinit var model: AppModel
+    val cache get() = services.cache
     val library get() = store.library.value
     fun named(name: String) = library.all.values.first { it.name == name }
 

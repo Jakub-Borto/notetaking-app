@@ -1,5 +1,6 @@
 package app.notetaking.ui.screens
 
+import androidx.compose.ui.test.*
 import app.notetaking.application.*
 import app.notetaking.domain.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,15 +12,15 @@ import kotlin.test.*
 class FakeAudio(private val folder: File) : Audio {
     class P : AudioPlayer { override val state = MutableStateFlow(PlayState(false, 0, 2_700_000)); var closed = false; private fun set(playing: Boolean = state.value.playing, at: Long = state.value.positionMs, speed: Float = state.value.speed) { state.value = PlayState(playing, at, 2_700_000, speed) }
         override fun play() = set(true); override fun pause() = set(false); override fun seek(ms: Long) = set(at = ms); override fun speed(factor: Float) = set(speed = factor); override fun close() { closed = true } }
-    var player: P? = null; var allowed = true; var left = emptyList<Recorded>(); val forgotten = ArrayList<String>()
+    var player: P? = null; var found = emptyList<Recorded>(); var asked = 0; var wavesFail = false; val forgotten = ArrayList<String>()
     override suspend fun duration(path: String, extension: String) = if (extension == "ogg") throw app.notetaking.application.errors.ExpectedProblem("Windows can’t play this") else 3_120_000L
     override suspend fun player(path: String, extension: String) = P().also { player = it }
-    override val recorder = object : Recorder {
-        override val state = MutableStateFlow<RecordingState?>(null)
-        override suspend fun start(lecture: Id, name: String): Boolean { if (allowed) state.value = RecordingState(lecture, name, System.currentTimeMillis() - 12_000); return allowed }
-        override suspend fun stop(): Recorded { val s = state.value!!; state.value = null; return Recorded("k", s.name, s.lecture, File(folder, "rec").apply { writeText("sound") }.path, "m4a", 60_000) }
-        override suspend fun unfinished() = left; override suspend fun forget(r: Recorded) { forgotten += r.key }
+    /** First the beginning, then everything: three minutes of silence, then louder and louder. */
+    override suspend fun waves(path: String, extension: String, part: (Waves) -> Unit): Waves {
+        asked++; if (wavesFail) throw app.notetaking.application.errors.ExpectedProblem("The sound waves of this recording can’t be shown.")
+        val all = ByteArray(54_000) { i -> if (i < 3600) 0 else (60 + 180 * i / 54_000 - i / 400 % 3 * 25).toByte() }; part(Waves(all.copyOf(10_000))); kotlinx.coroutines.delay(50); return Waves(all)
     }
+    override val left = object : LeftRecordings { override suspend fun unfinished() = found; override suspend fun forget(r: Recorded) { forgotten += r.key } }
 }
 
 class LectureToolsTest {
@@ -27,21 +28,35 @@ class LectureToolsTest {
     @AfterTest fun clean() { folder.deleteRecursively() }
     private fun TestApp.lecture() { samples(); test.runOnIdle { model.go(app.notetaking.application.Place.Inside(named("Lecture 3: Eigenvalues").id)) }; test.waitForIdle() }
 
-    @Test fun `REC-1 recording continues while writing, with a sign on every screen`() = appTest(tablet = true, audio = audio) {
-        lecture(); audio.allowed = false; press("Record"); toast("may not use the microphone"); audio.allowed = true; press("Record"); sees("Recording…"); sees("00:1", true); picture("recording"); press("Keep writing")
-        press("row-Eigenvalues".removePrefix("row-")); settled(); draw(0, 3000 to 9000, 6000 to 9500); settled(); until("the sign") { test.onAllNodesWithTagCount("recording") == 1 }; press("Home"); assertEquals(1, test.onAllNodesWithTagCount("recording"))
-        pressTag("recording"); press("Stop and save"); toast("Recording saved"); until("in the lecture") { library.children(named("Lecture 3: Eigenvalues").id, NodeType.Recording).size == 1 }; assertEquals(60_000, named("Recording 1").file!!.durationMs); assertEquals(listOf("k"), audio.forgotten); assertEquals(0, test.onAllNodesWithTagCount("recording"))
+    @Test fun `REC-2 a recording that an older version could not finish still comes into its lecture`() = appTest(tablet = true, audio = audio) {
+        samples(); File(folder, "old").writeText("half"); audio.found = listOf(Recorded("old", "Recording 1", named("Lecture 2: Matrices").id, File(folder, "old").path, "m4a", 5000)); model.run("x", "y") { rescueRecordings(model) }; toast("was interrupted was saved"); until("saved") { library.children(named("Lecture 2: Matrices").id, NodeType.Recording).size == 1 }; assertEquals(listOf("old"), audio.forgotten)
     }
 
-    @Test fun `REC-2 a recording that was interrupted is saved at the next start`() = appTest(tablet = true, audio = audio) {
-        samples(); File(folder, "old").writeText("half"); audio.left = listOf(Recorded("old", "Recording 1", named("Lecture 2: Matrices").id, File(folder, "old").path, "m4a", 5000)); model.run("x", "y") { rescueRecordings(model) }; toast("was interrupted was saved"); until("saved") { library.children(named("Lecture 2: Matrices").id, NodeType.Recording).size == 1 }; assertEquals(listOf("old"), audio.forgotten)
-    }
+    private fun TestApp.recording() { lecture(); assertEquals(0, test.onAllNodesWithText("Record").fetchSemanticsNodes().size, "The app does not record"); platform.picks = listOf(PickedFile("Lecture recording.mp3", File(folder, "a").apply { writeText("abc") }.path)); press("Import"); toast("Recording imported"); press("Lecture recording") }
 
     @Test fun `REC-3 importing and playing with seeking and speed`() = appTest(audio = audio) {
-        lecture(); platform.picks = listOf(PickedFile("Lecture recording.mp3", File(folder, "a").apply { writeText("abc") }.path)); press("Import"); toast("Recording imported"); press("Lecture recording"); sees("00:00 / 45:00"); press("Play"); until("plays") { audio.player!!.state.value.playing }
-        press("Forward 10 seconds"); sees("00:10 / 45:00"); press("1.5×"); assertEquals(1.5f, audio.player!!.state.value.speed); picture("play"); press("Close"); until("closed") { audio.player!!.closed }
-        platform.picks = listOf(PickedFile("x.ogg", File(folder, "a").path)); press("Import"); toast("Windows can’t play this")
+        recording(); sees("00:00"); sees("45:00"); val p = audio.player!!; press("Play"); until("plays") { p.state.value.playing }; press("Pause"); until("pauses") { !p.state.value.playing }
+        press("Forward 10 seconds"); sees("00:10"); press("Forward 10 seconds"); sees("00:20"); press("Back 10 seconds"); sees("00:10"); press("Back 10 seconds"); press("Back 10 seconds"); sees("00:00"); assertEquals(0, p.state.value.positionMs)
+        for ((name, speed) in listOf("0.5×" to .5f, "1.75×" to 1.75f, "2×" to 2f, "1×" to 1f)) { press(name); assertEquals(speed, p.state.value.speed) }
+        // The keyboard, like in a video.
+        test.onNodeWithTag("timeline").requestFocus(); fun key(k: androidx.compose.ui.input.key.Key) { test.onNodeWithTag("window").performKeyInput { pressKey(k) }; test.waitForIdle() }
+        key(androidx.compose.ui.input.key.Key.Spacebar); until("space plays") { p.state.value.playing }; key(androidx.compose.ui.input.key.Key.DirectionRight); until("right") { p.state.value.positionMs == 10_000L }; key(androidx.compose.ui.input.key.Key.DirectionLeft); until("left") { p.state.value.positionMs == 0L }
+        press("Close"); until("closed") { p.closed }; platform.picks = listOf(PickedFile("x.ogg", File(folder, "a").path)); press("Import"); toast("Windows can’t play this")
     }
+
+    @Test fun `REC-6 the sound waves are the timeline`() = appTest(audio = audio) {
+        recording(); val p = audio.player!!; val one = model.waves.of(named("Lecture recording").file!!, ""); until("calculated") { one.isDone }; test.waitForIdle(); val b = test.onNodeWithTag("timeline").fetchSemanticsNode().boundsInRoot; assertTrue(b.width > 700)
+        // Pressing goes there. Dragging shows the time and goes there on letting go.
+        test.onNodeWithTag("timeline").performMouseInput { click(androidx.compose.ui.geometry.Offset(b.width / 2, 80f)) }; until("the middle") { kotlin.math.abs(p.state.value.positionMs - 1_350_000) < 3000 }
+        test.onNodeWithTag("timeline").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(b.width / 2, 80f)); press(); moveTo(androidx.compose.ui.geometry.Offset(b.width * .6f, 80f)); moveTo(androidx.compose.ui.geometry.Offset(b.width * .75f, 80f)) }; test.waitForIdle(); sees("33:45"); assertTrue(p.state.value.positionMs < 1_400_000, "Not before letting go"); picture("player")
+        test.onNodeWithTag("timeline").performMouseInput { release() }; until("three quarters") { kotlin.math.abs(p.state.value.positionMs - 2_025_000) < 3000 }; test.onNodeWithTag("timeline").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(b.width + 200, -100f)); exit() }
+        // Far outside of it only the ends are reached.
+        test.onNodeWithTag("timeline").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(50f, 80f)); press(); moveTo(androidx.compose.ui.geometry.Offset(-300f, 80f)); release() }; until("the beginning") { p.state.value.positionMs == 0L }
+        // Calculated once, also after the app was closed.
+        press("Close"); press("Lecture recording"); sees("45:00"); assertEquals(1, audio.asked); assertNotNull(runBlocking { cache.get("waves1-${named("Lecture recording").file!!.hash}") })
+    }
+
+    @Test fun `REC-6 a recording whose sound cannot be read still plays`() = appTest(tablet = true, audio = audio) { audio.wavesFail = true; recording(); sees("The sound waves of this recording can’t be shown."); press("Play"); until("plays") { audio.player!!.state.value.playing }; press("Forward 10 seconds"); sees("00:10"); picture("player-tablet") }
 
     private val answer = """
         # Eigenvalues in **simple** words

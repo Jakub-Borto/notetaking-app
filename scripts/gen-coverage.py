@@ -18,7 +18,7 @@ HAND = {
     "NAV-12": "Labels under a hovering S Pen: `scripts/try_menus.py`",
     "QS-1": "Finding each other in a real Wi-Fi: HUMAN_TODO.md",
     "QS-8": "University Wi-Fi: HUMAN_TODO.md",
-    "REC-1": "Screen off: `scripts/try_recording.py`. A whole lecture on the tablet: HUMAN_TODO.md",
+    "REC-1": "`scripts/try_player.py` checks that the installed app has no permission for the microphone",
     "SYNC-1": "The real OneDrive: HUMAN_TODO.md", "SET-2": "The real sign-in: HUMAN_TODO.md",
     "INST-3": "Installing on the tablet: HUMAN_TODO.md", "INST-4": "The first release on GitHub: HUMAN_TODO.md", "INST-6": "`scripts/try_update.py` and `scripts/try_update_tablet.py`",
     "PERF-1": "Measured with `scripts/measure_tablet.py`, see docs/performance.md. The real tablet: HUMAN_TODO.md",

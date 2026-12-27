@@ -19,49 +19,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
-private fun timer(ms: Long): String { val s = ms / 1000; fun two(n: Long) = n.toString().padStart(2, '0')
-    val hours = if (s >= 3600) "${s / 3600}:" else ""; return "$hours${two(s / 60 % 60)}:${two(s % 60)}" }
+// ---- recordings (REC-3)
 
-// ---- recording (REC-1)
-
-fun recordDialog(m: AppModel, n: NodeState) {
-    val r = m.s.audio?.recorder ?: return
-    if (r.state.value != null) return recordingDialog(m)
-    m.run("The recording could not be started.", "starting a recording") {
-        val name = "Recording ${m.library.children(n.id, NodeType.Recording).size + 1}"
-        if (r.start(n.id, name)) recordingDialog(m) else throw ExpectedProblem("The app may not use the microphone. Allow it in Android’s settings for this app.")
-    }
-}
-
-fun recordingDialog(m: AppModel): Unit = m.show { close ->
-    val state = m.s.audio?.recorder?.state?.collectAsState()?.value
-    // Stopped from somewhere else.
-    if (state == null) { LaunchedEffect(Unit) { close() }; return@show }
-    AppDialog("Recording…", close, buttons = { AppButton("Keep writing", close); AppButton("Stop and save", { close(); stopRecording(m) }, icon = Icons.Square, kind = ButtonKind.Primary) }) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Icon(Icons.Mic, 34.dp, Colors.Bad); Label(elapsed(m, state), size = 34.sp, weight = FontWeight.Bold) }
-        Label(if (state.silenced) "Another app is using the microphone. Nothing is being recorded until it stops." else "Saved continuously. You can keep writing while it records.", Modifier.fillMaxWidth(), color = if (state.silenced) Colors.Text else Colors.Quiet, align = androidx.compose.ui.text.style.TextAlign.Center)
-        Quiet("“${state.name}” in “${m.library.all[state.lecture]?.name.orEmpty()}”", Modifier.fillMaxWidth(), maxLines = 2)
-    }
-}
-
-@Composable
-private fun elapsed(m: AppModel, r: RecordingState): String { var now by remember { mutableLongStateOf(m.s.nowMs()) }; LaunchedEffect(r.startedMs) { while (true) { now = m.s.nowMs(); delay(500) } }; return timer((now - r.startedMs).coerceAtLeast(0)) }
-
-/** On every screen while something is recorded, next to the status. */
-@Composable
-fun RecordingSign(m: AppModel) {
-    val r = m.s.audio?.recorder?.state?.collectAsState()?.value ?: return
-    Pressable({ recordingDialog(m) }, Modifier.heightIn(min = 40.dp).testTag("recording"), "Recording. Press to stop", hover = Colors.Hover) {
-        Row(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Icon(if (r.silenced) Icons.TriangleAlert else Icons.Mic, 19.dp, Colors.Bad); Label(elapsed(m, r), size = 14.sp, weight = FontWeight.Bold) }
-    }
-}
-
-fun stopRecording(m: AppModel) = m.run("The recording could not be saved.", "saving a recording") {
-    val r = m.s.audio!!.recorder!!; m.toasts.show("Saving the recording…"); saveRecording(r.stop(), r, m.s.files, m.s.organizer); m.toasts.show("Recording saved")
-}
-
-/** After a crash or an empty battery, what was recorded until then appears in its lecture (REC-2). */
-suspend fun rescueRecordings(m: AppModel) { val r = m.s.audio?.recorder ?: return; val left = r.unfinished(); for (x in left) saveRecording(x, r, m.s.files, m.s.organizer); if (left.isNotEmpty()) m.toasts.show("A recording that was interrupted was saved in its lecture.") }
+/** What the app recorded before version 0.13 and could not finish appears in its lecture (REC-2). */
+suspend fun rescueRecordings(m: AppModel) { val r = m.s.audio?.left ?: return; val left = r.unfinished(); for (x in left) saveRecording(x, r, m.s.files, m.s.organizer); if (left.isNotEmpty()) m.toasts.show("A recording that was interrupted was saved in its lecture.") }
 
 fun importRecording(m: AppModel, n: NodeState) = m.run("The recording could not be imported.", "importing a recording") {
     val audio = m.s.audio ?: return@run; val picked = m.s.platform.pick(Pick.Audio, true); if (picked.isEmpty()) return@run
@@ -71,28 +32,6 @@ fun importRecording(m: AppModel, n: NodeState) = m.run("The recording could not 
         m.s.organizer.file(NodeType.Recording, f.name.substringBeforeLast('.').ifBlank { "Recording" }, n.id, m.s.files.add(f.path, ext).copy(durationMs = ms))
     }
     m.toasts.show(if (picked.size == 1) "Recording imported" else "${picked.size} recordings imported")
-}
-
-fun playDialog(m: AppModel, n: NodeState) = m.run("The recording could not be opened.", "opening a recording") {
-    val audio = m.s.audio ?: return@run; val f = n.file ?: return@run
-    val path = m.s.files.path(f.hash) ?: throw ExpectedProblem("This recording is still waiting for OneDrive.")
-    val p = audio.player(path, f.extension)
-    m.show { close ->
-        DisposableEffect(p) { onDispose { p.close() } }
-        val s by p.state.collectAsState(); var drag by remember { mutableStateOf<Float?>(null) }; val length = s.durationMs.coerceAtLeast(1)
-        AppDialog(n.name, close, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                IconButton(Icons.Undo2, "Back 10 seconds", { p.seek((s.positionMs - 10_000).coerceAtLeast(0)) }, color = Colors.Text)
-                IconButton(if (s.playing) Icons.Pause else Icons.Play, if (s.playing) "Pause" else "Play", { if (s.playing) p.pause() else p.play() }, Modifier.size(52.dp), 28.dp, Colors.Highlight)
-                IconButton(Icons.Redo2, "Forward 10 seconds", { p.seek((s.positionMs + 10_000).coerceAtMost(length)) }, color = Colors.Text)
-                Spacer(Modifier.weight(1f)); Label("${timer(drag?.let { (it * length).toLong() } ?: s.positionMs)} / ${timer(s.durationMs)}", color = Colors.Quiet)
-            }
-            Slider(drag ?: (s.positionMs.toFloat() / length).coerceIn(0f, 1f), { drag = it }, "Position", Modifier.fillMaxWidth())
-            // The jump happens when the finger rests, not at every step of the way.
-            LaunchedEffect(drag) { val d = drag ?: return@LaunchedEffect; delay(150); p.seek((d * length).toLong()); delay(250); drag = null }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Label("Speed"); Segments(listOf(.75f, 1f, 1.25f, 1.5f, 2f).map { it to "${if (it % 1 == 0f) it.toInt().toString() else it.toString()}×" }, s.speed, p::speed, Modifier.weight(1f)) }
-        }
-    }
 }
 
 // ---- AI notes (AI-6)
@@ -188,7 +127,7 @@ private fun aiReadyDialog(m: AppModel, prompt: String?, made: ForAi): Unit = m.s
         AppButton("Done", close, kind = ButtonKind.Primary)
     }) {
         if (made.files.isNotEmpty()) Label(if (m.s.platform.isTablet) "The share menu opens with ${plural(made.files.size, "file")}." else "The folder with your files opens: ${plural(made.files.size, "file")}, and all of them again as one zip.", lineHeight = 24.sp)
-        val steps = listOfNotNull(if (prompt != null) "Paste the prompt into Claude" else null, if (made.files.isNotEmpty()) "Add the files" else null, "Save Claude’s answer as a PDF, come back and press “Add PDF” under “AI notes”")
+        val steps = listOfNotNull(if (prompt != null) "Paste the prompt into Claude" else null, if (made.files.isNotEmpty()) "Add the files" else null, "Save Claude’s answer as a PDF, come back and press “PDF” under “AI notes”")
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { steps.forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
         if (made.files.size > AiPlan.MAX_FILES) Quiet("Claude takes at most 20 files in one chat, and these are ${made.files.size}. Send the rest in a second chat.", maxLines = 3)
         if (made.missing.isNotEmpty()) Quiet("Not included, because they are still waiting for OneDrive: ${made.missing.joinToString()}", maxLines = 4)

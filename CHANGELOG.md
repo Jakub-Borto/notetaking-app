@@ -2,6 +2,16 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## Next
+
+- Recordings have a proper player: real sound waves as the timeline that you can press and drag, 10 seconds back and forward, and speeds from 0.5 to 2.
+- The app no longer records by itself. All your recordings stay, and you can still import them.
+- The plus button of endless pages adds as much as writing near the end does.
+- Pages of an imported PDF keep the size you chose.
+- A new custom page always begins as A4.
+- The blue squares for resizing a page are only half as large, and look the same at every zoom.
+- Slides open for reading right away, like AI notes. To write on them, add them to a note.
+
 ## 0.12.0
 
 Install this on both devices before you use a whiteboard. On the tablet, turn off Samsung's Auto Blocker before you install it, and turn it on again afterwards.

@@ -35,17 +35,7 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
     private var pictures: ActivityResultLauncher<PickVisualMediaRequest>? = null
     private var camera: ActivityResultLauncher<Uri>? = null
 
-    private var permission: ActivityResultLauncher<Array<String>>? = null; private var answered: CompletableDeferred<Unit>? = null
-
-    /** The notification is only nice to have. Recording also works without it. */
-    suspend fun allowMicrophone(): Boolean {
-        fun has() = context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!has()) { val wait = CompletableDeferred<Unit>(); answered = wait; (permission ?: return false).launch(arrayOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.POST_NOTIFICATIONS)); wait.await() }
-        return has()
-    }
-
     fun attach(a: ComponentActivity) {
-        permission = a.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answered?.complete(Unit) }
         activity = a
         documents = a.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { chosen?.complete(it) }
         pictures = a.registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { chosen?.complete(it) }

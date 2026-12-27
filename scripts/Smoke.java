@@ -10,6 +10,8 @@ class Smoke {
         System.out.println("Tink: " + new com.google.crypto.tink.subtle.AesGcmJce(new byte[32]).encrypt(new byte[10], new byte[0]).length + " bytes"); java.security.KeyFactory.getInstance("EC"); java.security.Signature.getInstance("SHA256withECDSA");
         var http = HttpClient.newHttpClient(); for (var u : new String[]{"https://graph.microsoft.com/v1.0/me", "https://github.com"}) System.out.println(u + ": " + http.send(HttpRequest.newBuilder(URI.create(u)).build(), HttpResponse.BodyHandlers.discarding()).statusCode());
         System.out.println("PDF: " + org.apache.pdfbox.Loader.loadPDF(new File(a[1])).getNumberOfPages() + " pages"); Class.forName("com.google.zxing.qrcode.QRCodeWriter"); Class.forName("org.sqlite.JDBC");
+        var waves = new app.notetaking.data.recording.SoundReader(() -> kotlin.Unit.INSTANCE).withWindows(new File(a[2]), w -> kotlin.Unit.INSTANCE); System.out.println("Sound waves: " + (waves == null ? "FAILED" : waves.getLoudness().length + " values"));
+        System.out.println("WAV: " + (javax.sound.sampled.AudioSystem.getAudioFileTypes().length > 0));
         var done = new CompletableFuture<String>(); javafx.application.Platform.startup(() -> { try { var m = new javafx.scene.media.MediaPlayer(new javafx.scene.media.Media(new File(a[2]).toURI().toString())); keep = m; m.setMute(true); m.setOnReady(() -> done.complete("" + m.getTotalDuration())); m.setOnError(() -> done.complete("error " + m.getError())); } catch (Throwable e) { done.complete("error " + e); } });
         System.out.println("Sound: " + done.get(20, TimeUnit.SECONDS)); System.exit(0);
     }

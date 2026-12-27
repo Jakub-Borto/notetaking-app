@@ -10,6 +10,28 @@ import kotlin.math.sin
 import kotlin.test.*
 
 class PlayTest {
+    /** Two seconds of silence, two loud ones, two quiet ones. */
+    private fun check(w: app.notetaking.application.Waves, what: String) {
+        assertEquals(120.0, w.loudness.size.toDouble(), 4.0, "$what: 20 values per second"); fun at(second: Double) = w.loudness[(second * 20).toInt()].toInt() and 0xFF
+        assertTrue(at(1.0) < 20, "$what: silence ${at(1.0)}"); assertTrue(at(3.0) > 170, "$what: loud ${at(3.0)}"); assertTrue(at(5.0) in 40..110, "$what: quiet ${at(5.0)}"); assertTrue(at(2.3) > 170 && at(4.3) < 110, "$what: at the right time")
+    }
+
+    @Test fun `REC-6 sound waves of WAV, M4A and MP3 files`() = runBlocking {
+        val folder = Files.createTempDirectory("waves").toFile(); val a = LaptopAudio(File(folder, "t"), muted = true); val f = AudioFormat(22050f, 16, 2, true, false); val n = 22050 * 6
+        val b = ByteArray(n * 4) { i -> val t = i / 4 / 22050.0; val s = ((if (t < 2) 0.0 else if (t < 4) .8 else .1) * sin(t * 2765) * 32767).toInt(); (if (i % 2 == 0) s else s shr 8).toByte() }
+        val wav = File(folder, "steps"); AudioSystem.write(AudioInputStream(ByteArrayInputStream(b), f, n.toLong()), AudioFileFormat.Type.WAVE, wav); check(a.waves(wav.path, "wav"), "WAV")
+        File(folder, "bad").writeText("not sound"); for (e in listOf("wav", "m4a", "ogg")) assertFailsWith<ExpectedProblem> { a.waves(File(folder, "bad").path, e) }
+        if (System.getProperty("os.name").startsWith("Windows") && System.getenv("CI") == null) for (e in listOf("m4a", "mp3")) { val g = File(folder, "steps-$e"); g.writeBytes(PlayTest::class.java.getResourceAsStream("/steps.$e")!!.readBytes()); check(a.waves(g.path, e), e) }
+    }
+
+    @Test fun `REC-6 a whole hour is read quickly, shows what is known so far, and can be stopped`() = runBlocking {
+        val folder = Files.createTempDirectory("hour").toFile(); val a = LaptopAudio(File(folder, "t"), muted = true); val f = AudioFormat(16000f, 16, 1, true, false); val n = 16000L * 3600; val wav = File(folder, "hour")
+        val zeros = object : java.io.InputStream() { var left = n * 2; override fun read() = if (left-- > 0) 7 else -1; override fun read(b: ByteArray, o: Int, l: Int): Int { if (left <= 0) return -1; val k = minOf(l.toLong(), left).toInt(); b.fill(7, o, o + k); left -= k; return k } }
+        AudioSystem.write(AudioInputStream(zeros, f, n), AudioFileFormat.Type.WAVE, wav); val parts = ArrayList<Int>(); val start = System.nanoTime(); val w = a.waves(wav.path, "wav") { parts += it.loudness.size }; val ms = (System.nanoTime() - start) / 1_000_000
+        println("RESULT one hour of sound: $ms ms"); assertEquals(72_000, w.loudness.size); assertTrue(ms < 20_000); assertEquals(parts.sorted(), parts)
+        val job = launch(Dispatchers.Default) { a.waves(wav.path, "wav") }; delay(60); job.cancel(); withTimeout(3000) { job.join() }; folder.deleteRecursively(); Unit
+    }
+
     @Test fun `REC-3 playing, seeking and speed on the laptop, without a sound`() = runBlocking {
         // The computers of GitHub have no sound output.
         if (System.getenv("CI") != null || !System.getProperty("os.name").startsWith("Windows")) return@runBlocking

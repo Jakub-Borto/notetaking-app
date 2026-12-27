@@ -10,6 +10,7 @@ import javafx.util.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -19,8 +20,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Playing on Windows. [folder]: for the native parts of JavaFX and for files with a proper ending. */
 class LaptopAudio(private val folder: File, private val muted: Boolean = false) : Audio {
-    override val recorder: Recorder? = null
-
     private fun start() { if (started.compareAndSet(false, true)) { System.setProperty("javafx.cachedir", File(folder, "javafx").path); Platform.startup { Platform.setImplicitExit(false) } } }
 
     /** The player only recognizes files by their ending, and imported files are stored without one. */
@@ -40,6 +39,12 @@ class LaptopAudio(private val folder: File, private val muted: Boolean = false) 
             p = FxPlayer(named(path, extension.lowercase()), muted, ready)
             withTimeout(20_000) { ready.await() }; p
         } catch (e: MediaException) { throw ExpectedProblem("This recording can’t be played. The file may be damaged.", e) } catch (e: TimeoutCancellationException) { p.close(); throw ExpectedProblem("This recording can’t be played on this computer.", e) }
+    }
+
+    override suspend fun waves(path: String, extension: String, part: (Waves) -> Unit): Waves = withContext(Dispatchers.IO) {
+        val read = SoundReader { ensureActive() }; val e = extension.lowercase()
+        // Java itself reads uncompressed files, Windows everything else that it can play.
+        (if (e in setOf("wav", "aif", "aiff")) read.withJava(File(path), part) else null) ?: read.withWindows(named(path, e), part) ?: throw ExpectedProblem("The sound waves of this recording can’t be shown.")
     }
 
     private companion object { val started = AtomicBoolean(); val KNOWN = setOf("m4a", "mp4", "mp3", "wav", "aif", "aiff") }

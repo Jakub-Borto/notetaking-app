@@ -1,7 +1,11 @@
 package app.notetaking.application
 
 import app.notetaking.domain.model.Id
+import app.notetaking.domain.model.NodeType
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 class PlayState(val playing: Boolean, val positionMs: Long, val durationMs: Long, val speed: Float = 1f)
 
@@ -11,34 +15,79 @@ interface AudioPlayer {
     fun close()
 }
 
-/** [silenced]: another app uses the microphone, so nothing is heard at the moment. */
-data class RecordingState(val lecture: Id, val name: String, val startedMs: Long, val silenced: Boolean = false)
+interface Audio {
+    /** Throws an ExpectedProblem when the file cannot be played on this device. */
+    suspend fun duration(path: String, extension: String): Long
+    suspend fun player(path: String, extension: String): AudioPlayer
+    /** Listens to the whole file, much faster than it plays. [part] gets what is known so far. Throws an ExpectedProblem when the sound cannot be read. */
+    suspend fun waves(path: String, extension: String, part: (Waves) -> Unit = {}): Waves
+    /** Only on the tablet. */
+    val left: LeftRecordings? get() = null
+}
 
-/** A finished recording that is not in the notes yet. */
+/** How loud a recording is, 20 times per second (REC-6). One hour takes 72 KB. */
+class Waves(/** The square root of the loudness from 0 to 255, so that quiet voices keep their detail. */ val loudness: ByteArray) {
+    /**
+     * The heights of [count] bars, from 0 to 1. They are compared with the loud parts of this recording, because lectures are often recorded quietly.
+     * [total]: how many values the whole recording has, while only its beginning is known. Bars behind that are 0.
+     */
+    fun bars(count: Int, total: Int = loudness.size): FloatArray {
+        if (count <= 0 || total <= 0 || loudness.isEmpty()) return FloatArray(max(0, count))
+        val power = FloatArray(count) { i ->
+            val from = (i.toLong() * total / count).toInt(); val to = max(from + 1, ((i + 1L) * total / count).toInt()); var sum = 0.0; var n = 0
+            for (k in from until minOf(to, loudness.size)) { val a = (loudness[k].toInt() and 0xFF) / 255.0; sum += a * a * a * a; n++ }
+            if (n == 0) 0f else sqrt(sum / n).toFloat()
+        }
+        val known = power.filter { it > 0 }.sorted(); val loud = if (known.isEmpty()) 1f else max(known[(known.size - 1) * 95 / 100], .002f)
+        return FloatArray(count) { (power[it] / loud).coerceAtMost(1f).pow(.7f) }
+    }
+
+    companion object { const val PER_SECOND = 20 }
+}
+
+/** Makes [Waves] out of samples between -1 and 1, one after the other. */
+class WaveMeter(private val rate: Int, private val channels: Int) {
+    private var out = ByteArray(4096); private var size = 0
+    private var sum = 0.0; private var n = 0; private var frames = 0L
+    private var next = end(0)
+    // Counted from the beginning, so that nothing adds up when the rate cannot be divided by 20.
+    private fun end(bucket: Int) = (bucket + 1L) * rate / Waves.PER_SECOND * channels
+    fun add(sample: Float) { sum += sample * sample; n++; if (++frames >= next) close() }
+    /** The same for many at once. */
+    fun add(samples: ShortArray, count: Int) {
+        var i = 0
+        while (i < count) {
+            val to = minOf(count.toLong(), i + next - frames).toInt(); var s = 0.0
+            for (k in i until to) { val v = samples[k] / 32768.0; s += v * v }
+            sum += s; n += to - i; frames += to - i; i = to; if (frames >= next) close()
+        }
+    }
+    private fun close() {
+        if (n == 0) return
+        if (size == out.size) out = out.copyOf(size * 2)
+        out[size++] = (sqrt(sqrt(sum / n)) * 255).toInt().coerceIn(0, 255).toByte(); sum = 0.0; n = 0; next = end(size)
+    }
+    /** Finished values. */
+    val count get() = size
+    fun soFar() = Waves(out.copyOf(size))
+    fun finish(): Waves { close(); return soFar() }
+}
+
+/** A recording that is not in the notes yet. */
 class Recorded(val key: String, val name: String, val lecture: Id, val path: String, val extension: String, val durationMs: Long)
 
-/** Only on the tablet. Recording goes on with the screen off and in other apps (REC-1). */
-interface Recorder {
-    /** Null when nothing is being recorded. */
-    val state: StateFlow<RecordingState?>
-    /** False when the user did not allow the microphone. */
-    suspend fun start(lecture: Id, name: String): Boolean
-    suspend fun stop(): Recorded
-    /** What an earlier run of the app could not finish, because it crashed or the battery was empty (REC-2). */
+/**
+ * Up to version 0.12 the tablet could record. If such a recording was interrupted by a crash or an empty battery just
+ * before the update, it is still in the app's folder, and it still belongs to the user.
+ */
+interface LeftRecordings {
     suspend fun unfinished(): List<Recorded>
     /** The recording is safely in the notes now. */
     suspend fun forget(r: Recorded)
 }
 
-interface Audio {
-    /** Throws an ExpectedProblem when the file cannot be played on this device. */
-    suspend fun duration(path: String, extension: String): Long
-    suspend fun player(path: String, extension: String): AudioPlayer
-    val recorder: Recorder?
-}
-
-/** Takes finished recordings into the notes. The raw file is deleted only after the note entry is on the disk. */
-suspend fun saveRecording(r: Recorded, recorder: Recorder, files: FileStore, organizer: Organizer): Id {
+/** Takes it into the notes. The raw file is deleted only after the note entry is on the disk. */
+suspend fun saveRecording(r: Recorded, from: LeftRecordings, files: FileStore, organizer: Organizer): Id {
     val ref = files.add(r.path, r.extension).copy(durationMs = r.durationMs)
-    return organizer.file(app.notetaking.domain.model.NodeType.Recording, r.name, r.lecture, ref).also { recorder.forget(r) }
+    return organizer.file(NodeType.Recording, r.name, r.lecture, ref).also { from.forget(r) }
 }

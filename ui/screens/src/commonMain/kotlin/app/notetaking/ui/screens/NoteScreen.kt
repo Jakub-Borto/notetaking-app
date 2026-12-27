@@ -46,7 +46,7 @@ fun NoteScreen(m: AppModel, id: Id) {
         val key = when { panels.side == "slides" -> "slides"; panels.side == "shapes" -> "shapes"; panels.pages -> "pages"; c.tool == Tool.Eraser -> "eraser"; c.tool == Tool.Lasso -> "lasso"; c.tool == Tool.Laser -> "laser"; c.tool == Tool.Text -> "text"; m.s.platform.isTablet -> "write"; else -> "draw" }
         m.tip = null; m.showTip(key)
         // One thing at a time: resizing is explained when writing is known.
-        if (m.tip == null && !c.isBoard && tab.note.pages.value.getOrNull(c.currentPage)?.type.let { it == PageType.Custom || it == PageType.Slide }) m.showTip("resize")
+        if (m.tip == null && !c.isBoard && tab.note.pages.value.getOrNull(c.currentPage).let { it != null && !it.isFixed && (it.type == PageType.Custom || it.type == PageType.Slide) }) m.showTip("resize")
     }
     DisposableEffect(Unit) { onDispose { m.tip = null } }
     // Shortcuts work whenever no other part of the window has the keyboard.

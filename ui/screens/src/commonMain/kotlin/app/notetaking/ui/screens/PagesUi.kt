@@ -42,6 +42,7 @@ import app.notetaking.domain.model.*
 import app.notetaking.ui.canvas.PlacedPage
 import app.notetaking.ui.design.*
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 // ---- adding, removing and changing pages
@@ -55,11 +56,11 @@ fun addPage(m: AppModel, tab: NoteTab, type: PageType, slide: SlideRef? = null, 
     return id
 }
 
-/** The same type as the last page, or the next slide after a slide page (PAGE-8). */
+/** The same type as the last page, or the next slide after a slide page (PAGE-8). A custom page begins as A4 again. */
 fun addNextPage(m: AppModel, tab: NoteTab) {
     val last = tab.note.pages.value.lastOrNull() ?: return pageTypeDialog(m, tab)
     if (last.type == PageType.Slide) { addNextSlide(m, tab, last); return }
-    addPage(m, tab, last.type, rect = if (last.type == PageType.Custom) app.notetaking.domain.geometry.IntRect(0, 0, last.rect.width, last.rect.height) else null)
+    addPage(m, tab, last.type)
     m.toasts.show("${pageTypeName(last.type)} added")
 }
 
@@ -72,7 +73,7 @@ fun pageTypeDialog(m: AppModel, tab: NoteTab): Unit = m.show { close ->
 
 fun changeTypeDialog(m: AppModel, tab: NoteTab) {
     val p = tab.controller.layout.pages.getOrNull(tab.controller.currentPage)?.page ?: return m.toasts.show("There are no pages yet.")
-    if (p.type == PageType.Slide) return m.toasts.show("Slide pages keep their type. You can change the space around the slide.")
+    if (p.type == PageType.Slide) return m.toasts.show(if (p.isFixed) "Pages of a PDF keep their size." else "Slide pages keep their type. You can change the space around the slide.")
     m.show { close ->
         AppDialog("Change page type", close, buttons = { AppButton("Cancel", close) }) {
             PageTypes(p.type, PageType.entries - PageType.Slide) { t -> close(); m.run("The page type could not be changed.", "changing a page type") {
@@ -174,7 +175,11 @@ fun BoxScope.NoteOverlay(m: AppModel, tab: NoteTab, panels: NotePanels) {
     val loaded by tab.note.isLoaded.collectAsState()
     // A note that never had a page has no scale yet.
     if (v.scale == 0.0) { if (loaded && c.layout.pages.isEmpty()) EmptyNote(m, tab, panels); return }
-    for (p in c.visiblePages()) if (p.page.type == PageType.Custom || p.page.type == PageType.Slide) key(p.page.id) { for (s in SIDES) Handle(m, tab, p, s) }
+    for (p in c.visiblePages()) if ((p.page.type == PageType.Custom || p.page.type == PageType.Slide) && !p.page.isFixed) key(p.page.id) {
+        // From far away the squares in the middle of the edges would lie on top of the others.
+        val far = min(p.page.rect.width, p.page.rect.height) * v.scale < 150 * c.density
+        for (s in SIDES) if (s.length == 2 || !far) Handle(m, tab, p, s)
+    }
     for (p in c.visiblePages()) if (p.page.type == PageType.Endless) key(p.page.id) { LongerButton(m, tab, p) }
     c.resizing?.let { r -> val p = c.layout.find(r.page) ?: return@let; val x = c.originX(p) + (p.page.rect.x1 * v.scale).toFloat(); val y = c.originY(p) + (p.page.rect.y0 * v.scale).toFloat()
         Box(Modifier.offset { IntOffset(x.roundToInt() - (if (r.match == null) 150 else 330).dp.roundToPx(), y.roundToInt() + 12.dp.roundToPx()) }.background(if (r.match == null) Colors.Sidebar else Colors.Highlight, RoundedCornerShape(8.dp)).padding(11.dp, 6.dp).testTag("size-label")) { Label("${p.page.rect.width / 100} × ${p.page.rect.height / 100} mm${r.match?.let { ", $it" }.orEmpty()}", size = 15.sp, weight = FontWeight.SemiBold, color = if (r.match == null) Colors.Text else Colors.OnHighlight, maxLines = 1) } }
@@ -199,7 +204,7 @@ private fun BoxScope.EmptyNote(m: AppModel, tab: NoteTab, panels: NotePanels) = 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { AppButton("Add a page", { pageTypeDialog(m, tab) }, icon = Icons.Plus, kind = ButtonKind.Primary); AppButton("Choose slides", { openSlides(m, tab) }, icon = Icons.Presentation) }
 }
 
-/** Wide and low, at the lower edge of an endless page: makes it one A4 page longer (PAGE-14). */
+/** Wide and low, at the lower edge of an endless page: makes it longer (PAGE-14). */
 @Composable
 private fun LongerButton(m: AppModel, tab: NoteTab, p: PlacedPage) {
     val c = tab.controller; val r = p.page.rect; val density = LocalDensity.current
@@ -254,5 +259,6 @@ private fun Handle(m: AppModel, tab: NoteTab, p: PlacedPage, sides: String) {
                 }
             },
         Alignment.Center,
-    ) { Box(Modifier.size(18.dp).background(Colors.Handle, RoundedCornerShape(4.dp)).padding(2.dp).background(Color.White, RoundedCornerShape(3.dp)).padding(2.dp).clip(RoundedCornerShape(2.dp)).background(if (hovered || focused) Colors.Handle else Colors.Highlight).then(if (focused) Modifier.border(2.dp, Colors.Text) else Modifier)) }
+    // Small, and equally large on the screen at every zoom. Only the invisible area around it is large enough for a finger.
+    ) { Box(Modifier.size(if (focused) 13.dp else 9.dp).background(if (hovered || focused) Colors.Handle else Color.White, RoundedCornerShape(2.dp)).border(1.5.dp, if (focused) Colors.Text else Colors.Handle, RoundedCornerShape(2.dp))) }
 }

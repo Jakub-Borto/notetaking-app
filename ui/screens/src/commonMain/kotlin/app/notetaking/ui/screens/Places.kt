@@ -60,7 +60,6 @@ fun StatusView(m: AppModel, compact: Boolean = false) {
     LaunchedEffect(m.saving) { slow = false; if (m.saving == SaveState.Saving) { kotlinx.coroutines.delay(500); slow = true } }
     val saving = if (m.saving == SaveState.Saving && !slow) SaveState.Saved else m.saving
     val line = StatusLine.of(saving, sync, ::clock)
-    RecordingSign(m)
     Pressable({ statusDialog(m) }, Modifier.testTag("status").heightIn(min = MinTouch).widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(if (compact) 7.dp else 10.dp), Alignment.CenterVertically) {
             Icon(when (line.kind) { StatusLine.Kind.Done -> Icons.CircleCheck; StatusLine.Kind.Busy -> Icons.RefreshCw; StatusLine.Kind.Problem -> Icons.TriangleAlert }, if (compact) 19.dp else 20.dp, when (line.kind) { StatusLine.Kind.Done -> Colors.Ok; StatusLine.Kind.Busy -> Colors.Quiet; StatusLine.Kind.Problem -> Colors.Bad })
@@ -222,9 +221,9 @@ fun LectureScreen(m: AppModel, n: NodeState) {
                 PromptBar(m, library, n) { AppButton("Get files for AI", { aiFilesDialog(m, n) }, icon = Icons.Sparkles, kind = ButtonKind.Primary) }
                 val sections = listOf<@Composable (Modifier) -> Unit>(
                     { mod -> Section("My notes", mod, { AppButton("Note", { newNoteDialog(m) }, icon = Icons.Plus) }, "No notes yet", library.children(n.id, NodeType.Note)) { x -> NoteRow(m, x) } },
-                    { mod -> Section("Slides", mod, { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, "${x.file?.pages ?: 0} slides") { pdfDialog(m, x) } } },
-                    { mod -> Section("Recordings", mod, { AppButton("Import", { importRecording(m, n) }, icon = Icons.Upload); if (m.s.platform.isTablet) AppButton("Record", { recordDialog(m, n) }, icon = Icons.Mic) }, "No recordings yet", library.children(n.id, NodeType.Recording)) { x -> ItemRow(m, x, Icons.Play, duration(x.file?.durationMs ?: 0)) { playDialog(m, x) } } },
-                    { mod -> Section("AI notes", mod, { AppButton("Add PDF", { importAiNotes(m, n) }, icon = Icons.Plus) }, "No AI notes yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, x.file?.let { plural(it.pages, "page") + ", " }.orEmpty() + relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { m.open(x) } } },
+                    { mod -> Section("Slides", mod, { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, "${x.file?.pages ?: 0} slides") { m.open(x) } } },
+                    { mod -> Section("Recordings", mod, { AppButton("Import", { importRecording(m, n) }, icon = Icons.Upload) }, "No recordings yet", library.children(n.id, NodeType.Recording)) { x -> ItemRow(m, x, Icons.Play, duration(x.file?.durationMs ?: 0)) { playDialog(m, x) } } },
+                    { mod -> Section("AI notes", mod, { AppButton("PDF", { importAiNotes(m, n) }, icon = Icons.Plus) }, "No AI notes yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, x.file?.let { plural(it.pages, "page") + ", " }.orEmpty() + relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { m.open(x) } } },
                 )
                 for (row in sections.chunked(if (two) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Later("Flashcards (later)", Modifier.weight(1f)); Later("Quizzes (later)", Modifier.weight(1f)) }

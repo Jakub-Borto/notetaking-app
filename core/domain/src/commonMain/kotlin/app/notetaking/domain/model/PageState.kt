@@ -36,6 +36,8 @@ data class PageState(
      */
     val isBoard get() = made?.value?.rect == Edits.BOARD
     val slide get() = made?.value?.slide
+    /** A page of an imported PDF, exactly as large as the PDF page was made (PDF-12). Slides from the slide panel have space around them, which can be changed. */
+    val isFixed get() = slide != null && made?.value?.rect == slide?.rect
     /** The operation that set the size, for [Change.ObjectAdd.pageRect]. */
     val rectOp get() = rectSet?.stamp?.op
 

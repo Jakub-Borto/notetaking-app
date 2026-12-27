@@ -30,7 +30,7 @@ data/files          images, PDFs and recordings, stored by content hash
 data/onedrive       Graph client and OneDrive sync
 data/quicksync      pairing, discovery, direct connection
 data/pdf            show, import and export PDFs
-data/recording      recording and playback
+data/recording      playback and sound waves of recordings
 data/secrets        encrypted keys and IDs
 data/update         finding, checking and installing updates
 ui/design           colors, type, icons, shared components

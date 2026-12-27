@@ -74,20 +74,20 @@ All positions are stored in content coordinates that never move, in hundredths o
   - **Endless A4:** 210 mm wide. It grows down by itself when something is written near the bottom. It is one page without any lines across it. Only the PDF export can split it into A4 pages (PDF-7).
   - **Custom size:** starts as A4 and can be resized.
   - **Slide:** one slide from a PDF, with space around it. Default space: about 31 mm left and right, 6 mm above, 100 mm below. Shown at a slide width of about 143 mm.
-- **PAGE-3** Custom and slide pages can be resized **in all directions**: every edge and every corner has a handle. The opposite edge stays in place on screen while dragging. A label shows the size in millimeters. Handles also work with arrow keys on the laptop.
+- **PAGE-3** Custom and slide pages, except the pages of an imported PDF (PDF-12), can be resized **in all directions**: every edge and every corner has a handle. The opposite edge stays in place on screen while dragging. A label shows the size in millimeters. The handles are small squares, equally small on the screen at every zoom, with a larger invisible area to take hold of. Handles also work with arrow keys on the laptop.
 - **PAGE-4** Every slide page has its own spacing. A slide page **can never become smaller than its slide**: the edge stops at the slide, so the slide is never cut off.
 - **PAGE-5** When a page gets smaller, what falls outside is deleted at the moment the handle is released, not while dragging:
   - **Ink and drawn shapes** are cut at the edge. Only the part outside is deleted.
   - **Images and typed text boxes** stay as long as any part is still visible. They are deleted once they are completely outside.
 - **PAGE-6** One undo brings back the page size and everything that was deleted. If something was deleted, a short message says so and has an Undo button.
 - **PAGE-7** A page can be changed between A4, endless and custom from the note's menu. PAGE-5 and PAGE-6 apply.
-- **PAGE-8** Adding pages: a button at the end of the note, or pulling up past the end. It adds the same type as the last page, or the next slide after a slide page. A second button offers all four types. Pages are never added on their own.
+- **PAGE-8** Adding pages: a button at the end of the note, or pulling up past the end. It adds the same type as the last page, always as large as a new page of that type (a custom page begins as A4 again), or the next slide after a slide page. A second button offers all four types. Pages are never added on their own.
 - **PAGE-9** Pages can be reordered in the page overview, copied within and between notes, and deleted to the bin.
 - **PAGE-10** The "Pages" button shows an overview with previews in the right proportions. Pressing one jumps to it.
 - **PAGE-11** A small label shows "Page 3 of 6".
 - **PAGE-12** A new note asks for a name and the first page type.
 - **PAGE-13** While a page is resized, its width and height snap to those of the other pages in the note and to A4. The label then says what the size is equal to. It only pulls within a small distance, and the "Snap" button turns it off.
-- **PAGE-14** An endless page has a wide, low plus button at its lower edge. It makes the page one A4 page longer. Undo takes it back. Growing by itself while writing near the end (PAGE-2) stays.
+- **PAGE-14** An endless page has a wide, low plus button at its lower edge. It makes the page longer by as much as writing near the end does, half an A4 page. Undo takes it back. Growing by itself while writing near the end (PAGE-2) stays.
 - **PAGE-15** A whiteboard is a note of its own kind: one surface without edges, with the same grid, pens and tools as pages, but no slides and no other pages.
   - It moves in every direction and can be zoomed out much further than pages. From far away the grid gets wider.
   - It opens with everything on it in view. A bar shows the zoom, and "Show everything" brings everything into view again.
@@ -101,13 +101,13 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **PDF-3** The slide panel shows previews of all slides. "Add" inserts that slide as its own page after the current page. Slides already in the note are marked. "Add all slides" adds the rest in order.
 - **PDF-4** If a lecture has several PDFs, the panel lets the user choose one.
 - **PDF-5** The user can **write and draw on the slide itself** and in the space around it. Ink stays in place on the slide when the space changes.
-- **PDF-6** "Write on it" opens a whole PDF as a note, with one page per PDF page in its own size.
+- **PDF-6** "Import a PDF" outside of a lecture opens the whole PDF as a note, with one page per PDF page in its own size.
 - **PDF-7** "Export PDF" in every note: file name, whole note, this page or chosen pages, with or without the grid, and "split endless pages into A4 pages" when there are any.
 - **PDF-8** In an exported PDF every page keeps its own size, so sizes can be mixed. Ink and text are vector, and the original PDF pages keep their quality and selectable text.
 - **PDF-9** After export the tablet opens the share menu and the laptop asks where to save.
 - **PDF-10** Password-protected or damaged PDFs give a clear message, not an error pop-up.
-- **PDF-11** PDF viewer: slides ("Read it") and AI notes open in a tab next to the notes, only for reading. Scrolling, zooming, fitting to the width and "Page 3 of 12", nothing else. Each tab remembers its place until it is closed. A PDF that has not arrived yet says so and opens by itself.
-- **PDF-12** "Add a page" also offers "Import a PDF as pages": every page of the PDF becomes a page at the end of the note. The user chooses "Fit to the other pages", which makes them as wide as the page before, or "Keep the size of the PDF". One undo removes all of them.
+- **PDF-11** PDF viewer: pressing slides or AI notes in a lecture opens them in a tab next to the notes, only for reading. To write on slides, they are added to a note (PDF-3, PDF-12). Scrolling, zooming, fitting to the width and "Page 3 of 12", nothing else. Each tab remembers its place until it is closed. A PDF that has not arrived yet says so and opens by itself.
+- **PDF-12** "Add a page" also offers "Import a PDF as pages": every page of the PDF becomes a page at the end of the note. The user chooses "Fit to the other pages", which makes them as wide as the page before, or "Keep the size of the PDF". After that the size is fixed: these pages have no handles and keep their type. One undo removes all of them.
 
 ## 6. Pen and tools
 
@@ -151,10 +151,11 @@ All positions are stored in content coordinates that never move, in hundredths o
 
 ## 9. Lecture tools
 
-- **REC-1** Record in the app on the tablet, and keep writing while it records. A clear indicator stays visible. Recording continues with the screen off.
-- **REC-2** Recordings are saved continuously. A crash or an empty battery costs a few seconds at most.
-- **REC-3** Import existing audio files on both devices. Play recordings in the app, with seeking and speed.
-- **REC-4** About 30 MB per hour. No transcripts.
+- **REC-1** The app does not record. It has no permission for the microphone. (Until version 0.12 the tablet could record. The user records with other apps.)
+- **REC-2** Nothing that was recorded before is lost: all recordings stay, and one that an older version could not finish, because of a crash or an empty battery, still comes into its lecture.
+- **REC-3** Import existing audio files on both devices. Pressing a recording opens the player: play and pause, 10 seconds back and forward, and speeds from 0.5 to 2. On the laptop the space bar and the left and right arrow keys do the same.
+- **REC-4** No transcripts.
+- **REC-6** The timeline of the player shows the real sound waves of the recording. Pressing or dragging goes to that place, with its time above the finger or the mouse. What was heard already is blue. The waves are calculated on the device when a recording is opened for the first time, appear bit by bit, and are kept. The recording can be played meanwhile, also when its waves cannot be calculated.
 - **REC-5** Every stroke stores when it was written, for a possible later feature. Do not build that feature.
 - **AI-1** "Get files for AI" in a lecture shows which prompt applies and lets the user choose: notes, slides, recordings, AI notes.
 - **AI-2** It copies the prompt to the clipboard and prepares the files, both as a zip and separately: notes, slides and AI notes as PDF, recordings as audio. AI notes from before they were PDFs are text files.

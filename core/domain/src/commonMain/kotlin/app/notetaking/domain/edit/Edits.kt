@@ -118,8 +118,8 @@ object Edits {
         return page.rect.copy(y1 = y)
     }
 
-    /** One A4 page longer, when the user asks for it (PAGE-14). */
-    fun longer(page: PageState): IntRect? = page.rect.let { r -> if (page.type != PageType.Endless || r.height >= MAX_HEIGHT) null else r.copy(y1 = r.y1 + A4_HEIGHT) }
+    /** Longer when the user asks for it, by as much as writing near the end does (PAGE-14). */
+    fun longer(page: PageState): IntRect? = page.rect.let { r -> if (page.type != PageType.Endless || r.height >= MAX_HEIGHT) null else r.copy(y1 = r.y1 + A4_HEIGHT / 2) }
 
     fun changeType(page: PageState, objects: Iterable<ObjectState>, to: PageType, seen: Seen): List<Draft> {
         val r = page.rect
