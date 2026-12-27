@@ -45,7 +45,8 @@ interface PictureSource {
 
 /** Draws typed text in content units. */
 interface TextPainter {
-    fun draw(canvas: Canvas, text: RichText, x: Float, y: Float, width: Float, scale: Float)
+    /** Only the text, so that the paper behind it stays visible (TXT-1). [boxed]: with a white box around it. */
+    fun draw(canvas: Canvas, text: RichText, x: Float, y: Float, width: Float, scale: Float, boxed: Boolean = false)
     /** Height in units for a width in units. */
     fun height(text: RichText, width: Int): Int
 }
@@ -101,7 +102,7 @@ class ObjectPainter(private val pictures: () -> PictureSource, private val texts
                 if (picture != null) canvas.drawImageRect(picture, IntOffset.Zero, IntSize(picture.width, picture.height), r.x0.toFloat(), r.y0.toFloat(), r.width.toFloat(), r.height.toFloat())
                 else { paint.color = Color(0xFFE4E9F2); canvas.drawRect(r.x0.toFloat(), r.y0.toFloat(), r.x1.toFloat(), r.y1.toFloat(), paint) }
             }
-            content.text != null -> texts()?.let { t -> for ((r, text) in o.textBoxes(t)) t.draw(canvas, text, r.x0.toFloat(), r.y0.toFloat(), r.width.toFloat(), zoom.toFloat()) }
+            content.text != null -> texts()?.let { t -> val all = o.textBoxes(t); for ((r, text) in all) t.draw(canvas, text, r.x0.toFloat(), r.y0.toFloat(), r.width.toFloat(), zoom.toFloat(), boxed = all.size > 1) }
         }
         if (moved) canvas.restore()
     }

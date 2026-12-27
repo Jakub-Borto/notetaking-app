@@ -46,15 +46,15 @@ class ComposeTexts(private val resolver: FontFamily.Resolver, private val family
         return out
     }
 
-    override fun draw(canvas: Canvas, text: RichText, x: Float, y: Float, width: Float, scale: Float) {
-        val l = layout(text, width.toInt()); val h = l.size.height + 2f * TextBox.PAD_Y
-        frame(canvas, x, y, width, h, tools().paint)
+    override fun draw(canvas: Canvas, text: RichText, x: Float, y: Float, width: Float, scale: Float, boxed: Boolean) {
+        val l = layout(text, width.toInt())
+        if (boxed) frame(canvas, x, y, width, l.size.height + 2f * TextBox.PAD_Y, tools().paint)
         canvas.save(); canvas.translate(x + TextBox.PAD_X, y + TextBox.PAD_Y); androidx.compose.ui.text.TextPainter.paint(canvas, l); canvas.restore()
     }
 
     companion object {
         val BORDER = Color(0xFFB9C4D6)
-        /** The white box of the prototype with its thin border. */
+        /** The white box with a thin border: around the text that is being typed, and around two versions of a text. */
         fun frame(canvas: Canvas, x: Float, y: Float, w: Float, h: Float, p: Paint) {
             p.style = PaintingStyle.Fill; p.color = Color.White; canvas.drawRoundRect(x, y, x + w, y + h, 140f, 140f, p)
             p.style = PaintingStyle.Stroke; p.strokeWidth = 24f; p.color = BORDER; canvas.drawRoundRect(x, y, x + w, y + h, 140f, 140f, p); p.style = PaintingStyle.Fill

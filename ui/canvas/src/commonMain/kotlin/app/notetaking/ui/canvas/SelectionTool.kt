@@ -109,8 +109,8 @@ class SelectionTool(private val c: NoteController) {
     private fun reshape(s: Selection, x: Double, y: Double, near: Double) {
         val o = s.single!!; val shape = o.shape!!; var px = x; var py = y
         if (c.snapping) {
-            val n = Snap.point(px, py, targets(s), near); guides = n.guides; px += n.dx; py += n.dy
-            if (shape.kind in ShapeLibrary.STRAIGHT && n.guides.isEmpty()) { val other = corners()[1 - corner]; Snap.line(other.first, other.second, px, py, near * 1.5).let { px = it.first; py = it.second } }
+            val n = if (shape.kind in ShapeLibrary.STRAIGHT) { val other = corners()[1 - corner]; Snap.end(other.first, other.second, px, py, targets(s), near) } else Snap.point(px, py, targets(s), near)
+            guides = n.guides; px += n.dx; py += n.dy
         }
         val back = o.transform.inverse(); val list = shape.corners.toMutableList(); list[2 * corner] = back.x(px, py).roundToInt(); list[2 * corner + 1] = back.y(px, py).roundToInt()
         if (reshaped == null) c.hide(s.page, setOf(o.id))
@@ -118,11 +118,18 @@ class SelectionTool(private val c: NoteController) {
     }
 
     /** What things can snap to: images, text boxes, shapes, the slide and the page (OBJ-7). */
-    fun targets(s: Selection?): List<IntRect> = targets(s?.page ?: return emptyList(), s.picked.mapTo(HashSet()) { it.o.id })
-    fun targets(page: Id, except: Set<Id> = emptySet()): List<IntRect> {
-        val p = c.layout.find(page) ?: return emptyList(); val part = c.visiblePart(p) ?: p.page.rect
-        return c.note.objects(page)?.near(part).orEmpty().filter { (it.box != null || it.content?.shape != null) && it.id !in except }.map { it.snapBox } + listOfNotNull(p.page.slide?.rect, p.page.rect)
+    fun targets(s: Selection?): Targets = known ?: targets(s?.page ?: return Targets(emptyList()), s.picked.mapTo(HashSet()) { it.o.id })
+    fun targets(page: Id, except: Set<Id> = emptySet()): Targets {
+        known?.let { return it }
+        val i = c.layout.pages.indexOfFirst { it.page.id == page }; val p = c.layout.pages.getOrNull(i) ?: return Targets(emptyList())
+        // The whole page, also what is not on the screen. The pages next to it are shifted to where they are seen from here.
+        fun things(q: PlacedPage) = c.note.objects(q.page.id)?.all.orEmpty().filter { it.isShown && (it.box != null || it.content?.shape != null) && it.id !in except }.map { it.snapBox } + listOfNotNull(q.page.slide?.rect)
+        val beside = listOfNotNull(c.layout.pages.getOrNull(i - 1), c.layout.pages.getOrNull(i + 1)).flatMap { q -> things(q).map { r -> IntRect(r.x0 + q.x - p.x, r.y0 + q.y - p.y, r.x1 + q.x - p.x, r.y1 + q.y - p.y) } }
+        return Targets(things(p) + p.page.rect, beside).also { known = it }
     }
+    /** Collected once each time the pen touches the page, because a page can have thousands of things. */
+    private var known: Targets? = null
+    fun forgetTargets() { known = null }
 
     fun up() {
         val s = selection; val m = mode; mode = Mode.None; guides = emptyList()

@@ -94,6 +94,64 @@ class WritingTest {
         until("a circle") { objects().singleOrNull()?.shape?.kind == "circle" }; press("Undo"); until("the stroke") { objects().singleOrNull()?.content?.ink != null }; press("Undo"); until("nothing") { objects().isEmpty() }
     }
 
+    /** Draws, holds still until the shape is there, moves on and lifts. */
+    private fun TestApp.held(drawn: List<Pair<Int, Int>>, vararg then: Pair<Int, Int>, look: () -> Unit = {}) {
+        val before = objects().size; val c = tab.controller
+        test.onNodeWithTag("canvas").performMouseInput { moveTo(screen(0, drawn[0].first, drawn[0].second)); press(); for ((x, y) in drawn) moveTo(screen(0, x, y)) }
+        val end = System.currentTimeMillis() + 4000; while (c.quick == null && System.currentTimeMillis() < end) { Thread.sleep(60); test.mainClock.advanceTimeBy(100); test.waitForIdle() }
+        assertNotNull(c.quick); test.onNodeWithTag("canvas").performMouseInput { for ((x, y) in then) moveTo(screen(0, x, y)) }; test.waitForIdle(); look()
+        test.onNodeWithTag("canvas").performMouseInput { release() }; until("one more") { objects().size == before + 1 }; test.runOnIdle { assertTrue(c.select.guides.isEmpty()) }
+    }
+    private fun straight(x0: Int, y0: Int, x1: Int, y1: Int) = List(21) { x0 + (x1 - x0) * it / 20 to y0 + (y1 - y0) * it / 20 }
+    private fun ring(x: Int, y: Int, r: Int) = (0..160).map { val a = 2 * PI * it / 161; (x + r * cos(a)).toInt() to (y + r * .98 * sin(a)).toInt() }
+
+    @Test fun `INK-10 OBJ-7 a held line follows the pen and snaps while it moves`() = appTest {
+        note(); held(straight(3000, 3000, 9000, 4500), 9500 to 6000, 12000 to 9000); val l = objects()[0].shape!!; assertEquals("line", l.kind); near(l.corners[0], 3000); near(l.corners[1], 3000); near(l.corners[2], 12000); near(l.corners[3], 9000)
+        // Close to level it becomes level, and near another thing it goes there and shows the guide.
+        held(straight(3000, 12000, 9000, 13500), 11000 to 12200); objects()[1].shape!!.corners.let { assertEquals(it[1], it[3], "Level"); near(it[2], 11000) }
+        held(straight(3000, 16000, 9000, 17500), 12060 to 19000) { assertTrue(tab.controller.select.guides.any { it.vertical }, "A guide shows what it lines up with"); picture("held-line") }; assertEquals(l.corners[2], objects()[2].shape!!.corners[2], "Exactly below the end of the first line")
+        press("Undo"); until("the drawn stroke") { objects().size == 3 && objects().count { it.content?.ink != null } == 1 }
+        press("Redo"); press("Snapping is on"); held(straight(9000, 13000, 15000, 14500), 17000 to 13200); objects()[3].shape!!.corners.let { near(it[3], 13200); assertNotEquals(it[1], it[3], "Nothing pulls when snapping is off") }
+    }
+
+    @Test fun `INK-10 a held circle grows with the pen, and only resting changes nothing`() = appTest {
+        note(); held(ring(8000, 8000, 2000)); val a = objects()[0].shape!!.corners; near(a[0], 6000, 120); near(a[2], 10000, 120)
+        press("Undo"); press("Undo"); until("empty") { objects().isEmpty() }; press("Snapping is on")
+        val p = ring(8000, 8000, 2000); held(p, 11000 to p.last().second, 13000 to p.last().second); val b = objects()[0].shape!!; assertEquals("circle", b.kind); near(b.corners[0], 6000, 120); near(b.corners[2], 13000, 200); near(b.corners[2] - b.corners[0], b.corners[3] - b.corners[1], 3)
+    }
+
+    @Test fun `OBJ-7 things line up with what is scrolled away and with the page before`() = appTest {
+        note(); val c = tab.controller; press("Shapes"); press("Rectangle"); draw(0, 4000 to 2000, 6000 to 3000, 8000 to 4000); until("first") { objects().size == 1 }; val left = objects()[0].shape!!.corners[0]
+        fun scroll(to: Int) { test.runOnIdle { c.panBy(0f, (-to * c.view.scale - c.view.y).toFloat()) }; settled() }
+        scroll(9000); assertTrue(c.visiblePart(c.layout.pages[0])!!.y0 > 4200, "The rectangle is not on the screen")
+        press("Rectangle"); draw(0, left + 60 to 12000, 6000 to 13000, 9000 to 14000); until("second") { objects().size == 2 }; assertEquals(left, objects()[1].shape!!.corners[0], "The same left edge")
+        // The page below, with the first page completely out of view.
+        test.runOnIdle { addNextPage(model, tab) }; until("two pages") { tab.note.pages.value.size == 2 && tab.note.objects(tab.note.pages.value[1].id) != null }; scroll(29700 + 1200 + 4000); assertEquals(listOf(1), c.visiblePages().map { c.layout.pages.indexOf(it) })
+        press("Rectangle"); draw(1, left + 60 to 9000, 6000 to 10000, 9000 to 11000); until("on page 2") { objects(1).size == 1 }; assertEquals(left, objects(1)[0].shape!!.corners[0], "The same left edge as on page 1")
+    }
+
+    @Test fun `TXT-1 only the text is visible, and what is behind it shows through`() = appTest {
+        note(); line(4500, 2000, 12000); press("Text box"); draw(0, 3000 to 4400, 3000 to 4400); until("editor") { tab.text != null }; test.onNodeWithTag("text-editor").performTextInput("Hi"); press("Black pen"); until("closed") { tab.text == null && objects().size == 2 }; settled()
+        val o = objects().single { it.content?.text != null }; val b = o.box!!; val area = app.notetaking.domain.geometry.IntRect(b.x0 - 300, b.y0 - 300, b.x1 + 300, b.y1 + 300)
+        fun look(all: List<ObjectState>) = ImageIO.read(ObjectPainter({ model.pictures }, { model.texts }).picture(tab.note.pages.value[0], all, area, 900).toPng().inputStream())
+        val with = look(objects()); val without = look(objects() - o); val k = 900.0 / area.width; var changed = 0; var beyond = 0
+        for (x in 0 until with.width) for (y in 0 until with.height) if (with.getRGB(x, y) != without.getRGB(x, y)) { changed++; if (x > (300 + 1400) * k) beyond++ }
+        assertTrue(changed > 50, "The text is there"); assertEquals(0, beyond, "Beside the two letters nothing covers the paper or the line"); picture("text-without-box")
+    }
+
+    @Test fun `OBJ-9 holding a finger offers to paste a selection, a text or a picture right there`() = appTest(tablet = true) {
+        note(); fun hold(x: Int, y: Int) { val at = screen(0, x, y); test.runOnIdle { tab.controller.fingerHold(at.x, at.y) } }
+        line(3000); lasso(1500, 2300, 9600, 3700); until("selected") { tab.controller.select.selection != null }; press("Copy"); until("copied") { platform.picture != null }
+        hold(10000, 12000); sees("Paste"); picture("paste-here"); press("Paste here"); until("pasted") { objects().size == 2 }; seesNot("Paste"); near(objects()[1].bounds.centerY, 12000, 100); near(objects()[1].bounds.centerX, 10000, 100)
+        platform.ownsClipboard = false; platform.pasteText = "From a website\r\nSecond line"; hold(8000, 16000); press("Paste here"); until("text") { objectsWithText().singleOrNull() == "From a website\nSecond line" }; near(objects().last().bounds.centerY, 16000, 100)
+        platform.paste = PickedFile("p.png", png(100, 50).path); hold(16000, 12000); press("Paste here"); until("picture") { objects().any { it.content?.image != null } }; settled()
+        // It goes away by itself as soon as something else happens.
+        hold(8000, 8000); sees("Paste"); press("Black pen"); seesNot("Paste"); hold(8000, 8000); sees("Paste"); line(9000); seesNot("Paste")
+        platform.paste = null; platform.pasteText = "x".repeat(20_001); hold(8000, 8000); press("Paste here"); toast("too long for one text box"); assertEquals(5, objects().size)
+    }
+
+    @Test fun `UI-7 the tab bar and the toolbar leave most of the height to the page`() = appTest(tablet = true) { note(); val top = test.onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot.top; assertTrue(top <= 96f, "$top"); settled(); picture("bars") }
+
     @Test fun `TXT-1 TXT-2 TXT-3 typing, formatting, saving by itself and editing again`() = appTest {
         note(); press("Text box"); draw(0, 3000 to 4000, 3000 to 4000); until("editor") { tab.text != null }
         test.onNodeWithTag("text-editor").performTextInput("Hello"); until("saved without leaving") { objectsWithText().singleOrNull() == "Hello" }

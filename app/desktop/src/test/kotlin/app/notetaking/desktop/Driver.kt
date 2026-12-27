@@ -42,6 +42,13 @@ object Driver {
                 for (i in 1..30) { mouse(MouseEvent.MOUSE_DRAGGED, x0 + (x1 - x0) * i / 30, y0 + (y1 - y0) * i / 30 + (12 * sin(i / 3.0)).toInt(), MouseEvent.BUTTON1); Thread.sleep(8) }
                 mouse(MouseEvent.MOUSE_RELEASED, x1, y1, MouseEvent.BUTTON1); ""
             }
+            /** A straight line that is held still at its end and then goes on, still pressed: `held x0 y0 x1 y1 x2 y2`. */
+            "held" -> {
+                val n = a.drop(1).map { it.toInt() }; mouse(MouseEvent.MOUSE_MOVED, n[0], n[1]); mouse(MouseEvent.MOUSE_PRESSED, n[0], n[1], MouseEvent.BUTTON1)
+                for (i in 1..30) { mouse(MouseEvent.MOUSE_DRAGGED, n[0] + (n[2] - n[0]) * i / 30, n[1] + (n[3] - n[1]) * i / 30, MouseEvent.BUTTON1); Thread.sleep(8) }
+                Thread.sleep(900); for (i in 1..30) { mouse(MouseEvent.MOUSE_DRAGGED, n[2] + (n[4] - n[2]) * i / 30, n[3] + (n[5] - n[3]) * i / 30, MouseEvent.BUTTON1); Thread.sleep(8) }
+                mouse(MouseEvent.MOUSE_RELEASED, n[4], n[5], MouseEvent.BUTTON1); ""
+            }
             "wheel" -> { ui { val (c, p) = target(a[1].toInt(), a[2].toInt()); c.dispatchEvent(MouseWheelEvent(c, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), if (a.getOrNull(4) == "ctrl") InputEvent.CTRL_DOWN_MASK else 0, p.first, p.second, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, a[3].toInt())) }; "" }
             "type" -> { for (c in line.substring(5)) key(KeyEvent.VK_UNDEFINED, c, 0); "" }
             /** For example `key ctrl VK_Z`. */

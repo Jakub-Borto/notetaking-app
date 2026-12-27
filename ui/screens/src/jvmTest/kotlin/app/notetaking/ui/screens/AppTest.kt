@@ -35,6 +35,8 @@ class FakePlatform(override val isTablet: Boolean) : Platform, ReportActions {
     override fun copyPicture(png: ByteArray) { picture = png; ownsClipboard = true }
     override var ownsClipboard = false
     override suspend fun pastePicture() = paste
+    var pasteText: String? = null
+    override suspend fun pasteText() = pasteText
     override suspend fun pick(kind: Pick, many: Boolean) = picks
     override suspend fun takePhoto(): PickedFile? = null
     override suspend fun deliver(files: List<OutFile>, title: String): String? { delivered += files; return "Saved" }

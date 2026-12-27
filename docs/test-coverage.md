@@ -13,6 +13,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | UI-4 Text has a contrast of at least 4.5:1. Touch targets are at least 44 dp. | RequirementsTest: the colors of the SPEC, always dark, with enough contrast<br>RequirementsTest: everything that can be pressed is large enough for a finger and has a name |
 | UI-5 Works in landscape and portrait, and in a resized Windows window. When the toolbar … | MenusTest: nothing is cut off in portrait and in small windows |
 | UI-6 Every folder has its own color, chosen from: blue #8FB0FF, green #6FD6A0, yellow … | MenusTest: pictures of every place<br>MenusTest: creating a folder, a lecture and a note where the user is<br>MenusTest: renaming, coloring, prompts and moving |
+| UI-7 The tab bar and the toolbar are low, together less than 96 dp, so that the page gets … | WritingTest: the tab bar and the toolbar leave most of the height to the page |
 
 ## NAV
 
@@ -88,7 +89,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | INK-7 The laptop draws with the mouse at an even thickness. It can stay simple, but tablet … | InkTest: the outline covers the whole stroke without holes, also in tight loops<br>InkTest: the outline has the stored thickness<br>SlidesTest: the exported PDF looks the same as the screen<br>SlidesTest: the tablet, Windows and the PDF show the same page alike |
 | INK-8 Undo and redo are always visible in the toolbar, faded when there is nothing to do. … | MergeTest: undo and redo always return to exactly the same state<br>WritingTest: writing with every pen, undo and redo |
 | INK-9 Each note has its own undo history. It covers only what was done on this device, … | MergeTest: undo and redo always return to exactly the same state<br>WritingTest: Ctrl+Tab, Ctrl+W, zoom, and undo that belongs to each note |
-| INK-10 Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold … | EditLogicTest: hand-drawn shapes become clean ones, in every size and direction<br>EditLogicTest: handwriting does not become a shape<br>WritingTest: holding still turns a stroke into a clean shape, and one undo brings back the stroke |
+| INK-10 Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold … | EditLogicTest: the end of a held line follows the pen, and its start stays<br>EditLogicTest: held shapes grow at the corner next to the pen, and the opposite corner stays<br>EditLogicTest: a tilted shape stays tilted and keeps its right angles while it is held<br>EditLogicTest: hand-drawn shapes become clean ones, in every size and direction<br>EditLogicTest: handwriting does not become a shape<br>WritingTest: holding still turns a stroke into a clean shape, and one undo brings back the stroke<br>WritingTest: a held line follows the pen and snaps while it moves<br>WritingTest: a held circle grows with the pen, and only resting changes nothing |
 
 ## OBJ
 
@@ -100,14 +101,15 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | OBJ-4 The shapes panel has: basic shapes and many kinds of triangles; polygons, stars and … | EditLogicTest: every shape can be placed in every direction<br>WritingTest: placing shapes with snapping, reshaping a corner |
 | OBJ-5 "My shapes": a lasso selection can be saved as a reusable shape. These sync between … | WritingTest: a selection becomes one of My shapes and can be placed |
 | OBJ-6 Shape sets are data, so new sets can be added without changing other code. | EditLogicTest: every shape can be placed in every direction |
-| OBJ-7 Snapping, on by default, has one toolbar button: | EditLogicTest: lines snap to every 45 degrees but other angles stay possible<br>EditLogicTest: boxes snap to edges and centers of what is near and show a guide<br>WritingTest: placing shapes with snapping, reshaping a corner |
+| OBJ-7 Snapping, on by default, has one toolbar button: | EditLogicTest: lines snap to every 45 degrees but other angles stay possible<br>EditLogicTest: boxes snap to edges and centers of what is near and show a guide<br>EditLogicTest: things on the page before and after pull only to the left, middle and right<br>EditLogicTest: the end of a line can meet another thing and be level at the same time<br>WritingTest: placing shapes with snapping, reshaping a corner<br>WritingTest: a held line follows the pen and snaps while it moves<br>WritingTest: things line up with what is scrolled away and with the page before |
 | OBJ-8 Shapes and lines are never linked to each other. | RequirementsTest: moving a shape leaves what touches it where it is |
+| OBJ-9 On the tablet, holding a finger still on the page shows a "Paste" button right there. … | WritingTest: holding a finger offers to paste a selection, a text or a picture right there |
 
 ## TXT
 
 | Requirement | Tests |
 | --- | --- |
-| TXT-1 Typed text lives in boxes that can be placed anywhere. There is no flowing document … | EditLogicTest: formatting stays with its letters while typing<br>EditLogicTest: lists continue with Enter and end with an empty item<br>WritingTest: typing, formatting, saving by itself and editing again |
+| TXT-1 Typed text lives in boxes that can be placed anywhere. There is no flowing document … | EditLogicTest: formatting stays with its letters while typing<br>EditLogicTest: lists continue with Enter and end with an empty item<br>WritingTest: only the text is visible, and what is behind it shows through<br>WritingTest: typing, formatting, saving by itself and editing again |
 | TXT-2 Pressing a text box with the text tool edits it. Moving it needs the lasso. | WritingTest: typing, formatting, saving by itself and editing again |
 | TXT-3 Autosave while typing: at the latest half a second after the last key, and always when … | WritingTest: typing, formatting, saving by itself and editing again |
 

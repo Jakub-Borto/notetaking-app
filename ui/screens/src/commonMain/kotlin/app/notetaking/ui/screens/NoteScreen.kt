@@ -40,7 +40,7 @@ fun NoteScreen(m: AppModel, id: Id) {
     val labels = LocalHoverLabels.current
     SideEffect { labels.drawing = c.penIsDown }
     // Another tool ends the selection and the text box.
-    LaunchedEffect(c.tool) { if (c.tool != Tool.Lasso) c.select.clear(); if (c.tool != Tool.Text) finishText(m, tab) }
+    LaunchedEffect(c.tool) { c.holdAt = null; if (c.tool != Tool.Lasso) c.select.clear(); if (c.tool != Tool.Text) finishText(m, tab) }
     LaunchedEffect(c.tool, panels.side, panels.pages) {
         val key = when { panels.side == "slides" -> "slides"; panels.side == "shapes" -> "shapes"; panels.pages -> "pages"; c.tool == Tool.Eraser -> "eraser"; c.tool == Tool.Lasso -> "lasso"; c.tool == Tool.Text -> "text"; m.s.platform.isTablet -> "write"; else -> "draw" }
         m.tip = null; m.showTip(key)
@@ -101,9 +101,9 @@ fun redo(m: AppModel, tab: NoteTab) { m.run("Redo did not work.", "redo") { tab.
 fun saveNow(m: AppModel, tab: NoteTab) { m.run("The note could not be saved.", "saving") { if (tab.note.flush()) { m.store.addHistory(tab.note.id, HistoryPoint.Reason.SavedByUser); m.toasts.show("Saved on this device") } } }
 
 @Composable
-private fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(54.dp).background(Colors.Sidebar).padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
+private fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(MinTouch).background(Colors.Sidebar).padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
     val library by m.store.library.collectAsState()
-    val low = Modifier.padding(bottom = 4.dp)
+    val low = Modifier
     IconButton(Icons.ArrowLeft, m.backLabel, m::back, low, 24.dp, Colors.Text)
     IconButton(Icons.House, "Home", { m.go(Place.Home) }, low, 23.dp, Colors.Text)
     IconButton(Icons.PanelLeft, "Folders", { m.foldersOpen = !m.foldersOpen }, low, 24.dp, Colors.Text)
@@ -111,9 +111,9 @@ private fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(5
     for (id in m.nav.tabs) {
         val n = library[id] ?: continue; val on = id == active
         key(id) {
-            Row(Modifier.weight(1f, fill = false).widthIn(min = 72.dp, max = 214.dp).height(46.dp).background(if (on) Colors.Toolbar else Color.Transparent, RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp)), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f, fill = false).widthIn(min = 72.dp, max = 214.dp).height(MinTouch).background(if (on) Colors.Toolbar else Color.Transparent, RoundedCornerShape(topStart = 11.dp, topEnd = 11.dp)), verticalAlignment = Alignment.CenterVertically) {
                 Pressable({ m.go(Place.Note(id)) }, Modifier.weight(1f).fillMaxHeight().testTag("tab-${n.name}").semantics { selected = on }, hover = if (on) Color.Transparent else Colors.SidebarHover, round = 11.dp, align = Alignment.CenterStart) {
-                    Column(Modifier.padding(start = 14.dp)) { Label(n.name, weight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1); Label(library.path(n).dropLast(1).takeLast(2).joinToString(", ") { it.shortName }, size = 13.sp, color = Colors.Quiet, maxLines = 1) }
+                    Column(Modifier.padding(start = 14.dp)) { Label(n.name, size = 15.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1, lineHeight = 18.sp); val place = library.path(n).dropLast(1).takeLast(2).joinToString(", ") { it.shortName }; if (place.isNotEmpty()) Label(place, size = 12.sp, color = Colors.Quiet, maxLines = 1, lineHeight = 15.sp) }
                 }
                 IconButton(Icons.X, "Close tab ${n.name}", { m.closeTab(id) }, Modifier.width(if (m.s.platform.isTablet) MinTouch else 38.dp), 17.dp)
             }
@@ -154,7 +154,7 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
         ToolItem(Icons.Zap, if (settings.quickSync) "Quick sync is on" else "Quick sync is off", "Quick sync", settings.quickSync, width = 78) { toggleQuickSync(m) },
         ToolItem(Icons.FileDown, "Export as PDF", "PDF") { exportDialog(m, tab) },
     )
-    BoxWithConstraints(Modifier.fillMaxWidth().height(64.dp).background(Colors.Toolbar).testTag("toolbar")) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp).background(Colors.Toolbar).testTag("toolbar")) {
         val fixed = 2 * 46 + 21 + settings.pens.size * 46 + 2 * 46 + 21 + 46 + 24
         var room = maxWidth.value.toInt() - fixed
         val status = room > 560; if (status) room -= 150
@@ -164,8 +164,8 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
             Divider()
             settings.pens.forEachIndexed { i, p ->
                 val on = penOn && settings.activePen == i
-                Pressable({ if (on) penDialog(m, i) else { c.tool = Tool.Pen(p); m.scope.launchUpdate(m) { it.copy(activePen = i) } } }, Modifier.size(46.dp, 50.dp).semantics { selected = on }, if (on) "${p.name}, press again to change it" else p.name, background = if (on) Colors.Active else Color.Transparent, hover = if (on) Colors.Active else Color(0xFF343B4B)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { Icon(Icons.Pen, 21.dp, if (on) Colors.OnActive else Colors.Text); PenLine(p, Modifier.width(26.dp)) }
+                Pressable({ if (on) penDialog(m, i) else { c.tool = Tool.Pen(p); m.scope.launchUpdate(m) { it.copy(activePen = i) } } }, Modifier.size(46.dp, MinTouch).semantics { selected = on }, if (on) "${p.name}, press again to change it" else p.name, background = if (on) Colors.Active else Color.Transparent, hover = if (on) Colors.Active else Color(0xFF343B4B)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Icons.Pen, 20.dp, if (on) Colors.OnActive else Colors.Text); PenLine(p, Modifier.width(26.dp)) }
                 }
             }
             ToolButton(ToolItem(Icons.Eraser, "Eraser: removes only what you touch", on = c.tool == Tool.Eraser || c.isErasing) { if (c.tool == Tool.Eraser) eraserDialog(m) else c.tool = Tool.Eraser })
@@ -182,13 +182,13 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
     Line()
 }
 
-@Composable private fun Divider() = Box(Modifier.padding(horizontal = 10.dp).size(1.dp, 30.dp).background(Colors.Line))
+@Composable private fun Divider() = Box(Modifier.padding(horizontal = 10.dp).size(1.dp, 28.dp).background(Colors.Line))
 
 @Composable
 private fun ToolButton(t: ToolItem, enabled: Boolean = true) {
     val color = if (t.on) Colors.OnActive else Colors.Text
-    Pressable(t.run, Modifier.size(t.width.dp, 50.dp).alpha(if (enabled) 1f else .35f).semantics { selected = t.on }, t.label, enabled, background = if (t.on) Colors.Active else Color.Transparent, hover = if (t.on) Colors.Active else Color(0xFF343B4B), shortcut = t.shortcut) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { Icon(t.icon, if (t.text != null) 21.dp else 23.dp, color); if (t.text != null) Label(t.text, size = 13.sp, weight = FontWeight.Medium, color = color, maxLines = 1) }
+    Pressable(t.run, Modifier.size(t.width.dp, MinTouch).alpha(if (enabled) 1f else .35f).semantics { selected = t.on }, t.label, enabled, background = if (t.on) Colors.Active else Color.Transparent, hover = if (t.on) Colors.Active else Color(0xFF343B4B), shortcut = t.shortcut) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) { Icon(t.icon, if (t.text != null) 20.dp else 22.dp, color); if (t.text != null) Label(t.text, size = 13.sp, weight = FontWeight.Medium, color = color, maxLines = 1, lineHeight = 16.sp) }
     }
 }
 

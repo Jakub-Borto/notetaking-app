@@ -72,7 +72,6 @@ private fun extras(c: NoteController, painter: ObjectPainter, canvas: androidx.c
         val path = androidx.compose.ui.graphics.Path(); path.moveTo(s.path[0].toFloat(), s.path[1].toFloat()); for (i in 2 until s.path.size step 2) path.lineTo(s.path[i].toFloat(), s.path[i + 1].toFloat())
         stroke(Colors.Handle, 1.8f, 7f, 5f); canvas.drawPath(path, line)
     }
-    for (g in s.guides) if ((s.selection?.page ?: c.placing?.page?.id) == id) { stroke(Color(0xFFE0457B), 1.2f); if (g.vertical) canvas.drawLine(Offset(g.at.toFloat(), g.from.toFloat()), Offset(g.at.toFloat(), g.to.toFloat()), line) else canvas.drawLine(Offset(g.from.toFloat(), g.at.toFloat()), Offset(g.to.toFloat(), g.at.toFloat()), line) }
     val sel = s.selection
     if (sel != null && sel.page == id) {
         canvas.save(); canvas.concat(s.live.toMatrix())
@@ -85,6 +84,14 @@ private fun extras(c: NoteController, painter: ObjectPainter, canvas: androidx.c
         for ((x, y) in s.corners()) dot(x, y, Color(0xFFE07B00), 7f)
         canvas.restore()
     }
+}
+
+/** What something lines up with (OBJ-7). Above all pages, because it can be on the next one. */
+private fun DrawScope.guides(c: NoteController) {
+    val all = c.select.guides; if (all.isEmpty()) return
+    val p = c.layout.find(c.select.selection?.page ?: c.placing?.page?.id ?: c.quick?.page ?: return) ?: return
+    val x = c.originX(p); val y = c.originY(p); val k = c.view.scale.toFloat()
+    for (g in all) { val at = g.at * k; val a = g.from * k; val b = g.to * k; drawLine(Color(0xFFE0457B), if (g.vertical) Offset(x + at, y + a) else Offset(x + a, y + at), if (g.vertical) Offset(x + at, y + b) else Offset(x + b, y + at), 1.2.dp.toPx()) }
 }
 
 private fun DrawScope.pages(c: NoteController, painter: ObjectPainter) {
@@ -114,6 +121,7 @@ private fun DrawScope.pages(c: NoteController, painter: ObjectPainter) {
             canvas.save(); canvas.translate(x, y); canvas.scale(scale.toFloat(), scale.toFloat()); extras(c, painter, canvas, p, scale); canvas.restore()
         }
     }
+    guides(c)
     c.eraserAt?.let { (x, y) ->
         val r = (c.eraserSize / 2 * scale).toFloat()
         drawCircle(Color(0x33A9B2C3), r, Offset(x, y)); drawCircle(Color(0xFF56607A), r, Offset(x, y), style = Stroke(1.5.dp.toPx()))

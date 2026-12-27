@@ -18,6 +18,8 @@ interface Platform {
     val ownsClipboard: Boolean
     /** A picture from the system clipboard. */
     suspend fun pastePicture(): PickedFile?
+    /** Text from the system clipboard. */
+    suspend fun pasteText(): String?
     suspend fun pick(kind: Pick, many: Boolean = false): List<PickedFile>
     /** Null when the device has no camera or the user cancelled. */
     suspend fun takePhoto(): PickedFile?

@@ -3,6 +3,8 @@ package app.notetaking.domain.edit
 import app.notetaking.domain.geometry.IntRect
 import app.notetaking.domain.ink.InkPoints
 import app.notetaking.domain.model.RichText
+import app.notetaking.domain.shape.HeldShape
+import app.notetaking.domain.shape.Recognized
 import app.notetaking.domain.shape.ShapeRecognizer
 import app.notetaking.domain.shape.ShapeLibrary
 import kotlin.math.*
@@ -17,13 +19,55 @@ class EditLogicTest {
     }
 
     @Test fun `OBJ-7 boxes snap to edges and centers of what is near and show a guide`() {
-        val t = listOf(IntRect(1000, 1000, 3000, 2000))
+        val t = Targets(listOf(IntRect(1000, 1000, 3000, 2000)))
         val s = Snap.box(1040.0, 5000.0, 2040.0, 5500.0, t, 80.0); assertEquals(-40.0, s.dx); assertEquals(0.0, s.dy); assertEquals(listOf(Guide(true, 1000, 1000, 5500)), s.guides)
         val c = Snap.box(1510.0, 5000.0, 2510.0, 5500.0, t, 80.0); assertEquals(-10.0, c.dx, "The centers line up")
         assertTrue(Snap.box(1200.0, 5000.0, 1300.0, 5500.0, t, 80.0).guides.isEmpty(), "Farther away nothing pulls")
     }
 
+    @Test fun `OBJ-7 things on the page before and after pull only to the left, middle and right`() {
+        val t = Targets(listOf(IntRect(0, 0, 21000, 29700)), listOf(IntRect(4000, -9000, 8000, -8000)))
+        val s = Snap.box(4050.0, 5000.0, 9000.0, 6000.0, t, 80.0); assertEquals(-50.0, s.dx); assertEquals(listOf(Guide(true, 4000, -9000, 6000)), s.guides, "The guide reaches over to the other page")
+        assertEquals(0.0, Snap.box(100.0, -9040.0, 900.0, -8500.0, t, 80.0, doubleArrayOf()).dy, "Heights on another page do not count")
+        // With the same distance, the page itself wins.
+        assertEquals(listOf(Guide(true, 0, 0, 29700)), Snap.point(20.0, 700.0, Targets(listOf(IntRect(0, 0, 21000, 29700)), listOf(IntRect(0, -9000, 8000, -8000))), 80.0).guides)
+    }
+
+    @Test fun `OBJ-7 the end of a line can meet another thing and be level at the same time`() {
+        val t = Targets(listOf(IntRect(9000, 2000, 12000, 3000)))
+        val s = Snap.end(1000.0, 8000.0, 9050.0, 8090.0, t, 80.0); assertEquals(-50.0, s.dx); assertEquals(-90.0, s.dy); assertEquals(1, s.guides.size)
+        val free = Snap.end(1000.0, 8000.0, 9050.0, 8900.0, t, 80.0); assertEquals(0.0, free.dy, "Farther from level it only meets the other thing"); val alone = Snap.end(1000.0, 8000.0, 7000.0, 8090.0, t, 80.0); assertEquals(8000.0, 8090.0 + alone.dy, 1e-6); assertTrue(alone.guides.isEmpty())
+    }
+
     // ---- quick shapes
+
+    private fun Pair<Double, Double>.into(h: HeldShape) = h.at(first, second)
+    @Test fun `INK-10 the end of a held line follows the pen, and its start stays`() {
+        val h = HeldShape(Recognized("line", listOf(1000, 1000, 5000, 1000)), 5000.0, 1000.0); assertTrue(h.isLevel)
+        assertEquals(listOf(1000, 1000, 2500, 7000), h.corner(2500.0, 7000.0).into(h).shape.corners); assertEquals(listOf(1000, 1000, 5000, 1000), h.at(1010.0, 1010.0).shape.corners, "It never shrinks to a dot")
+    }
+
+    @Test fun `INK-10 held shapes grow at the corner next to the pen, and the opposite corner stays`() {
+        val box = HeldShape(Recognized("rectangle", listOf(1000, 1000, 5000, 1000, 5000, 3000, 1000, 3000)), 1100.0, 1050.0)
+        assertEquals(listOf(500, 0, 5000, 0, 5000, 3000, 500, 3000), box.corner(600.0, 50.0).into(box).shape.corners, "Top left follows")
+        assertTrue(box.corner(20000.0, 20000.0).into(box).shape.corners.let { it[0] < it[2] && it[1] < it[5] }, "It never turns inside out")
+        val circle = HeldShape(Recognized("circle", listOf(1000, 1000, 3000, 3000)), 3000.0, 2000.0); fun far(c: List<Int>, x: Double, y: Double) = hypot((c[0] + c[2]) / 2.0 - x, (c[1] + c[3]) / 2.0 - y) - (c[2] - c[0]) / 2.0
+        assertEquals(listOf(1000, 0, 5000, 4000), circle.corner(5000.0, 2000.0).into(circle).shape.corners, "Pulled to the right, it only grows to the right")
+        for ((x, y) in listOf(5000.0 to 2600.0, 2500.0 to 9000.0, -3000.0 to 100.0)) { val c = circle.corner(x, y).into(circle).shape.corners; assertEquals(c[2] - c[0], c[3] - c[1], "Still a circle"); assertEquals(0.0, far(c, x, y), 2.0, "The pen stays on it"); assertEquals(0.0, far(c, 1000.0, 2000.0), 2.0, "So does the opposite side") }
+        val square = HeldShape(Recognized("square", listOf(1000, 1000, 3000, 1000, 3000, 3000, 1000, 3000)), 3000.0, 2900.0); val big = square.corner(5000.0, 3000.0).into(square); assertEquals(listOf(1000, 1000, 5000, 1000, 5000, 5000, 1000, 5000), big.shape.corners); assertTrue(big.usedX && !big.usedY)
+        val ellipse = HeldShape(Recognized("ellipse", listOf(1000, 1000, 5000, 3000)), 5000.0, 2100.0); assertEquals(listOf(1000, 1000, 6000, 4000), ellipse.corner(6000.0, 3100.0).into(ellipse).shape.corners)
+        val triangle = HeldShape(Recognized("triangle-scalene", listOf(3000, 1000, 5000, 3000, 1000, 3000)), 4900.0, 2900.0); assertEquals(listOf(4000, 1000, 7000, 4000, 1000, 4000), triangle.corner(6900.0, 3900.0).into(triangle).shape.corners)
+    }
+
+    @Test fun `INK-10 a tilted shape stays tilted and keeps its right angles while it is held`() {
+        val a = .5; fun p(x: Double, y: Double) = listOf((9000 + x * cos(a) - y * sin(a)).roundToInt(), (9000 + x * sin(a) + y * cos(a)).roundToInt())
+        val c = p(-2000.0, -1000.0) + p(2000.0, -1000.0) + p(2000.0, 1000.0) + p(-2000.0, 1000.0); val h = HeldShape(Recognized("rectangle", c), c[4].toDouble(), c[5].toDouble()); assertFalse(h.isLevel)
+        val out = h.corner(c[4] + 900.0, c[5] + 700.0).into(h).shape.corners.map { it.toDouble() }; assertEquals(c[0].toDouble(), out[0], 2.0); assertEquals(c[1].toDouble(), out[1], 2.0); assertEquals(c[4] + 900.0, out[4], 2.0); assertEquals(c[5] + 700.0, out[5], 2.0)
+        assertEquals(0.0, ((out[2] - out[0]) * (out[4] - out[2]) + (out[3] - out[1]) * (out[5] - out[3])) / 1e6, .02, "Still a right angle")
+        val round = Recognized("ellipse", listOf(7000, 8000, 11000, 10000), app.notetaking.domain.geometry.Affine.rotate(a, 9000.0, 9000.0)); val e = HeldShape(round, 10800.0, 10000.0); val m = e.corner(11800.0, 11000.0).into(e).shape
+        assertEquals(round.transform, m.transform); assertEquals(listOf(7000, 8000), m.corners.take(2)); assertTrue(m.corners[2] > 11500)
+    }
+
     private val rnd = Random(5)
     private fun shaky(points: List<Pair<Double, Double>>, noise: Double): InkPoints { val p = points.map { (x, y) -> (x + rnd.nextDouble(-noise, noise)).roundToInt() to (y + rnd.nextDouble(-noise, noise)).roundToInt() }; return InkPoints(p.map { it.first }.toIntArray(), p.map { it.second }.toIntArray(), IntArray(p.size) { 45 }) }
     private fun along(corners: List<Pair<Double, Double>>, step: Double = 60.0) = corners.zipWithNext().flatMap { (a, b) -> val n = max(1, (hypot(b.first - a.first, b.second - a.second) / step).toInt()); List(n) { a.first + (b.first - a.first) * it / n to a.second + (b.second - a.second) * it / n } } + corners.last()

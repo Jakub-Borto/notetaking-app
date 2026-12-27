@@ -91,6 +91,8 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
         return c.getItemAt(0)?.uri?.let { copyIn(it) }
     }
 
+    override suspend fun pasteText(): String? = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+
     private companion object { const val OWN = "Picture from the notes app" }
 
     // ---- giving files to other apps

@@ -24,7 +24,7 @@ A new session continues from here. Read CLAUDE.md first.
 | 4 Writing | done |
 | 5 PDFs and slides | done |
 | 6 OneDrive | done against a pretended OneDrive. The user connected the real one on 2026-12-27: "works like a charm" |
-| 7 Installing and updating | done. The release workflow has never run, because it needs three secrets from the user |
+| 7 Installing and updating | done. 0.9.1 was published by the release workflow on 2026-12-27, and both real devices updated themselves |
 | 8 Lecture tools | done |
 | 9 Quick sync | done. Tried by the user on one real network on 2026-12-27: "nearly instant". Other networks are open |
 | 10 Polish | done, except what only the user can check |
@@ -57,7 +57,7 @@ Not possible yet: killing the app during a change of the database format, becaus
 
 **Released on GitHub:** 0.9.1 on 2026-12-27, the first one. The tag `v0.9.0` has no release, because the signing script was not marked as executable (fixed). `scripts/try_release.py 0.9.1 <zip of 0.9.0>` checked the published files and signature, and a separate copy of the real 0.9.0 updated itself on Windows from the real GitHub page. The user then updated both real devices. Samsung's Auto Blocker had blocked the tablet at first.
 
-**Next version:** the user wants fewer, bigger updates. Changes are collected under "Next" in CHANGELOG.md, which becomes the version number when it is published. Waiting for the user's list of wishes from GoodNotes.
+**Next version:** the user wants fewer, bigger updates. Changes are collected under "Next" in CHANGELOG.md, which becomes the version number when it is published. **Nothing is pushed to GitHub until the user asks for it.** Done for the next version, from the user's first list (tests, `scripts/try_comfort.py` on the emulator, `scripts/try_comfort_laptop.py` on Windows): shapes that follow the held pen (`HeldShape`), snapping to things out of view and on neighboring pages, text without a box, holding a finger to paste, lower bars. The user is still collecting wishes.
 
 ## Where the result differs from the documents
 

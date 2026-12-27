@@ -47,6 +47,7 @@ The finished files of version 0.9.0 are in the folder `builds/` on this computer
 - [x] Pen test 3. Found: a stroke sometimes disappears for a split second when the pen lifts.
 - [x] Pen test 4. Result: "works like a charm". The pen is decided.
 - [ ] **Pen in the final app:** write on the tablet for a few minutes, also with a recording running, and fill one page completely. Is it as good as in the last pen test?
+- [ ] After the next update: draw a line, hold still and keep moving. Hold a finger on the page and paste. Does "Paste" ever appear by itself while your hand rests on the page?
 - [x] First sync between tablet and laptop through OneDrive. Result (2026-12-27): "works like a charm".
 - [ ] Record something for a longer time on the tablet, with the screen off, and listen to it on the laptop after a sync. If Samsung stops the recording in the background: Settings, Apps, Notetaking App, Battery, "Unrestricted".
 - [x] Pair the devices: laptop, Settings, "Paired devices", "Pair new". Tablet, the same place, "Take a photo of the code". Then open the same note on both and write.

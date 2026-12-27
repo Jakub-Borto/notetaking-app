@@ -127,7 +127,14 @@ private class PenView(context: Context, timing: (Float) -> Unit, errors: (Throwa
     private var count = 0; private var fx = 0f; private var fy = 0f; private var spread = 0f
     private var startedAtEnd = false; private var way = 0f; private var downTime = 0L
     private var speed: VelocityTracker? = null
-    private fun endFingers() { count = 0; speed?.recycle(); speed = null }
+    private fun endFingers() { count = 0; speed?.recycle(); speed = null; removeCallbacks(hold) }
+
+    /** One finger that stays where it is offers to paste there (OBJ-9). A resting hand covers more than a fingertip. */
+    private val hold = Runnable {
+        val c = controller ?: return@Runnable
+        if (count == 1 && pen < 0 && android.os.SystemClock.uptimeMillis() - c.penSeenAt > 1000 && widest < PALM * resources.displayMetrics.xdpi / 25.4f) { c.fingerHold(fx, fy); if (c.holdAt != null) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+    }
+    private var widest = 0f
 
     private fun fingers(e: MotionEvent, c: NoteController) {
         // A palm that lands just before or after the pen must not move the page.
@@ -140,12 +147,13 @@ private class PenView(context: Context, timing: (Float) -> Unit, errors: (Throwa
         var s = 0f
         for (i in 0 until e.pointerCount) if (i != lifted) s += hypot(e.getX(i) - x, e.getY(i) - y) / n
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { way = 0f; downTime = e.eventTime; startedAtEnd = c.isAtEnd; c.stopMoving(); speed = VelocityTracker.obtain() }
+            MotionEvent.ACTION_DOWN -> { c.holdAt = null; widest = 0f; removeCallbacks(hold); postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout() + 100L); way = 0f; downTime = e.eventTime; startedAtEnd = c.isAtEnd; c.stopMoving(); speed = VelocityTracker.obtain() }
             MotionEvent.ACTION_MOVE -> if (n == count) {
                 if (n > 1 && spread > 20 && s > 20) c.zoomBy(s / spread, x, y)
                 val past = c.panBy(x - fx, y - fy)
                 if (n == 1 && startedAtEnd && (past > 0 || c.pull > 0)) c.pullBy(if (past > 0) past else fy - y)
                 way += hypot(x - fx, y - fy)
+                if (n > 1 || way > 12 * resources.displayMetrics.density) { removeCallbacks(hold); c.holdAt = null }
             }
             MotionEvent.ACTION_UP -> {
                 // A quick flick is scrolling. Only a calm pull adds a page.
@@ -154,7 +162,9 @@ private class PenView(context: Context, timing: (Float) -> Unit, errors: (Throwa
                 speed?.let { v -> v.addMovement(e); v.computeCurrentVelocity(1000); if (count == 1 && hypot(v.xVelocity, v.yVelocity) > 200) c.fling(v.xVelocity, v.yVelocity) }; endFingers(); return }
             MotionEvent.ACTION_CANCEL -> { c.endPull(false); endFingers(); return }
         }
-        speed?.addMovement(e)
+        speed?.addMovement(e); if (n > 1) removeCallbacks(hold); widest = maxOf(widest, e.touchMajor)
         count = n; fx = x; fy = y; spread = s
     }
+
+    private companion object { /** Millimeters. A fingertip is about 10 wide. */ const val PALM = 20f }
 }

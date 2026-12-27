@@ -170,7 +170,7 @@ fun BoxScope.NoteOverlay(m: AppModel, tab: NoteTab, panels: NotePanels) {
     for (p in c.visiblePages()) if (p.page.type == PageType.Custom || p.page.type == PageType.Slide) key(p.page.id) { for (s in SIDES) Handle(m, tab, p, s) }
     c.resizing?.let { r -> val p = c.layout.find(r.page) ?: return@let; val x = c.originX(p) + (p.page.rect.x1 * v.scale).toFloat(); val y = c.originY(p) + (p.page.rect.y0 * v.scale).toFloat()
         Box(Modifier.offset { IntOffset(x.roundToInt() - 150.dp.roundToPx(), y.roundToInt() + 12.dp.roundToPx()) }.background(Colors.Sidebar, RoundedCornerShape(8.dp)).padding(11.dp, 6.dp).testTag("size-label")) { Label("${p.page.rect.width / 100} × ${p.page.rect.height / 100} mm", size = 15.sp, weight = FontWeight.SemiBold) } }
-    SelectionBar(m, tab); VersionMarks(m, tab); TextEditor(m, tab)
+    SelectionBar(m, tab); VersionMarks(m, tab); TextEditor(m, tab); PasteButton(m, tab)
     // The buttons after the last page (PAGE-8).
     val density = LocalDensity.current; val w = with(density) { (21000 * v.scale).toFloat().toDp() }.coerceIn(240.dp, 880.dp)
     val left = c.width / 2f - with(density) { w.toPx() } / 2; val top = (c.layout.height * v.scale + v.y).toFloat() + with(density) { 28.dp.toPx() }

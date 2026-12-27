@@ -58,6 +58,8 @@ class DesktopPlatform(private val folders: Folders) : Platform, ReportActions {
         PickedFile("Pasted image.png", f.path)
     }
 
+    override suspend fun pasteText(): String? = withContext(Dispatchers.IO) { val c = clipboard.getContents(null); if (c != null && c.isDataFlavorSupported(DataFlavor.stringFlavor)) c.getTransferData(DataFlavor.stringFlavor) as String else null }
+
     /** Windows' own file window, on the thread that belongs to it. */
     private suspend fun ask(title: String, mode: Int, name: String?, types: Set<String>, many: Boolean = false): List<File> = withContext(Dispatchers.Main) {
         val d = FileDialog(window, title, mode); d.isMultipleMode = many

@@ -167,7 +167,7 @@ suspend fun AppModel.pdfPage(p: PageState, objects: List<ObjectState>, grid: Boo
             c.ink != null -> listOf(PdfItem.Lines(c.ink!!.color, o.visibleLines(), true, o.transform))
             c.shape != null -> listOf(PdfItem.Lines(o.shape!!.color, o.visibleLines(), false, o.transform))
             c.image != null -> s.files.path(c.image!!.file.hash)?.let { listOf(PdfItem.Picture(it, o.box!!, o.transform)) }.orEmpty()
-            else -> texts?.let { t -> o.textBoxes(t).map { (b, text) -> PdfItem.Text(b, 0xB9C4D6, t.runs(text, b), o.transform) } }.orEmpty()
+            else -> texts?.let { t -> val all = o.textBoxes(t); all.map { (b, text) -> PdfItem.Text(b, if (all.size > 1) 0xB9C4D6 else 0, t.runs(text, b), o.transform) } }.orEmpty()
         }
     }
     PdfPage(rect, grid, p.slide, p.slide?.let { s.files.path(it.file) }, items)

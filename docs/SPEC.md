@@ -35,6 +35,7 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 - **UI-4** Text has a contrast of at least 4.5:1. Touch targets are at least 44 dp.
 - **UI-5** Works in landscape and portrait, and in a resized Windows window. When the toolbar does not fit, items move into "More" from the right; pens, eraser, lasso, undo and redo always stay visible.
 - **UI-6** Every folder has its own color, chosen from: blue `#8FB0FF`, green `#6FD6A0`, yellow `#FFD23F`, orange `#FFA45C`, red `#FF8585`, pink `#FF92CB`, purple `#C3A2FF`, grey `#A9B2C3`. It shows on the folder icon in the hierarchy and on its card. It is chosen when a folder is created and can be changed from the folder's menu.
+- **UI-7** The tab bar and the toolbar are low, together less than 96 dp, so that the page gets the height.
 
 ## 2. Getting around
 
@@ -108,7 +109,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **INK-7** The laptop draws with the mouse at an even thickness. It can stay simple, but tablet ink must look the same on both devices and in PDFs.
 - **INK-8** Undo and redo are always visible in the toolbar, faded when there is nothing to do. They cover everything on the pages: ink, erasing, shapes, moving, pasting, text, images, adding, deleting, reordering and resizing pages.
 - **INK-9** Each note has its own undo history. It covers only what was done on this device, survives switching tabs, and lasts until the app is closed.
-- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. One undo brings back the original stroke.
+- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. As long as the pen stays down, the shape follows it: the end of a line goes where the pen goes, and other shapes grow or shrink at the corner next to the pen. It snaps while it moves (OBJ-7). One undo brings back the original stroke.
 
 ## 7. Lasso, shapes and snapping
 
@@ -120,14 +121,15 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **OBJ-6** Shape sets are data, so new sets can be added without changing other code.
 - **OBJ-7** Snapping, on by default, has one toolbar button:
   - Lines snap to every 45 degrees.
-  - Lines, shapes and moved or resized objects snap to the edges and centers of nearby images, text boxes, shapes, slides and the page. A thin guide shows what they align with.
+  - Lines, shapes and moved or resized objects snap to the edges and centers of images, text boxes, shapes, slides and the page, also when those are scrolled out of view. Of the page before and the page after, the left edge, middle and right edge count. A thin guide shows what they align with.
   - It only pulls within a small distance, so any other angle or position is still possible.
   - Handwriting is never snapped.
 - **OBJ-8** Shapes and lines are never linked to each other.
+- **OBJ-9** On the tablet, holding a finger still on the page shows a "Paste" button right there. It pastes what was copied with the lasso, a picture or text from another app. Text becomes a new text box. It goes away when the pen writes, the page is moved or another tool is picked.
 
 ## 8. Text and images
 
-- **TXT-1** Typed text lives in boxes that can be placed anywhere. There is no flowing document text. Bold, italic, size, color and simple lists are enough.
+- **TXT-1** Typed text lives in boxes that can be placed anywhere. There is no flowing document text. The box is only visible while typing in it; afterwards only the text is seen, and the paper behind it shows through, also in PDFs. Bold, italic, size, color and simple lists are enough.
 - **TXT-2** Pressing a text box with the text tool edits it. Moving it needs the lasso.
 - **TXT-3** Autosave while typing: at the latest half a second after the last key, and always when leaving the box or the app.
 - **IMG-1** Insert images from a file, the gallery, the camera (tablet), drag and drop (laptop) and the clipboard. Ctrl+V places the image at the pointer or in the middle of the view.

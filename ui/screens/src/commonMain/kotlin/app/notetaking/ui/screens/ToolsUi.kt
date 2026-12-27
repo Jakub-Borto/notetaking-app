@@ -96,7 +96,8 @@ fun copySelection(m: AppModel, tab: NoteTab, cut: Boolean = false) {
 
 fun paste(m: AppModel, tab: NoteTab, at: Offset? = null) = m.run("Pasting did not work.", "pasting") {
     val c = tab.controller; val clip = m.clip
-    if (clip == null || !m.s.platform.ownsClipboard) { val f = m.s.platform.pastePicture(); if (f != null) { addPicture(m, tab, f, at ?: c.pointer?.let { Offset(it.first, it.second) }); return@run } }
+    if (clip == null || !m.s.platform.ownsClipboard) { val f = m.s.platform.pastePicture(); if (f != null) { addPicture(m, tab, f, at ?: c.pointer?.let { Offset(it.first, it.second) }); return@run }
+        val t = m.s.platform.pasteText(); if (!t.isNullOrBlank()) { addText(m, tab, t, at ?: c.pointer?.let { Offset(it.first, it.second) }); return@run } }
     if (clip == null) { m.toasts.show("There is nothing to paste."); return@run }
     val where = at ?: c.pointer?.let { Offset(it.first, it.second) } ?: Offset(c.width / 2f, c.height / 2f)
     val p = c.layout.at(c.docX(where.x), c.docY(where.y)) ?: c.layout.pages.getOrNull(c.currentPage) ?: return@run m.toasts.show("Add a page first.")
@@ -105,6 +106,31 @@ fun paste(m: AppModel, tab: NoteTab, at: Offset? = null) = m.run("Pasting did no
     val drafts = Edits.copies(clip.objects, p.page, Affine.move(x - clip.box.x0, y - clip.box.y0), ::newId, c.nextZ())
     tab.note.edit(c.preparePage(p.page, (y + clip.box.height).toInt()) + drafts)
     c.tool = Tool.Lasso; c.select.selectIds(p.page.id, drafts.map { it.target })
+}
+
+/** Text from another app becomes a text box of its own (OBJ-9). */
+private suspend fun addText(m: AppModel, tab: NoteTab, pasted: String, at: Offset?) {
+    val c = tab.controller; val text = pasted.replace("\r\n", "\n").replace('\r', '\n').trim('\n')
+    if (text.length > LONGEST_PASTE) throw app.notetaking.application.errors.ExpectedProblem("This text is too long for one text box. Copy a shorter part. Nothing was changed.")
+    val x = at?.x ?: (c.width / 2f); val y = at?.y ?: (c.height / 2f)
+    val p = c.layout.at(c.docX(x), c.docY(y)) ?: c.layout.pages.getOrNull(c.currentPage) ?: return m.toasts.show("Add a page first.")
+    val r = p.page.rect; val rich = RichText(text, size = m.textSize, color = 0xFF1B2233.toInt()); val w = min(if (text.length > 200) r.width * 3 / 4 else TextBox.DEFAULT_WIDTH, r.width - 400)
+    val texts = m.texts; val h = withContext(m.s.workers) { texts?.height(rich, w) } ?: 1000
+    val x0 = (c.docX(x) - p.x - w / 2.0).roundToInt().coerceIn(r.x0, max(r.x0, r.x1 - w)); val y0 = (c.docY(y) - p.y - h / 2.0).roundToInt().coerceIn(r.y0, max(r.y0, r.y1 - h))
+    tab.note.loadPage(p.page.id); val id = newId()
+    tab.note.edit(c.preparePage(p.page, y0 + h) + Draft(tab.note.id, p.page.id, id, Change.ObjectAdd(c.nextZ(), Content(text = TextBox(x0, y0, w, rich, h)), pageRect = p.page.rectOp)))
+    c.tool = Tool.Lasso; c.select.selectIds(p.page.id, listOf(id))
+}
+private const val LONGEST_PASTE = 20_000
+
+/** Holding a finger on the page offers to paste right there (OBJ-9). */
+@Composable
+fun PasteButton(m: AppModel, tab: NoteTab) {
+    val c = tab.controller; val (x, y) = c.holdAt ?: return; var width by remember { mutableIntStateOf(0) }; val up = with(LocalDensity.current) { 76.dp.toPx() }; val down = with(LocalDensity.current) { 32.dp.toPx() }
+    Box(Modifier.offset { IntOffset((x - width / 2).roundToInt().coerceIn(8, maxOf(8, c.width - width - 8)), (if (y - up > 8) y - up else y + down).roundToInt()) }.onSizeChanged { width = it.width }
+        .background(Colors.Card, RoundedCornerShape(12.dp)).border(1.dp, Colors.Line, RoundedCornerShape(12.dp)).padding(3.dp).testTag("paste-here")) {
+        Pressable({ c.holdAt = null; paste(m, tab, Offset(x, y)) }, Modifier.height(MinTouch), "Paste here", round = 9.dp) { Row(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Icons.ClipboardPaste, 20.dp, Colors.Text); Label("Paste", weight = FontWeight.SemiBold) } }
+    }
 }
 
 // ---- the small toolbar at a selection

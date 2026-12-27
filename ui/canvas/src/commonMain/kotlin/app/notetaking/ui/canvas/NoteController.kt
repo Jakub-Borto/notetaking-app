@@ -16,6 +16,8 @@ import app.notetaking.domain.geometry.IntRect
 import app.notetaking.domain.ink.*
 import app.notetaking.domain.model.*
 import app.notetaking.domain.model.Shape
+import app.notetaking.domain.shape.HeldShape
+import app.notetaking.domain.shape.Recognized
 import kotlinx.coroutines.*
 import kotlin.math.*
 
@@ -272,7 +274,9 @@ class NoteController(
         val middle = docY(height / 2f)
         currentPage = layout.pages.indices.minByOrNull { val r = layout.pages[it].rect; if (middle < r.y0) r.y0 - middle else if (middle > r.y1) middle - r.y1 else 0.0 } ?: 0
         // The current page and its neighbours stay in memory, and whatever else is on the screen (PERF-2).
-        val near = (seen + listOfNotNull(layout.pages.getOrNull(currentPage - 1), layout.pages.getOrNull(currentPage), layout.pages.getOrNull(currentPage + 1))).map { it.page.id }.toSet()
+        // The ones next to what is seen are there too, so that things can line up with them (OBJ-7).
+        val first = seen.firstOrNull()?.let { layout.pages.indexOf(it) } ?: currentPage; val last = seen.lastOrNull()?.let { layout.pages.indexOf(it) } ?: currentPage
+        val near = (seen + listOfNotNull(layout.pages.getOrNull(first - 1), layout.pages.getOrNull(last + 1), layout.pages.getOrNull(currentPage - 1), layout.pages.getOrNull(currentPage), layout.pages.getOrNull(currentPage + 1))).map { it.page.id }.toSet()
         note.keepOnly(near)
         for (id in near) if (note.objects(id) == null) load(id)
         if (!zooming || tiles.scale > 0) tiles.show(seen.mapNotNull { p -> visiblePart(p)?.let { p.page to it } })
@@ -300,6 +304,9 @@ class NoteController(
         if (penIsDown) return
         eraserAt = if (tool is Tool.Eraser || button) x to y else null
     }
+    /** Where a finger was held still, for the small "Paste" button (OBJ-9). */
+    var holdAt by mutableStateOf<Pair<Float, Float>?>(null)
+    fun fingerHold(x: Float, y: Float) { if (!penIsDown && layout.at(docX(x), docY(y)) != null) holdAt = x to y }
     fun hoverEnd() { pointer = null; if (!penIsDown) eraserAt = null }
 
     private var penPage: PlacedPage? = null
@@ -319,7 +326,7 @@ class NoteController(
         stopMoving()
         val p = layout.at(docX(x), docY(y)) ?: return
         if (note.objects(p.page.id) == null && (button || tool is Tool.Eraser)) return
-        penIsDown = true; errors.setPenDown(true)
+        penIsDown = true; errors.setPenDown(true); select.forgetTargets(); holdAt = null
         penPage = p; ox = originX(p); oy = originY(p)
         val t = tool
         if (button || t is Tool.Eraser) {
@@ -344,7 +351,7 @@ class NoteController(
     fun penMove(x: Float, y: Float, pressure: Float) {
         if (!penIsDown) return
         val b = buffer
-        if (quick != null) return
+        if (quick != null) { followQuick(x, y); return }
         if (b != null) {
             add(b, x, y, inkWidth((tool as Tool.Pen).pen, pressure))
             // A hand is never completely still. A millimeter around the resting place still counts.
@@ -387,7 +394,7 @@ class NoteController(
         endPen()
     }
 
-    private fun endPen() { quickWatch?.cancel(); quick = null; downAt = null; buffer = null; penPage = null; penIsDown = false; isErasing = false; erasingNow = false; if (tool !is Tool.Eraser) eraserAt = null; errors.setPenDown(false) }
+    private fun endPen() { quickWatch?.cancel(); if (quick != null) select.guides = emptyList(); quick = null; found = null; held = null; select.forgetTargets(); downAt = null; buffer = null; penPage = null; penIsDown = false; isErasing = false; erasingNow = false; if (tool !is Tool.Eraser) eraserAt = null; errors.setPenDown(false) }
 
     // ---- quick shapes (INK-10): hold the pen still at the end
 
@@ -406,10 +413,38 @@ class NoteController(
                 val r = app.notetaking.domain.shape.ShapeRecognizer.recognize(b.toPoints()) ?: return@launch
                 val t = tool as? Tool.Pen ?: return@launch
                 live?.cancel()
-                quick = preview(penPage!!.page, Shape(r.kind, r.corners, t.pen.color, t.pen.width), r.transform)
+                found = r; quickX = stillX; quickY = stillY; showQuick(r, t.pen)
+                // A line goes to the pen and to straight angles at once. Other shapes stay until the pen really moves.
+                if (r.kind == "line") { val x = b.x[b.size - 1].toDouble(); val y = b.y[b.size - 1].toDouble(); held = HeldShape(r, x, y).also { moveHeld(it, x, y) } }
                 return@launch
             }
         }
+    }
+
+    // ---- the shape follows the pen until it lifts
+
+    private var found: Recognized? = null; private var held: HeldShape? = null
+    private var quickX = 0f; private var quickY = 0f
+    private fun showQuick(r: Recognized, pen: PenSettings) { quick = preview(penPage!!.page, Shape(r.kind, r.corners, pen.color, pen.width), r.transform) }
+
+    private fun followQuick(px: Float, py: Float) {
+        val r = penPage!!.page.rect; val x = cx(px).toDouble().coerceIn(r.x0.toDouble(), r.x1.toDouble()); val y = cy(py).toDouble().coerceIn(r.y0.toDouble(), r.y1.toDouble())
+        // A hand that only rests or lifts must not change a finished shape.
+        val way = abs(px - quickX) + abs(py - quickY); val rest = 5 * density
+        // Taken hold of where the resting ended, so that nothing jumps and nothing of a fast movement is lost.
+        val h = held ?: if (way > rest) HeldShape(found ?: return, cx(quickX + (px - quickX) * rest / way).toDouble(), cy(quickY + (py - quickY) * rest / way).toDouble()).also { held = it } else return
+        moveHeld(h, x, y)
+    }
+
+    private fun moveHeld(h: HeldShape, x: Double, y: Double) {
+        val pen = (tool as? Tool.Pen)?.pen ?: return; var (cx, cy) = h.corner(x, y); var guides = emptyList<Guide>()
+        if (snapping && h.isLevel) {
+            val near = 8 * density / view.scale; val t = select.targets(penPage!!.page.id); val c = found!!.corners
+            val s = if (h.isLine) Snap.end(c[0].toDouble(), c[1].toDouble(), cx, cy, t, near) else Snap.point(cx, cy, t, near)
+            cx += s.dx; cy += s.dy; guides = s.guides
+        }
+        val m = h.at(cx, cy); select.guides = guides.filter { if (it.vertical) m.usedX else m.usedY }
+        showQuick(m.shape, pen)
     }
 
     /** An object that is only shown, not part of the note. */
@@ -434,8 +469,8 @@ class NoteController(
         return x + s.dx to y + s.dy
     }
     private fun movePlacing(x: Double, y: Double) {
-        val g = placing ?: return; var (ex, ey) = snapPoint(g.page.id, x, y); val kind = (tool as? Tool.Place)?.shape
-        if (snapping && kind in app.notetaking.domain.shape.ShapeLibrary.STRAIGHT && select.guides.isEmpty()) Snap.line(g.x0, g.y0, ex, ey, 12 * density / view.scale).let { ex = it.first; ey = it.second }
+        val g = placing ?: return
+        val (ex, ey) = if (snapping && (tool as? Tool.Place)?.shape in app.notetaking.domain.shape.ShapeLibrary.STRAIGHT) Snap.end(g.x0, g.y0, x, y, select.targets(g.page.id), 8 * density / view.scale).let { select.guides = it.guides; x + it.dx to y + it.dy } else snapPoint(g.page.id, x, y)
         placing = Placing(g.page, g.x0, g.y0, ex, ey)
     }
 

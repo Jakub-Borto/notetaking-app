@@ -44,7 +44,7 @@ class Previews(private val store: Store, private val cache: Cache, private val s
             try {
                 delay(wait)
                 val state = store.page(page) ?: return@launch
-                val name = "$page-${store.pageVersion(page)}.png"
+                val name = "$page-$LOOK-${store.pageVersion(page)}.png"
                 val image = cache.get(name)?.let { withContext(workers) { pictureOf(it) } } ?: run {
                     val objects = store.objects(page).filter { it.isShown }.sortedWith(ObjectState.DRAW_ORDER)
                     val r = state.rect.let { if (it.height > it.width * 6) it.copy(y1 = it.y0 + it.width * 6) else it }
@@ -59,5 +59,5 @@ class Previews(private val store: Store, private val cache: Cache, private val s
         }
     }
 
-    private companion object { const val WIDTH = 360; const val KEEP = 80 }
+    private companion object { /** Counts up when pages are drawn differently, so that old previews are made again. */ const val LOOK = "b"; const val WIDTH = 360; const val KEEP = 80 }
 }
