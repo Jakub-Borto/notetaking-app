@@ -42,7 +42,7 @@ internal class SqlTables(private val db: NotesDb) : Tables {
 
     override fun node(id: Id) = q.node(id).executeAsOneOrNull()?.let { proto.decodeFromByteArray(NodeState.serializer(), it) }
     override fun page(id: Id) = q.page(id).executeAsOneOrNull()?.let(::pageOf)
-    override fun obj(id: Id) = q.object_(id) { state, payload -> objectOf(state, payload) }.executeAsOneOrNull()
+    override fun obj(id: Id) = q.oneObject(id) { state, payload -> objectOf(state, payload) }.executeAsOneOrNull()
     override fun put(s: NodeState) { q.setNode(s.id, proto.encodeToByteArray(NodeState.serializer(), s)) }
     override fun put(s: PageState) { q.setPage(s.id, s.note, proto.encodeToByteArray(PageState.serializer(), s)) }
     override fun put(s: ObjectState) { q.setObject(s.id, s.page, s.isShown, s.added?.op?.device, s.added?.op?.seq, proto.encodeToByteArray(ObjectState.serializer(), s)) }
@@ -52,8 +52,7 @@ internal class SqlTables(private val db: NotesDb) : Tables {
     override fun treeOps() = q.treeOps().executeAsList().map { it.toOp() }
     override fun voided(target: Id) = void[target]
     override fun putVoided(target: Id, seen: Seen) { void[target] = seen; q.setVoided(target, proto.encodeToByteArray(Seen.serializer(), seen)) }
-    override fun opsIn(target: Id) = q.opsIn(target) { device, seq, time, grp, note, page, t, kind, version, payload -> Op(OpId(device, seq), time, grp, note, t, kind.toInt(), payload, version.toInt(), page) }
-        .executeAsList().filter { it.change !is Change.Purge }
+    override fun opsIn(target: Id) = q.opsIn(target).executeAsList().map { it.toOp() }.filter { it.change !is Change.Purge }
 
     override fun drop(target: Id, ops: List<Op>) {
         for (o in ops) q.deleteOp(o.id.device, o.id.seq)

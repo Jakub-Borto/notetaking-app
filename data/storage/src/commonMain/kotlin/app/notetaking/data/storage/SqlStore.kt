@@ -55,7 +55,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     /** On the writer thread. */
     private fun apply(ops: List<Op>, fromOther: Boolean): Changes {
         val changes = try {
-            db.transactionWithResult {
+            db.transactionWithResult<Changes> {
                 val c = reducer.apply(ops)
                 for (r in c.revivals) { val again = reducer.apply(prepare(r.drafts, newId())); c.ops += again.ops; c.nodes += again.nodes; c.pages += again.pages; c.objects += again.objects }
                 tables.finish()
@@ -93,6 +93,9 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
         val lines = readDriver.strings("PRAGMA quick_check(20)")
         if (lines == listOf("ok")) null else lines.joinToString("\n")
     }
+
+    /** For tests: the file cannot get larger than this many pages, like on a full disk. */
+    internal suspend fun limitSize(pages: Int) { withContext(writing) { driver.strings("PRAGMA max_page_count = $pages") } }
 
     fun close() { readDriver.close(); driver.close() }
 

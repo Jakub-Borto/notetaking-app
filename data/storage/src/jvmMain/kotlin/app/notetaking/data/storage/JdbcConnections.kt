@@ -16,7 +16,13 @@ private class OneConnection(private val connection: Connection) : JdbcDriver() {
     override fun closeConnection(connection: Connection) = Unit
     override fun Connection.beginTransaction() { autoCommit = false }
     override fun Connection.endTransaction() { commit(); autoCommit = true }
-    override fun Connection.rollbackTransaction() { rollback(); autoCommit = true }
+    override fun Connection.rollbackTransaction() {
+        // On a full disk SQLite has already taken everything back by itself. That must not hide the real reason.
+        try { rollback(); autoCommit = true } catch (e: java.sql.SQLException) {
+            if ("no transaction is active" !in e.message.orEmpty()) throw e
+            try { autoCommit = true } catch (again: java.sql.SQLException) { if ("no transaction is active" !in again.message.orEmpty()) throw again }
+        }
+    }
     override fun addListener(vararg queryKeys: String, listener: Query.Listener) = Unit
     override fun removeListener(vararg queryKeys: String, listener: Query.Listener) = Unit
     override fun notifyListeners(vararg queryKeys: String) = Unit
@@ -29,12 +35,16 @@ class JdbcConnections(private val file: File) : Connections {
         setSynchronous(SQLiteConfig.SynchronousMode.FULL)
         enforceForeignKeys(true)
         busyTimeout = 10_000
-        if (readOnly) setPragma(SQLiteConfig.Pragma.QUERY_ONLY, "true")
-    }.createConnection("jdbc:sqlite:${file.absolutePath}")
+            }.createConnection("jdbc:sqlite:${file.absolutePath}")
 
     override fun writer(): SqlDriver {
         file.absoluteFile.parentFile.mkdirs()
         val driver = OneConnection(open(false))
+        try { prepare(driver) } catch (e: Throwable) { driver.close(); throw e }
+        return driver
+    }
+
+    private fun prepare(driver: SqlDriver) {
         val version = driver.long("PRAGMA user_version")
         val newest = NotesDb.Schema.version
         check(version <= newest) { "This database was made by a newer version of the app (format $version, this app knows $newest)" }
@@ -42,7 +52,6 @@ class JdbcConnections(private val file: File) : Connections {
             if (version == 0L) NotesDb.Schema.create(driver) else NotesDb.Schema.migrate(driver, version, newest)
             driver.execute(null, "PRAGMA user_version = $newest", 0)
         }
-        return driver
     }
 
     override fun reader(): SqlDriver = OneConnection(open(true))

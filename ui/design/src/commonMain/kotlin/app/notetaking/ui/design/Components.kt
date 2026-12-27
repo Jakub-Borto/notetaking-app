@@ -5,7 +5,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -28,9 +31,14 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -183,3 +191,29 @@ fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) =
     Box(modifier.height(6.dp).clip(RoundedCornerShape(3.dp)).background(Colors.Line)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(Colors.Highlight))
     }
+
+/** A value between 0 and 1. Drag it, press somewhere on it, or use the arrow keys. */
+@Composable
+fun Slider(value: Float, onChange: (Float) -> Unit, label: String, modifier: Modifier = Modifier) {
+    val now by rememberUpdatedState(onChange); val at by rememberUpdatedState(value)
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    BoxWithConstraints(
+        modifier.height(MinTouch).hoverLabel(label)
+            .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(at, 0f..1f); setProgress { now(it.coerceIn(0f, 1f)); true } }
+            .onKeyEvent { e ->
+                val step = when (e.key) { Key.DirectionLeft, Key.DirectionDown -> -.05f; Key.DirectionRight, Key.DirectionUp -> .05f; else -> return@onKeyEvent false }
+                if (e.type == KeyEventType.KeyDown) now((at + step).coerceIn(0f, 1f)); true
+            }.focusable(interactionSource = source)
+            .pointerInput(Unit) {
+                val edge = 12.dp.toPx()
+                fun set(x: Float) = now(((x - edge) / (size.width - 2 * edge)).coerceIn(0f, 1f))
+                awaitEachGesture { val d = awaitFirstDown(); d.consume(); set(d.position.x); drag(d.id) { it.consume(); set(it.position.x) } }
+            },
+        Alignment.CenterStart,
+    ) {
+        val room = maxWidth - 24.dp
+        Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Colors.Line)) { Box(Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).fillMaxHeight().background(Colors.Highlight)) }
+        Box(Modifier.offset(x = room * value.coerceIn(0f, 1f)).size(24.dp).clip(RoundedCornerShape(12.dp)).background(Colors.Highlight).then(if (focused) Modifier.border(3.dp, Colors.Text, RoundedCornerShape(12.dp)) else Modifier))
+    }
+}

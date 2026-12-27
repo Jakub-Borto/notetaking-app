@@ -96,17 +96,17 @@ private class PenView(context: Context, timing: (Float) -> Unit, errors: (Throwa
 
     private fun move(e: MotionEvent, c: NoteController) {
         val i = e.findPointerIndex(pen); if (i < 0) return
-        val held = buttonHeld(e, i)
-        if (held != button) {
-            // The button was pressed or let go in the middle of a line: that ends it and the other tool continues.
-            c.penUp(); button = held
-            c.penDown(e.getX(i), e.getY(i), pressure(e, i, e.getPressure(i)), held, e.eventTimeNanos); return
+        // Pressing the button in the middle of a line ends the line and erases from there. Letting go does nothing yet:
+        // it stays the eraser until the pen has also left the screen (INK-5).
+        if (!button && buttonHeld(e, i)) {
+            c.penUp(); button = true
+            c.penDown(e.getX(i), e.getY(i), pressure(e, i, e.getPressure(i)), true, e.eventTimeNanos); return
         }
         for (h in 0 until e.historySize) c.penMove(e.getHistoricalX(i, h), e.getHistoricalY(i, h), pressure(e, i, e.getHistoricalPressure(i, h)))
         lastPressure = e.getPressure(i)
         c.penMove(e.getX(i), e.getY(i), pressure(e, i, lastPressure))
         c.clearGuess()
-        if (!held && e.actionMasked < 200) predictor.predict()?.let { g ->
+        if (!button && e.actionMasked < 200) predictor.predict()?.let { g ->
             val k = g.findPointerIndex(pen)
             if (k >= 0) { for (h in 0 until g.historySize) c.penGuess(g.getHistoricalX(k, h), g.getHistoricalY(k, h)); c.penGuess(g.getX(k), g.getY(k)) }
             g.recycle()

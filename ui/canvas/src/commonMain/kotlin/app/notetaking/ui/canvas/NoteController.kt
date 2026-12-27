@@ -59,7 +59,7 @@ class NoteController(
     /** While the S Pen button or the right mouse button is held (INK-5). */
     var isErasing by mutableStateOf(false); private set
     var eraserSize by mutableStateOf(500)
-    var sensitivity = 0.6f
+    var sensitivity = DEFAULT_SENSITIVITY
     var live: LiveInk? = null
     var penIsDown = false; private set
     /** The page in the middle of the screen, starting at 0. */
@@ -325,5 +325,5 @@ class NoteController(
         for (o in done) if (objects[o.id]?.isShown == false) tiles.changed(p.id, o.bounds)
     }
 
-    private companion object { const val TOP = 22; const val BOTTOM = 150; val PREVIEW = OpId("preview", 0) }
+    companion object { /** The user prefers a light difference. */ const val DEFAULT_SENSITIVITY = 0.25f; private const val TOP = 22; private const val BOTTOM = 150; private val PREVIEW = OpId("preview", 0) }
 }

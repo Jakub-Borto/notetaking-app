@@ -8,8 +8,8 @@ CREATE TABLE op (
 );
 CREATE UNIQUE INDEX op_id ON op(device, seq);
 CREATE INDEX op_target ON op(target);
-CREATE INDEX op_page ON op(page) WHERE page != '';
-CREATE INDEX op_note ON op(note) WHERE note != '';
+CREATE INDEX op_page ON op(page);
+CREATE INDEX op_note ON op(note);
 CREATE INDEX op_tree ON op(kind) WHERE kind IN (1, 3);
 
 -- Which operations were ever received, as ranges, because there can be gaps.
@@ -34,11 +34,10 @@ CREATE TABLE setting (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL);
 
 insertOp: INSERT INTO op VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 treeOps: SELECT * FROM op WHERE kind IN (1, 3);
-opsIn: SELECT * FROM op WHERE target = :id UNION SELECT * FROM op WHERE page = :id AND page != '' UNION SELECT * FROM op WHERE note = :id AND note != '';
+opsIn: SELECT * FROM op WHERE target = :id OR page = :id OR note = :id;
 deleteOp: DELETE FROM op WHERE device = ? AND seq = ?;
 opsOfDevice: SELECT * FROM op WHERE device = ? AND seq >= ? ORDER BY seq LIMIT ?;
-opsOfNote: SELECT * FROM op WHERE note = ? AND note != '';
-opsAfterRow: SELECT rowid, op.* FROM op WHERE rowid > ? ORDER BY rowid LIMIT ?;
+opsOfNote: SELECT * FROM op WHERE note = ?;
 
 received: SELECT * FROM received;
 setReceived: INSERT OR REPLACE INTO received VALUES (?, ?);
@@ -53,7 +52,7 @@ page: SELECT state FROM page WHERE id = ?;
 pagesOf: SELECT state FROM page WHERE note = ?;
 setPage: INSERT OR REPLACE INTO page VALUES (?, ?, ?);
 deletePage: DELETE FROM page WHERE id = ?;
-object: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.id = ?;
+oneObject: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.id = ?;
 objectsOn: SELECT o.state, op.payload FROM object o LEFT JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.page = ?;
 shownOn: SELECT o.state, op.payload FROM object o JOIN op ON op.device = o.add_device AND op.seq = o.add_seq WHERE o.page = ? AND o.shown = 1;
 setObject: INSERT OR REPLACE INTO object VALUES (?, ?, ?, ?, ?, ?);

@@ -22,13 +22,8 @@ Claude Code keeps this list up to date, adds exact steps when an item becomes re
 ## Tests on real devices
 
 - [x] Pen test 1. Result: Engine A (our own) is the choice. Engine B gets thinner when lifting. Found: nothing visible while writing after erasing, and lag with 5,000 strokes. Pressure stays a setting (light or normal). Wish: a circle that shows what is being erased.
-- [ ] **Pen test 2 (about 5 minutes).** It already uses the pages of the real app.
-  1. Copy `builds/pen-test-2.apk` to the tablet and install it. It replaces the first one.
-  2. Write, erase, write again. Is the line there at once, every time?
-  3. Hold the pen above the page with the eraser chosen, and hold the S Pen button. Is the circle there and the right size?
-  4. Press "Fill page", then write, erase, scroll with one finger and zoom with two. Compare with a full page in Samsung Notes.
-  5. Rest your palm on the screen while writing.
-  6. Press "Copy results" and paste the text into the chat, with anything that feels wrong.
+- [x] Pen test 2. Result: "feels really good", also fast on a full page. Wishes: pressure even lighter and as a slider; the S Pen button stays an eraser until it was let go and the pen was lifted.
+- [ ] **Pen test 3 (2 minutes).** Install `builds/pen-test-3.apk` over the last one. Find the pressure you like with the slider (it starts at 25%) and tell Claude Code the number. Hold the S Pen button, erase, let go while still touching: it must keep erasing until you lift. Then press "Copy results" and paste the text.
 - [ ] First sync between tablet and laptop through OneDrive.
 - [ ] Quick sync at home, on a phone hotspot and on campus.
 - [ ] Update from one version to the next on both devices.

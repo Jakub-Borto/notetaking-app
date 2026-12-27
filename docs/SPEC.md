@@ -100,10 +100,10 @@ All positions are stored in content coordinates that never move, in hundredths o
 ## 6. Pen and tools
 
 - **INK-1** Writing is as smooth as Samsung Notes or better. Drawing follows the 120 Hz screen, uses low-latency rendering and motion prediction, and never waits for anything else.
-- **INK-2** S Pen pressure controls line thickness while writing. **Only the resulting thickness is stored**, never the pressure, so no setting can change existing ink. Settings has a sensitivity control with a test area.
+- **INK-2** S Pen pressure controls line thickness while writing. **Only the resulting thickness is stored**, never the pressure, so no setting can change existing ink. Settings has a sensitivity slider, from an even line to a strong difference, with a test area. It starts light.
 - **INK-3** Several saved pens in the toolbar, each with its own color and thickness, shown under the icon. Pressing the active pen again edits it. Changes only affect new ink. Start with black, blue and red.
 - **INK-4** The eraser removes only the ink it touches, so a line erased in the middle becomes two pieces. Adjustable size.
-- **INK-5** Holding the S Pen button erases. Letting go returns to the previous tool. The right mouse button does the same on the laptop.
+- **INK-5** Holding the S Pen button erases. The previous tool returns only after the button was let go and the pen has also left the screen. While the eraser is chosen or the button is held, a circle shows what will be erased, also while the pen hovers. The right mouse button does the same on the laptop.
 - **INK-6** On the tablet the pen draws, one finger scrolls, two fingers zoom, and palms never leave marks. Fingers never draw.
 - **INK-7** The laptop draws with the mouse at an even thickness. It can stay simple, but tablet ink must look the same on both devices and in PDFs.
 - **INK-8** Undo and redo are always visible in the toolbar, faded when there is nothing to do. They cover everything on the pages: ink, erasing, shapes, moving, pasting, text, images, adding, deleting, reordering and resizing pages.
