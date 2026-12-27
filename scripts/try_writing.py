@@ -1,7 +1,7 @@
 """Stage 4 on the tablet: every writing tool, with a virtual pen and fingers."""
 from droid import *
 d = Droid("app.notetaking.personal.dev", "app.notetaking.android.MainActivity")
-print(d.install("app/android/build/outputs/apk/fast/android-fast.apk")); d.sh("pm clear app.notetaking.personal.dev"); print("start", d.start(2), "ms")
+print(d.install("app/android/build/outputs/apk/fast/android-fast.apk")); d.sh("pm clear app.notetaking.personal.dev"); print("start", d.first(2), "ms")
 d.tap("New"); d.tap("Note"); d.type("Eigenvalues"); d.tap("Custom size"); d.tap("Create note", wait=1.5)
 def line(pts, hold=0): p = VirtualPen(d).line(pts, .35, lift=False); p.wait(hold); p.line([pts[-1]], .35); p.away().run()
 line(loops(800, 500)); circle = [(1700 + 160 * math.cos(i * .1), 520 + 155 * math.sin(i * .1)) for i in range(62)]; line(circle, 900)

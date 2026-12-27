@@ -15,6 +15,7 @@ kotlin {
             implementation(project(":data:files"))
             implementation(project(":data:pdf"))
             implementation(libs.pdfbox)
+            implementation(libs.serialization.json)
         }
     }
 }

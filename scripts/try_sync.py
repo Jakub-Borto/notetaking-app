@@ -10,7 +10,7 @@ uid = d.sh(f"stat -c %u /data/data/{P}").strip().splitlines()[-1]
 d.sh(f"mkdir -p /data/data/{P}/files", f"echo http://127.0.0.1:{PORT} > /data/data/{P}/files/fake-cloud.txt", f"chown -R {uid}:{uid} /data/data/{P}/files", f"restorecon -R /data/data/{P}/files")
 def cloud(): return open(os.path.join(CLOUD, "list.txt")).read()
 def laptop(name): return ps("window.ps1", "Notetaking App (dev)", os.path.join(SHOTS, name + ".png"))
-d.start(2.5); d.tap("Settings", wait=1); d.shot("y1")
+d.first(2.5); d.tap("Settings", wait=1); d.shot("y1")
 d.tap("Connect", wait=1); d.type("00000000-0000-0000-0000-000000000000"); d.tap("Test connection", wait=1.5); d.shot("y2")
 f = [n for n in d.tree() if "EditText" in (n.get("class") or "")]; d.sh("input keycombination 113 29", "input keyevent 67"); d.type("11111111-2222-3333-4444-555555555555"); d.tap("Test connection", wait=1.5); d.shot("y3"); d.tap("Save", wait=2.5); d.shot("y4")
 d.tap("Home", wait=1); d.tap("New"); d.tap("Note"); d.type("Shared note"); d.tap("Create note", wait=2.5)

@@ -19,7 +19,7 @@ import kotlinx.coroutines.*
 /** Everything the screens use, put together by each app. */
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
-    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
+    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, /** The database and its backups. */ val notesFolder: String = "", val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
@@ -67,6 +67,12 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     /** A picture or PDF from the other device is here now. */
     fun fileArrived(hash: String) { pictures.arrived(hash) }
 
+    /** The tip on the screen, by its key. */
+    var tip by mutableStateOf<String?>(null)
+
+    /** Like [run], for work that belongs to a part of the screen and ends with it. */
+    suspend fun launchReporting(what: String, doing: String, block: suspend () -> Unit) { try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { errors.report(e, what, doing) } }
+
     /** For work that handles its own errors. */
     fun launchHere(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
 
@@ -78,6 +84,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
             ready = true
             shown()
             s.bin.purgeOld(); refreshBin()
+            if (!s.prefs.settings.value.firstStartDone) welcomeDialog(this@AppModel)
             s.placeWarning?.let { w -> show { close -> PlaceWarning(w, close) } }
             delay(3000); warnIfNotSynced(this@AppModel)
         }
@@ -181,5 +188,10 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
     fun move(id: Id, to: Id?) = run("The item could not be moved.", "moving") { val n = library[id] ?: return@run; s.organizer.move(id, to); toasts.show("“${n.name}” moved to ${library[to]?.name ?: "the top level"}") }
 
-    fun close() { for (t in tabs.values) t.controller.close(); tabs.clear() }
+    /** Before the database is closed: waits until nothing in the background reads from it any more. */
+    suspend fun finish() {
+        for (t in tabs.values) t.controller.close(); tabs.clear()
+        val me = currentCoroutineContext().job; fun Job.hasMe(): Boolean = this === me || children.any { it.hasMe() }
+        val others = scope.coroutineContext.job.children.filter { !it.hasMe() }.toList(); others.forEach { it.cancel() }; withTimeoutOrNull(5000) { others.joinAll() }
+    }
 }

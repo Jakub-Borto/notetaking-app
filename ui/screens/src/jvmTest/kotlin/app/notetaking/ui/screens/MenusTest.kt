@@ -67,7 +67,7 @@ class MenusTest {
         press("Settings"); press("Test"); test.waitForIdle()
         test.waitUntil(timeoutMillis = 5000) { errors.shown.value != null }; test.onNodeWithTag("error-details").assertTextContains("Test error, caused on purpose in Settings", substring = true); picture("error")
         test.onNodeWithText("Copy error").performClick(); test.waitForIdle(); assertContains(platform.clipboard, "Test error"); test.onNodeWithText("Close").performClick(); test.waitForIdle()
-        press("Show"); sees("Test error", true)
+        press("Show", 1); sees("Test error", true)
     }
 
     @Test fun `NAV-12 hovering for half a second shows what a button does, with the shortcut on the laptop`() = appTest {

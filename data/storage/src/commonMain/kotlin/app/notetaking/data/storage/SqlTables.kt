@@ -58,7 +58,8 @@ internal class SqlTables(private val db: NotesDb) : Tables {
     override fun drop(target: Id, ops: List<Op>) {
         for (o in ops) q.deleteOp(o.id.device, o.id.seq)
         if (target.isEmpty()) return
-        for (p in q.pagesOf(target).executeAsList().map(::pageOf).map { it.id } + target) { q.deleteObjects(p); q.deletePage(p) }
+        // Also pages that are only known from what is on them, because they have not arrived yet.
+        for (p in (q.pagesOf(target).executeAsList().map(::pageOf).map { it.id } + target + ops.map { it.page }.filter { it.isNotEmpty() }).toSet()) { q.deleteObjects(p); q.deletePage(p) }
         q.deleteNode(target); q.deleteHistory(target)
     }
 

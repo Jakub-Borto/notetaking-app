@@ -19,6 +19,7 @@ class FakeSync : SyncControl, CloudAccount {
     override fun entered(place: Id?) { entered += place }
     override suspend fun removeDevice(id: String) { devices.value = devices.value.filter { it.id != id } }
     override suspend fun leaving() = Unit
+    var waiting = emptyList<Id>(); override suspend fun waitingNotes() = waiting
     override suspend fun setClientId(id: String) { if (id.length != 36) throw ExpectedProblem("That is not a client ID."); clientId.value = masked(id) }
     override suspend fun test() = true to "Microsoft knows this ID."
     override suspend fun signIn() { browser.await(); isConnected.value = true; state.value = SyncState.UpToDate(System.currentTimeMillis()) }
@@ -38,7 +39,7 @@ class SyncUiTest {
         press("Edit", 0); test.waitForIdle(); assertFalse(sync.clientId.value.contains("2222-3333")); sees("Keys and IDs")
     }
 
-    @Test fun `SYNC-4 every place has its own sync button, and entering a place looks for changes`() = appTest(sync = sync) {
+    @Test fun `SYNC-4 SYNC-3 every place has its own sync button, and entering a place looks for changes`() = appTest(sync = sync) {
         samples(); sync.state.value = SyncState.UpToDate(0); press("Sync all"); until("all") { sync.asked == listOf<Id?>(null) }
         test.runOnIdle { model.go(app.notetaking.application.Place.Inside(named("Math").id)) }; press("Sync folder"); until("folder") { sync.asked.last() == named("Math").id }; assertTrue(named("Math").id in sync.entered)
         test.runOnIdle { model.go(app.notetaking.application.Place.Inside(named("Lecture 2: Matrices").id)) }; press("Sync lecture"); until("lecture") { sync.asked.last() == named("Lecture 2: Matrices").id }

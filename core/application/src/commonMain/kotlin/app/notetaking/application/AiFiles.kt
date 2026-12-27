@@ -7,11 +7,14 @@ interface Packer {
     suspend fun text(path: String, text: String)
     suspend fun copy(from: String, to: String)
     suspend fun zip(files: List<OutFile>, target: String)
+    /** Bytes of everything in a folder. */
+    suspend fun size(path: String): Long
 }
 
 object NoPacker : Packer {
     override suspend fun folder(name: String) = throw UnsupportedOperationException(); override suspend fun text(path: String, text: String) = throw UnsupportedOperationException()
     override suspend fun copy(from: String, to: String) = throw UnsupportedOperationException(); override suspend fun zip(files: List<OutFile>, target: String) = throw UnsupportedOperationException()
+    override suspend fun size(path: String) = 0L
 }
 
 /** Something from a lecture that can go to the AI service. [pages]: only for PDFs. [text]: only for AI notes. */

@@ -31,6 +31,16 @@ class ScenarioTest {
     private fun SimDevice.shown() = objects(p1).map { it.id }
     private fun same() = assertEquals(tablet.picture(), laptop.picture())
 
+    @Test fun `BIN-3 a stroke that arrived before its page is gone too when the note is deleted for good`() {
+        val a = SimDevice("a", { 1_800_000_000_000 }); val b = SimDevice("b", { 1_800_000_000_000 })
+        a.act(nodeDraft("n", Change.NodeCreate(NodeType.Note, null, "Note"))); a.act(Draft("n", "p", "p", Change.PageCreate("i", PageType.A4, Edits.firstRect(PageType.A4)))); val line = a.act(Draft("n", "p", "old", Change.ObjectAdd(1, stroke(0, 0, 40, 100, 0, 40))))
+        // Only the note and the stroke get through, then the note is deleted for good.
+        b.receive(listOf(a.made[0])); b.receive(line); val purge = a.act(nodeDraft("n", Change.Purge(a.seen))); b.receive(purge)
+        // Somebody brings the note and the page back.
+        val again = a.act(nodeDraft("n", Change.NodeCreate(NodeType.Note, null, "Note")), Draft("n", "p", "p", Change.PageCreate("i", PageType.A4, Edits.firstRect(PageType.A4)))); b.receive(again); b.receive(a.made)
+        assertEquals(emptyList(), b.objects("p")); assertEquals(a.picture(), b.picture())
+    }
+
     @Test fun `MERGE-7 a folder that comes back inside a folder that is now inside it does not make a circle`() {
         val a = SimDevice("a", { 1_800_000_000_000 }); val b = SimDevice("b", { 1_800_000_000_000 })
         a.act(nodeDraft("y", Change.NodeCreate(NodeType.Folder, "x", "Y"))); a.act(nodeDraft("x", Change.NodeCreate(NodeType.Folder, "y", "X"))); a.made.reversed().forEach { b.receive(listOf(it)) }

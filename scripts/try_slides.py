@@ -3,7 +3,7 @@ from droid import *
 import glob
 d = Droid("app.notetaking.personal.dev", "app.notetaking.android.MainActivity")
 print(d.install("app/android/build/outputs/apk/fast/android-fast.apk")); d.sh("pm clear app.notetaking.personal.dev"); pdf = sys.argv[1] if len(sys.argv) > 1 else "build/sample.pdf"
-d.adb("push", os.path.join(ROOT, pdf), "/sdcard/Download/Slides.pdf"); d.sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Slides.pdf"); print("start", d.start(2))
+d.adb("push", os.path.join(ROOT, pdf), "/sdcard/Download/Slides.pdf"); d.sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Slides.pdf"); print("start", d.first(2))
 d.tap("New"); d.tap("Lecture"); d.type("Lecture 3"); d.tap("Create lecture", wait=1); d.tap("PDF"); d.tap("Choose a PDF", wait=2.5); d.shot("s1")
 if any("Slides.pdf" in t for t in d.texts()): d.tap("Slides.pdf", exact=False, wait=2.5)
 d.shot("s2"); d.tap("Note"); d.type("Eigenvalues"); d.tap("Slides", nth=-1); d.tap("Create note", wait=2); d.tap("Add slide 2", wait=2); d.shot("s3")

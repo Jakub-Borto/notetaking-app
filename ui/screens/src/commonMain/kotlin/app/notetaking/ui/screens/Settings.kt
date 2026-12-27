@@ -48,6 +48,8 @@ fun SettingsScreen(m: AppModel) = Column {
         SettingRow("Drawing detail", "How much is simplified when you zoom out or scroll fast") {
             Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))
         }
+        SettingRow("Storage", "How much your notes, slides and recordings use") { AppButton("Show", { storageDialog(m) }) }
+        SettingRow("Export everything", "All folders with PDFs, images, recordings and text, as one zip") { AppButton("Export", { exportEverythingDialog(m) }) }
         val update by m.s.updates.state.collectAsState()
         SettingRow("Updates", "Version ${m.s.updates.version}. " + when (val u = update) { is app.notetaking.application.UpdateState.Ready -> "Version ${u.version} is ready to install"; is app.notetaking.application.UpdateState.Downloading -> "Downloading version ${u.version}: ${u.percent}%"; else -> "New versions are found once a day" }) {
             if (m.s.updates.previous != null) AppButton("Go back to previous version", { goBackDialog(m) })

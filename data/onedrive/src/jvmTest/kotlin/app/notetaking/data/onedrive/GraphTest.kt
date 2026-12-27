@@ -115,6 +115,8 @@ class GraphTest {
             until("the first sync") { d.sync.state.value is SyncState.UpToDate }
             suspend fun edit(i: Int) { d.store.commits.emit(Committed(app.notetaking.domain.merge.Changes().also { c -> c.ops += d.d.act(nodeDraft("n$i", Change.NodeName("$i"))) }, false)) }
             edit(1); delay(200); assertEquals(SyncState.Waiting(1), d.sync.state.value); val ops = { g.files.keys.count { it.startsWith("v1/ops/a/") } }; assertEquals(0, ops()); until("the upload") { ops() == 1 }
+            // A round that is still running takes new changes with it.
+            until("the end of the round") { d.sync.state.value is SyncState.UpToDate }
             // Writing without a pause: it does not wait for the end.
             val start = System.currentTimeMillis(); var i = 2; while (ops() == 1 && System.currentTimeMillis() < start + 20_000) { edit(i++); delay(100) }; assertTrue(ops() > 1, "Nothing was uploaded while writing"); assertTrue(i > 5, "Not every change is uploaded alone")
             until("the rest") { d.sync.state.value is SyncState.UpToDate }

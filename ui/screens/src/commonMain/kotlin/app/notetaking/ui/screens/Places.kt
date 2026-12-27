@@ -46,7 +46,7 @@ fun TopBar(m: AppModel, title: @Composable RowScope.() -> Unit, buttons: @Compos
 private fun RowScope.Crumbs(m: AppModel, library: Library, n: NodeState) {
     val path = library.path(n)
     if (!LocalNarrow.current) for (p in path.dropLast(1).takeLast(2)) {
-        Pressable({ m.open(p) }, Modifier.weight(1f, fill = false), hover = Color.Transparent) { Label(p.name, Modifier.padding(vertical = 8.dp), 20.sp, FontWeight.SemiBold, Colors.Quiet, 1) }
+        Pressable({ m.open(p) }, Modifier.weight(1f, fill = false).heightIn(min = MinTouch), hover = Color.Transparent) { Label(p.name, Modifier.padding(vertical = 8.dp), 20.sp, FontWeight.SemiBold, Colors.Quiet, 1) }
         Icon(Icons.ChevronRight, 18.dp, Colors.Quiet)
     }
     Title(n.name, Modifier.weight(3f, fill = false))
@@ -61,7 +61,7 @@ fun StatusView(m: AppModel, compact: Boolean = false) {
     val saving = if (m.saving == SaveState.Saving && !slow) SaveState.Saved else m.saving
     val line = StatusLine.of(saving, sync, ::clock)
     RecordingSign(m)
-    Pressable({ statusDialog(m) }, Modifier.testTag("status").widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
+    Pressable({ statusDialog(m) }, Modifier.testTag("status").heightIn(min = MinTouch).widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(if (compact) 7.dp else 10.dp), Alignment.CenterVertically) {
             Icon(when (line.kind) { StatusLine.Kind.Done -> Icons.CircleCheck; StatusLine.Kind.Busy -> Icons.RefreshCw; StatusLine.Kind.Problem -> Icons.TriangleAlert }, if (compact) 19.dp else 20.dp, when (line.kind) { StatusLine.Kind.Done -> Colors.Ok; StatusLine.Kind.Busy -> Colors.Quiet; StatusLine.Kind.Problem -> Colors.Bad })
             Label(if (compact) line.text.replace(" to OneDrive at", "") else line.text, size = if (compact) 14.sp else 16.sp, color = Colors.Quiet, maxLines = if (compact) 2 else 2)

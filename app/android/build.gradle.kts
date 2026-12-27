@@ -54,3 +54,12 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.profileinstaller)
 }
+
+/** Prints the libraries inside this app, for scripts/gen-licenses.py. */
+afterEvaluate {
+    val libraries = configurations.named("releaseRuntimeClasspath").flatMap { it.incoming.resolutionResult.rootComponent }.map { root ->
+        val seen = LinkedHashSet<String>(); fun go(c: org.gradle.api.artifacts.result.ResolvedComponentResult) { if (!seen.add(c.id.displayName)) return; c.dependencies.filterIsInstance<org.gradle.api.artifacts.result.ResolvedDependencyResult>().forEach { go(it.selected) } }
+        go(root); seen.filter { !it.startsWith("project") && it.count { c -> c == ':' } == 2 }.sorted()
+    }
+    tasks.register("listLibraries") { val l = libraries; inputs.property("l", l); doLast { l.get().forEach { println("LIB $it") } } }
+}

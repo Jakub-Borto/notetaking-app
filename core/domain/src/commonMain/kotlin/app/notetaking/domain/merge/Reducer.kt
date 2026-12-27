@@ -157,7 +157,8 @@ class MemoryTables : Tables {
     override fun drop(target: Id, ops: List<Op>) {
         ops.forEach { log.remove(it.id) }
         if (target.isEmpty()) return
-        val gone = pages.values.filter { it.id == target || it.note == target }.map { it.id } + target
+        // Also pages that are only known from what is on them, because they have not arrived yet.
+        val gone = (pages.values.filter { it.id == target || it.note == target }.map { it.id } + target + ops.map { it.page }.filter { it.isNotEmpty() }).toSet()
         for (p in gone) { onPage.remove(p)?.forEach(objects::remove); pages.remove(p) }
         nodes.remove(target)
     }

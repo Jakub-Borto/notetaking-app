@@ -38,6 +38,11 @@ class SqlStoreTest {
         t.store.commit(listOf(line("b", 200))); t.store.close(); t.files.undoMigration(); t.reopenClosed(); assertEquals(2, t.store.objects("p").size)
     }
 
+    @Test fun `BIN-3 a stroke that arrived before its page is gone too when the note is deleted for good`() = test { a -> TestStore().use { b ->
+        val first = a.store.commit(note); val old = a.store.commit(listOf(line("old", 100))); b.store.merge(listOf(first[0])); b.store.merge(old); b.store.merge(a.store.commit(listOf(nodeDraft("n", Change.Purge(a.store.seen)))))
+        b.store.merge(a.store.commit(note)); b.store.merge(first); assertEquals(emptyList(), b.store.objects("p").map { it.id }); assertEquals(a.picture(), b.picture())
+    } }
+
     @Test fun `SYNC-1 a snapshot in portions gives an empty database everything`() = test { a ->
         a.store.commit(note); repeat(20) { a.store.commit(listOf(line("l$it", 100 * it))) }; a.store.commit(listOf(Draft("n", "p", "i", Change.ObjectAdd(1, Content(image = Image(FileRef("abc", 5, "png"), app.notetaking.domain.geometry.IntRect(0, 0, 10, 10)))))))
         TestStore().use { b ->

@@ -60,6 +60,8 @@ interface SyncControl {
     suspend fun removeDevice(id: String)
     /** When everything was last the same as in OneDrive. 0: never. */
     val lastSyncMs: StateFlow<Long>
+    /** Notes with changes that are not in OneDrive yet. */
+    suspend fun waitingNotes(): List<Id>
     /** Sends what is left, when the user leaves the app. */
     suspend fun leaving()
     /** Null where there is no OneDrive, as in tests. */
@@ -75,6 +77,7 @@ object NoSync : SyncControl {
     override suspend fun removeDevice(id: String) = Unit
     override val lastSyncMs = MutableStateFlow(0L)
     override suspend fun leaving() = Unit
+    override suspend fun waitingNotes() = emptyList<Id>()
     override val account: CloudAccount? = null
 }
 

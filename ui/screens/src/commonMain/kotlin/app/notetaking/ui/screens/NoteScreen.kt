@@ -41,12 +41,20 @@ fun NoteScreen(m: AppModel, id: Id) {
     SideEffect { labels.drawing = c.penIsDown }
     // Another tool ends the selection and the text box.
     LaunchedEffect(c.tool) { if (c.tool != Tool.Lasso) c.select.clear(); if (c.tool != Tool.Text) finishText(m, tab) }
+    LaunchedEffect(c.tool, panels.side, panels.pages) {
+        val key = when { panels.side == "slides" -> "slides"; panels.side == "shapes" -> "shapes"; panels.pages -> "pages"; c.tool == Tool.Eraser -> "eraser"; c.tool == Tool.Lasso -> "lasso"; c.tool == Tool.Text -> "text"; m.s.platform.isTablet -> "write"; else -> "draw" }
+        m.tip = null; m.showTip(key)
+        // One thing at a time: resizing is explained when writing is known.
+        if (m.tip == null && tab.note.pages.value.getOrNull(c.currentPage)?.type.let { it == PageType.Custom || it == PageType.Slide }) m.showTip("resize")
+    }
+    DisposableEffect(Unit) { onDispose { m.tip = null } }
     // Shortcuts work whenever no other part of the window has the keyboard.
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }; var focused by remember { mutableStateOf(false) }
     LaunchedEffect(focused, m.dialog, m.menu) { if (!focused && m.dialog == null && m.menu == null) { withFrameNanos {}; focus.requestFocus() } }
     Column(Modifier.fillMaxSize().onFocusChanged { focused = it.hasFocus }.focusRequester(focus).focusable().background(Colors.Sidebar).windowInsetsPadding(WindowInsets.safeDrawing).onPreviewKeyEvent { shortcut(m, tab, it) }) {
         Tabs(m, id)
         Toolbar(m, tab, panels, settings)
+        TipLine(m)
         Row(Modifier.weight(1f).fillMaxWidth().background(Colors.Desk)) {
             if (panels.pages) PageOverview(m, tab)
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -107,7 +115,7 @@ private fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(5
                 Pressable({ m.go(Place.Note(id)) }, Modifier.weight(1f).fillMaxHeight().testTag("tab-${n.name}").semantics { selected = on }, hover = if (on) Color.Transparent else Colors.SidebarHover, round = 11.dp, align = Alignment.CenterStart) {
                     Column(Modifier.padding(start = 14.dp)) { Label(n.name, weight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1); Label(library.path(n).dropLast(1).takeLast(2).joinToString(", ") { it.shortName }, size = 13.sp, color = Colors.Quiet, maxLines = 1) }
                 }
-                IconButton(Icons.X, "Close tab ${n.name}", { m.closeTab(id) }, Modifier.width(38.dp), 17.dp)
+                IconButton(Icons.X, "Close tab ${n.name}", { m.closeTab(id) }, Modifier.width(if (m.s.platform.isTablet) MinTouch else 38.dp), 17.dp)
             }
         }
     }

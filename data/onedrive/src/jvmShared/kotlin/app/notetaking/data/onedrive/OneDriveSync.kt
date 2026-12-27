@@ -86,6 +86,8 @@ class OneDriveSync(
     }
 
     /** Leaving the app: send what is left. */
+    override suspend fun waitingNotes(): List<Id> = own().minus(uploaded).pairs().flatMap { (a, b) -> store.ownOps(a, 5000).filter { it.id.seq <= b } }.map { it.note.ifEmpty { it.target } }.distinct().filter { store.library.value.all[it]?.type == NodeType.Note }
+
     override suspend fun leaving() { if (firstChange > 0) round(null) }
 
     private suspend fun round(place: Id?, byUser: Boolean = false): SyncResult = running.withLock {

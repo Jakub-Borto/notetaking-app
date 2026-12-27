@@ -2,7 +2,7 @@
 from droid import *
 P = "app.notetaking.personal.dev"; d = Droid(P, "app.notetaking.android.MainActivity"); d.adb("root"); time.sleep(1.5); F = f"/data/data/{P}/files"
 if "keep" not in sys.argv: print(d.install("app/android/build/outputs/apk/fast/android-fast.apk")); d.sh(f"pm clear {P}", f"pm revoke {P} android.permission.RECORD_AUDIO")
-d.start(3); d.tap("New", wait=.8); d.tap("Lecture", wait=.8); d.type("Lecture 3"); d.tap("Create lecture", wait=1.5); d.tap("Record", wait=2)
+d.first(3); d.tap("New", wait=.8); d.tap("Lecture", wait=.8); d.type("Lecture 3"); d.tap("Create lecture", wait=1.5); d.tap("Record", wait=2)
 t = d.texts(); ask = [x for x in t if "While using" in x]; print("Android asks:", ask); 
 if ask: d.tap(ask[0], wait=1.5)
 if "Don’t allow" in d.texts() or "Allow" in d.texts(): d.tap("Allow", wait=1.5)

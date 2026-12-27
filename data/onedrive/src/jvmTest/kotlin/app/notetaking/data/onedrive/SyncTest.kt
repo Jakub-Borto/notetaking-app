@@ -33,7 +33,7 @@ class SyncTest {
     private fun line(d: SyncDevice, y: Int, note: Id = "n") = d.d.newId().also { id -> now += 1000; d.d.act(Draft(note, "p$note", id, Change.ObjectAdd(y.toLong(), stroke(0, y, 40, 5000, y, 40)))) }
     private fun shown(d: SyncDevice, note: Id = "n") = d.d.objects("p$note").map { it.id }.toSet()
 
-    @Test fun `MERGE-10 the user's own test case`() = test {
+    @Test fun `MERGE-10 MERGE-8 the user's own test case`() = test {
         val cloud = MemoryRemote(); val tablet = device("tablet", cloud); val laptop = device("laptop", cloud)
         note(tablet); val old = line(tablet, 100); tablet.sync(); laptop.sync(); assertEquals(setOf(old), shown(laptop))
         // Both write at the same time, and the tablet deletes something.

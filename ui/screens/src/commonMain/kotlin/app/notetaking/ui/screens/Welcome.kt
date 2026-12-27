@@ -1,0 +1,122 @@
+package app.notetaking.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.notetaking.application.*
+import app.notetaking.domain.model.*
+import app.notetaking.ui.design.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+
+/** The first start: connect OneDrive, or use the app offline (HELP-2). */
+fun welcomeDialog(m: AppModel) {
+    val a = m.s.sync.account ?: return
+    fun done() { m.scope.launchUpdate(m) { it.copy(firstStartDone = true) } }
+    m.show { close ->
+        AppDialog("Welcome", { done(); close() }, buttons = { AppButton("Use it offline", { done(); close() }); AppButton("Connect OneDrive", { done(); close(); connectOneDrive(m, a) }, kind = ButtonKind.Primary) }) {
+            Label("OneDrive keeps your notes the same on your tablet and laptop, and it is the second copy of everything you write.", lineHeight = 24.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Paste the client ID of your Microsoft app", "Sign in on the page that opens in your browser", "Do the same on your other device").forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
+            Quiet("You can also do this later in Settings. Until then, your notes are only on this device.", maxLines = 3)
+        }
+    }
+}
+
+/** What is said the first time something is used (HELP-1). Short, and the help page has more. */
+val TIPS = mapOf(
+    "write" to "The pen draws, one finger scrolls, two fingers zoom. Hold the S Pen button to erase.",
+    "draw" to "Draw with the left mouse button and erase with the right one. Ctrl and the mouse wheel zoom.",
+    "eraser" to "The eraser removes only what the circle touches. Press it again to change its size.",
+    "lasso" to "Draw around things to select them. Only selected things can be moved, resized, rotated or copied.",
+    "text" to "Press on the page to type there. To move a text box, select it with the lasso.",
+    "shapes" to "Pick a shape and drag on the page. You can also draw one by hand and hold the pen still at the end.",
+    "slides" to "Press “Add” below a slide to give it its own page. You can write on the slide and around it.",
+    "pages" to "Press a page to jump to it. Hold and drag it to another place to change the order.",
+    "resize" to "Drag the blue squares to change the size of this page. Undo brings back what was cut off.",
+)
+
+fun AppModel.showTip(key: String) { if (tip != key && key !in s.prefs.settings.value.tipsSeen) { tip = key; scope.launchUpdate(this) { it.copy(tipsSeen = it.tipsSeen + key) } } }
+
+/** It has its own line and never lies over the page. */
+@Composable
+fun TipLine(m: AppModel) {
+    val text = m.tip?.let(TIPS::get) ?: return
+    Row(Modifier.fillMaxWidth().background(Colors.Card).padding(start = 18.dp, end = 8.dp).heightIn(min = 48.dp).testTag("tip"), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(Icons.Lightbulb, 20.dp, Colors.Highlight); Label(text, Modifier.weight(1f).padding(vertical = 8.dp), size = 15.sp, lineHeight = 21.sp); AppButton("Got it", { m.tip = null }) }
+}
+
+// ---- storage (SET-3)
+
+class StorageUse(val notes: Long, val backups: Long, val slides: Long, val recordings: Long, val pictures: Long)
+
+suspend fun AppModel.storage(): StorageUse {
+    val here = s.files.all(); val nodes = library.all.values.filter { it.file != null }; fun of(t: NodeType) = nodes.filter { it.type == t }.map { it.file!!.hash }.distinct().sumOf { here[it] ?: 0L }
+    val slides = of(NodeType.Pdf); val recordings = of(NodeType.Recording); val backups = s.packer.size("${s.notesFolder}/backups")
+    return StorageUse(s.packer.size(s.notesFolder) - backups, backups, slides, recordings, here.values.sum() - slides - recordings)
+}
+
+fun sizeText(bytes: Long): String = when { bytes < 1_000_000 -> "${(bytes + 999) / 1000} KB"; bytes < 1_000_000_000 -> "${bytes / 1_000_000}.${bytes % 1_000_000 / 100_000} MB"; else -> "${bytes / 1_000_000_000}.${bytes % 1_000_000_000 / 100_000_000} GB" }
+
+fun storageDialog(m: AppModel): Unit = m.show { close ->
+    val use by produceState<StorageUse?>(null) { m.launchReporting("The storage could not be measured.", "measuring the storage") { value = m.storage() } }
+    AppDialog("Storage on this device", close, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
+        val u = use; if (u == null) Label("Counting…", color = Colors.Quiet) else Column { for ((name, size) in listOf("Notes with their history" to u.notes, "Slides and PDFs" to u.slides, "Recordings" to u.recordings, "Images" to u.pictures, "Backups on this device" to u.backups, "Together" to u.run { notes + slides + recordings + pictures + backups })) { Line(); Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Label(name, Modifier.weight(1f), weight = if (name == "Together") FontWeight.Bold else FontWeight.Normal); Label(sizeText(size), color = Colors.Quiet) } } }
+    }
+}
+
+// ---- export everything (SAVE-6)
+
+fun exportEverythingDialog(m: AppModel): Unit = m.show { close ->
+    var job by remember { mutableStateOf<Job?>(null) }; var step by remember { mutableStateOf("") }
+    fun stop() { job?.cancel(); close() }
+    fun start() { job = m.run("The export did not work.", "exporting everything") { try {
+        if (!m.saveEverything()) return@run
+        val f = m.exportEverything { step = it }; close(); m.s.platform.deliver(listOf(f), "Export everything")?.let { m.toasts.show(it) }
+    } finally { job = null } } }
+    AppDialog("Export everything", ::stop, buttons = { AppButton("Cancel", ::stop); AppButton("Export", ::start, icon = Icons.FileDown, kind = ButtonKind.Primary, enabled = job == null) }) {
+        Label("Makes one zip with all your folders. Every note is in it as a PDF and as data, with its images, slides, recordings and AI notes.", lineHeight = 24.sp)
+        Quiet("Anything can open these files, even without this app. With many recordings it can take some minutes.", maxLines = 3)
+        if (job != null) Label(step.ifEmpty { "Preparing…" }, color = Colors.Quiet)
+    }
+}
+
+suspend fun AppModel.exportEverything(step: (String) -> Unit): OutFile {
+    val folder = s.packer.folder("export"); val out = ArrayList<OutFile>(); val used = HashSet<String>(); val missing = ArrayList<String>(); val problems = ArrayList<String>(); val l = library; var n = 0
+    /** Names can repeat in the app, but not in a zip. */
+    fun place(path: String, end: String = ""): String { var p = "$path$end"; var i = 2; while (!used.add(p.lowercase())) p = "$path ${i++}$end"; return p }
+    suspend fun text(name: String, text: String) { val f = "$folder/${n++}"; s.packer.text(f, text); out += OutFile(name, f) }
+    val names = HashMap<String, String>()
+    suspend fun go(x: NodeState, at: String) {
+        val base = "$at${fileName(x.name)}"; step(x.name)
+        when (x.type) {
+            NodeType.Folder, NodeType.Lecture -> {
+                val here = place(base); x.prompt?.let { text("$here/Prompt.txt", it) }
+                for (c in l.inside(x).filter { l.parentOf(it)?.id == x.id && !it.isBinned }.sortedBy { it.type != NodeType.Pdf }) go(c, "$here/")
+            }
+            NodeType.Pdf, NodeType.Recording -> { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else { val name = place(base.removeSuffix(".${f.extension}"), ".${f.extension}"); names[f.hash] = name.substringAfterLast('/'); out += OutFile(name, path) } }
+            NodeType.AiNote -> text(place(base, ".md"), x.text.sorted.joinToString("\n\n---\n\n") { it.value.text })
+            NodeType.Note -> {
+                val pages = store.pages(x.id).filter { it.isShown }.map { it to store.objects(it.id) }; val here = place(base, ".pdf").removeSuffix(".pdf")
+                val pdf = "$folder/${n++}"
+                // One damaged image must not keep all other notes from being exported.
+                try { if (writePdf(x.id, pdf, true, false) > 0) out += OutFile("$here.pdf", pdf) } catch (e: CancellationException) { throw e } catch (e: Exception) { problems += "$here.pdf could not be made: ${e.message}. Its content is in $here.json." }
+                val pictures = pages.flatMap { it.second }.filter { it.isShown }.mapNotNull { it.content?.image?.file }.distinctBy { it.hash }
+                for (f in pictures) { val path = s.files.path(f.hash); if (path == null) missing += "an image in ${x.name}" else { names[f.hash] = "${f.hash.take(12)}.${f.extension}"; out += OutFile("$here images/${names[f.hash]}", path) } }
+                val typed = pages.flatMap { (_, o) -> o.filter { it.isShown && it.content?.text != null }.sortedBy { it.bounds.y0 }.flatMap { b -> b.text.sorted.map { it.value.text } } }.filter { it.isNotBlank() }
+                if (typed.isNotEmpty()) text("$here.txt", typed.joinToString("\n\n"))
+                text("$here.json", noteJson(x.name, pages) { names[it] })
+            }
+            NodeType.Shape -> Unit
+        }
+    }
+    for (x in l.children(null, NodeType.Folder, NodeType.Lecture, NodeType.Note)) go(x, "")
+    for (x in l.bin.filter { it.type != NodeType.Shape }) go(x, "Bin/")
+    if (missing.isNotEmpty()) text("Missing.txt", "These files are not on this device yet. Sync first and export again to get them.\n\n" + missing.joinToString("\n"))
+    if (problems.isNotEmpty()) text("Problems.txt", problems.joinToString("\n"))
+    step("Packing…"); val zip = "${s.outFolder}/${newId()}.zip"; s.packer.zip(out, zip); s.packer.folder("export"); return OutFile("Notetaking App export.zip", zip)
+}

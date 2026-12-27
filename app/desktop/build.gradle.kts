@@ -72,3 +72,7 @@ val portable = tasks.register<Sync>("portable") {
     }
 }
 tasks.register<Zip>("portableZip") { dependsOn(portable); from(layout.buildDirectory.dir("portable")) { include("$appName/**"); exclude("$appName/data/**") }; archiveFileName.set("notetaking-app-windows-$appVersion.zip"); destinationDirectory.set(layout.buildDirectory.dir("release")) }
+
+/** Prints the libraries inside this app, for scripts/gen-licenses.py. */
+val libraries = configurations.named("runtimeClasspath").flatMap { it.incoming.artifacts.resolvedArtifacts }.map { l -> l.map { it.id.componentIdentifier.displayName }.filter { ':' in it && !it.startsWith("project") }.sorted().distinct() }
+tasks.register("listLibraries") { val l = libraries; inputs.property("l", l); doLast { l.get().forEach { println("LIB $it") } } }

@@ -52,12 +52,15 @@ fun statusDialog(m: AppModel): Unit = m.show { close ->
         val unsaved = m.tabs.values.filter { it.note.hasUnsaved }.mapNotNull { m.library.all[it.note.id]?.name }
         InfoRow("This device", if (unsaved.isEmpty()) "Everything is saved" else "Still saving: ${unsaved.joinToString()}")
         val quick by m.s.quick.state.collectAsState(); if (quick != QuickState.Off && quick != QuickState.NotPaired) InfoRow("Quick sync", quickText(quick))
+        val devices by m.s.sync.devices.collectAsState(); val waiting by androidx.compose.runtime.produceState(emptyList<Id>(), sync) { m.launchReporting("The waiting notes could not be listed.", "listing waiting notes") { value = m.s.sync.waitingNotes() } }
         InfoRow("OneDrive", when (val x = sync) {
             SyncState.NotConnected -> "Not connected. Your notes are only on this device."
             is SyncState.Waiting -> "${plural(x.changes, "change")} waiting to upload"
             is SyncState.Uploaded -> "Last upload ${dayAndClock(x.atMs, m.s.nowMs())}"; is SyncState.UpToDate -> "Up to date since ${dayAndClock(x.atMs, m.s.nowMs())}"
             else -> StatusLine.of(SaveState.Saved, x, ::clock).text
         })
+        if (waiting.isNotEmpty()) InfoRow("Waiting to upload", waiting.mapNotNull { m.library.all[it]?.name }.let { l -> l.take(5).joinToString() + if (l.size > 5) " and ${l.size - 5} more" else "" })
+        for (d in devices) InfoRow(d.name, "Last sync ${dayAndClock(d.lastSyncMs, m.s.nowMs())}")
     }
 }
 

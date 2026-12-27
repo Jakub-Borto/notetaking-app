@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) { model = app.model() }
             CompositionLocalProvider(LocalPenErrors provides { app.errors.report(it, "The pen could not be drawn.", "drawing a stroke") }) {
                 val m = model
+                // Android writes the time until here into its log: the first screen can be used.
+                LaunchedEffect(m?.ready) { if (m?.ready == true) { withFrameNanos {}; reportFullyDrawn() } }
                 if (m != null) App(m) else AppTheme { Box(Modifier.fillMaxSize().background(Colors.Screen)) { ErrorPopUp(app.errors, app.platform, remember { Toasts() }) } }
             }
         }

@@ -22,6 +22,9 @@ import kotlin.test.*
 /** Pretends to be a version of the app that starts, crashes or hangs. */
 object Starter { @JvmStatic fun main(a: Array<String>) { when (a[2]) { "works" -> { Thread.sleep(200); Restart.sayStarted(File(a[0]), a[1]) }; "crashes" -> kotlin.system.exitProcess(3) }; Thread.sleep(20_000) } }
 
+/** Changes between two versions without a pause, until it is killed. */
+object Switcher { @JvmStatic fun main(a: Array<String>) { val root = File(a[0]); val v = Versions(root, "Notetaking App"); println("ready"); while (true) for (n in listOf("1.1", "1.0")) { if (n != v.current) File(root, "versions/$n").deleteRecursively(); v.unpack(File(root, "$n.zip"), n); v.use(n); println(n) } } }
+
 class UpdateTest {
     private val folder = Files.createTempDirectory("update").toFile()
     private val keys = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
@@ -77,6 +80,15 @@ class UpdateTest {
         // Not complete, or trying to leave its folder.
         assertFailsWith<IllegalStateException> { v.unpack(zip("1.2", leave = "runtime"), "1.2") }; assertFailsWith<IllegalArgumentException> { v.unpack(zip("1.3", "Notetaking App/versions/1.3/../../data/notes/notes.db" to "evil"), "1.3") }; assertFailsWith<IllegalStateException> { v.use("1.3") }
         assertEquals("1.1", v.current); assertEquals("my notes", File(root, "data/notes/notes.db").readText())
+    }
+
+    @Test fun `INST-6 killing the app during an update always leaves a complete version`() {
+        val (root, _) = installed(); for (n in listOf("1.0", "1.1")) zip(n).copyTo(File(root, "$n.zip")); val rnd = Random(1)
+        repeat(12 * System.getProperty("stress", "1").toInt()) {
+            val p = ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-XX:TieredStopAtLevel=1", "-cp", System.getProperty("java.class.path"), "app.notetaking.data.update.Switcher", root.path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+            val r = p.inputStream.bufferedReader(); assertEquals("ready", r.readLine()); assertNotNull(r.readLine()); val t = kotlin.concurrent.thread { r.forEachLine { } }; Thread.sleep(rnd.nextLong(0, 120)); assertTrue(p.isAlive); p.destroyForcibly().waitFor(); t.join()
+            val v = Versions(root, "Notetaking App"); val now = assertNotNull(v.current); assertTrue(v.isComplete(now), "Version $now is not complete"); assertEquals(now, File(root, "versions/$now/app/a.jar").readText()); assertEquals("my notes", File(root, "data/notes/notes.db").readText())
+        }
     }
 
     private fun start(data: File, version: String, how: String): Process = ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"), "app.notetaking.data.update.Starter", data.path, version, how).start()

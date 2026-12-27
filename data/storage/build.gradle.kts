@@ -25,3 +25,9 @@ kotlin {
         jvmTest.dependencies { implementation(project(":testkit")) }
     }
 }
+
+/** Large notes for measuring the speed of both apps. */
+tasks.register<JavaExec>("sampleData") {
+    val test = kotlin.jvm().compilations["test"]; dependsOn(test.compileTaskProvider); classpath(test.output.allOutputs, test.runtimeDependencyFiles)
+    mainClass.set("app.notetaking.data.storage.SampleData"); args(layout.buildDirectory.dir("sample").get().asFile.path)
+}

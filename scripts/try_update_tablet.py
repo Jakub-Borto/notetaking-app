@@ -15,7 +15,7 @@ class H(http.server.SimpleHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8788), H).serve_forever, daemon=True).start()
 d = Droid(P, "app.notetaking.android.MainActivity"); d.adb("uninstall", P); print(d.install("tools/downloads/update-tablet/0.9.0.apk")); d.adb("reverse", "tcp:8788", "tcp:8788")
 version = lambda: re.search(r"versionName=(\S+)", d.sh(f"dumpsys package {P}")).group(1)
-d.start(2)
+d.first(2)
 # The menu must stay open while "Update ready" appears next to it.
 d.tap("New", wait=.5); seen = []
 for _ in range(6): t = d.texts(); seen.append(("Lecture" in t, "Update ready" in t))

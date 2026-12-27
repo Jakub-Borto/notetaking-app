@@ -58,7 +58,7 @@ private fun showCode(m: AppModel) {
 private fun ShowCode(m: AppModel, code: String, squares: List<BooleanArray>, close: () -> Unit) {
     val state by m.s.quick.state.collectAsState()
     val name = (state as? QuickState.Connected)?.device
-    AppDialog(if (name == null) "Pair your tablet" else "Paired with $name", close, buttons = { if (name == null) AppButton("Tablet not found?", { addressDialog(m) }); AppButton(if (name == null) "Cancel" else "Done", close, kind = ButtonKind.Primary) }) {
+    AppDialog(if (name == null) "Pair your tablet" else "Paired with $name", close, buttons = { if (name == null) AppButton("Tablet not found?", { addressDialog(m) }); if (name == null) AppButton("Cancel", close) else AppButton("Done", close, kind = ButtonKind.Primary) }) {
         if (name != null) { Label("From now on both devices find each other by themselves when they are in the same Wi-Fi or hotspot.", lineHeight = 24.sp); return@AppDialog }
         Canvas(Modifier.align(Alignment.CenterHorizontally).size(236.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(18.dp).semantics { contentDescription = "Pairing code" }) {
             // Whole pixels, so that no light lines appear between the squares.

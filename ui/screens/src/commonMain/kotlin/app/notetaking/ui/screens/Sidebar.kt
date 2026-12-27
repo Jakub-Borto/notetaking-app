@@ -121,13 +121,15 @@ private fun Tree(m: AppModel, library: app.notetaking.application.Library, paren
         val on = when (val p = m.nav.place) { is Place.Inside -> p.id == n.id; is Place.Note -> p.id == n.id; else -> false }
         val over = drag.item != null && drag.target() == n.id && m.s.organizer.canMove(drag.item!!, n)
         DisposableEffect(n.id) { onDispose { drag.rows.remove(n.id) } }
+        // A finger needs more room than a mouse (UI-4).
+        val arrow = if (m.s.platform.isTablet) MinTouch else 28.dp
         Row(
             Modifier.fillMaxWidth().height(MinTouch).padding(start = (depth * 18).dp).background(if (on || over) Colors.SidebarSelected else Color.Transparent, RoundedCornerShape(9.dp))
                 .onGloballyPositioned { drag.rows[n.id] = it.boundsInRoot() }.dragging(m, n, drag),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (inside.isNotEmpty()) Pressable({ m.toggle(n.id) }, Modifier.width(28.dp).fillMaxHeight(), "${if (open) "Collapse" else "Expand"} ${n.name}", hover = Colors.Hover) { Icon(if (open) Icons.ChevronDown else Icons.ChevronRight, 16.dp, Colors.Quiet) }
-            else Spacer(Modifier.width(28.dp))
+            if (inside.isNotEmpty()) Pressable({ m.toggle(n.id) }, Modifier.width(arrow).fillMaxHeight(), "${if (open) "Collapse" else "Expand"} ${n.name}", hover = Colors.Hover) { Icon(if (open) Icons.ChevronDown else Icons.ChevronRight, 16.dp, Colors.Quiet) }
+            else Spacer(Modifier.width(arrow))
             Pressable({ m.open(n) }, Modifier.weight(1f).fillMaxHeight().testTag("tree-${n.name}").semantics { if (on) stateDescription = "Open" }, hover = if (on) Color.Transparent else Colors.SidebarHover, round = 9.dp, align = Alignment.CenterStart) {
                 Row(Modifier.padding(end = 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                     NodeIcon(n); Label(n.shortName, Modifier.weight(1f), weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)

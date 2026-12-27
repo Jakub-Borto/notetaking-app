@@ -24,6 +24,9 @@ class Droid:
         self.adb("logcat", "-c")
         out = self.sh(f"am start -W -n {self.package}/{self.activity}")
         time.sleep(wait); m = re.search(r"TotalTime: (\d+)", out); return int(m.group(1)) if m else out
+    def first(self, wait=3):
+        """The first start after installing: the welcome is answered with "offline"."""
+        r = self.start(wait); t = self.texts(); self.tap("Use it offline", wait=.8) if "Use it offline" in t else None; return r
     def tree(self):
         for _ in range(5):
             self.sh("uiautomator dump /data/local/tmp/ui.xml")
