@@ -19,36 +19,53 @@ A new session continues from here. Read CLAUDE.md first.
 | --- | --- |
 | 0 Setup, error pop-up | done |
 | 1 Pen test | done. After four tests on the tablet the user said "works like a charm" |
-| 2 Notes that cannot get lost | done: domain, merge rules, undo, ink format, simulator, database, backups, damage recovery. Migrations are prepared; there is only one format so far |
-| 3 Menus | done: all screens and dialogs of the prototype on both devices |
-| 4 Writing | done: pages, resizing, pens, eraser, lasso, shapes, quick shapes, snapping, text, images, clipboard, history, detail levels. Speed is measured in stage 10 |
-| 5 PDFs and slides | done: import, slide panel, writing on slides and whole PDFs, export with vector ink and selectable text |
-| 6 OneDrive | done against a pretended OneDrive. **The real one was never used yet**: the user has to connect it (HUMAN_TODO.md) |
-| 7 Installing and updating | done: portable Windows folder, signed APK, signed updates, return to the previous version. The release workflow has never run, because it needs three secrets from the user (HUMAN_TODO.md) |
-| 8 Lecture tools | done: recording that survives a crash, import, playing, files for AI, AI notes with tables, code and formulas |
-| 9 Quick sync | done and tried between the real Windows app and the emulator. Finding each other in a real Wi-Fi could not be tried here |
-| 10 Polish | in progress |
+| 2 Notes that cannot get lost | done |
+| 3 Menus | done |
+| 4 Writing | done |
+| 5 PDFs and slides | done |
+| 6 OneDrive | done against a pretended OneDrive. **The real one was never used yet** |
+| 7 Installing and updating | done. The release workflow has never run, because it needs three secrets from the user |
+| 8 Lecture tools | done |
+| 9 Quick sync | done, never tried in a real Wi-Fi |
+| 10 Polish | done, except what only the user can check |
+
+**Next step:** what the user reports from HUMAN_TODO.md. Pen problems come before everything else.
 
 ## Real notes
 
-**From here on the app can be used for real notes**, on one device. Stages 2 and 6 pass all their tests, and every day a backup is made on the device. Until OneDrive was connected and tried for real (HUMAN_TODO.md), keep paper or another copy of anything important, because the second copy does not exist yet.
+**From here on the app can be used for real notes.** Stages 2 and 6 pass all their tests, and a backup is made on the device every day. Until OneDrive was connected and tried for real, keep a copy of anything important somewhere else, because the second copy does not exist yet.
 
-## What was tested, and how
+## Summary: what was tested
 
-- **Merging:** 12,000 random histories on two and three simulated devices per test run, with repetitions, gaps, wrong clocks and purging. All SPEC situations of section 11 as exact tests.
-- **Losing nothing:** a second process writes and is killed at random moments, 104 times per test run (`-Pstress=10` for more than 1,000). Full disk, failing writes, damaged and missing database.
-- **Screens:** `ui/screens` runs the real app without a window (real database) and uses it with mouse and keyboard: `scripts/t.sh :ui:screens`. Pictures land in `build/pictures`.
-- **PDF:** rotated pages, crop boxes, mixed sizes, protected and damaged files, 200 pages. The exported page and the screen differ in 0.005% of the pixels (Windows).
-- **OneDrive:** the real HTTP client against a pretended server that cuts connections, limits and forgets (`:data:onedrive`). 400 random histories with failures and restarts per run. The user's own test case (MERGE-10) by hand with the real Windows app and the emulator. Not tested: Microsoft's real servers and the real sign-in.
-- **Updating:** by hand with real files on Windows (0.7.0 to 0.7.1, and a broken version that was rolled back, `scripts/try_update.py`) and on the emulator (0.9.0 to 0.9.1, `scripts/try_update_tablet.py`). Notes stayed, a backup was made. `scripts/try_portable.ps1` shows that the Windows app leaves nothing outside its folder.
-- **Recording:** on the emulator with the screen off and killed in the middle: everything up to that moment was there at the next start (`scripts/try_recording.py`). Windows plays the same file. Not tested: a whole lecture on the real tablet.
-- **Quick sync:** two real databases over a wire that is cut, blocked, changed and recorded (`:data:quicksync`). One stroke: under 0.1 s, 200 strokes: 0.6 s, both on this computer. By hand with `scripts/try_quick.py`. Not tested: a real Wi-Fi, a hotspot, campus, and reading the code with a real camera.
-- **Pen:** on the emulator with a virtual stylus. On the real tablet by the user (HUMAN_TODO.md).
+**Automatically**, on this computer and at GitHub on Linux and Windows. [docs/test-coverage.md](docs/test-coverage.md) lists the tests of every requirement: 147 of 149 have automated tests, the other two (pen and fingers, hovering pen) were checked by hand.
 
-## Decisions that differ from ARCHITECTURE.md
+- **Losing nothing:** more than 1,500 hard kills while writing, importing, syncing and updating (`-Pstress=10`). Everything that was shown as saved was there, and every database was healthy. Also full disk, failing writes, damaged and missing database.
+- **Merging:** 120,000 random histories on two and three simulated devices, with repetitions, gaps, wrong clocks, deleting for good and a network that fails at any moment.
+- **OneDrive** against a server that cuts connections before, during and after an answer, limits, forgets and runs full. **Quick sync** over a wire that is cut, blocked, changed and recorded.
+- **Screens:** the whole app with a real database, used with mouse and keyboard, 75 tests. Pictures land in `build/pictures`.
+- **Looks:** the same page on the tablet (emulator), on Windows and in the PDF differs in 0.003% of the pixels.
+- **Old formats:** today's database and operation files are stored as test files. Every later version has to read them.
 
-See `docs/decisions/`: our own low-latency ink instead of Jetpack Ink (chosen by the user), erasing as ranges instead of new strokes, purge rules.
+Not possible yet: killing the app during a change of the database format, because there is only one format so far. The copy before such a change and the way back are tested. The tablet scripts need an emulator and run here, not at GitHub.
 
-## Waiting for the user
+**By hand, with the real programs** (scripts in `scripts/`):
 
-- Nothing at the moment. Pen problems come before all other work.
+- Tablet app on the emulator: menus, writing, slides, recording with the screen off and killed in the middle, syncing, update from 0.9.0 to 0.9.1.
+- Windows app: syncing with the tablet app (the user's own test case MERGE-10), quick sync with pairing, AI notes, update, a broken update that was rolled back, start and close of the finished folder, nothing left outside of it, and every library with the small Java that is included.
+
+**Not tested, the user has to check** (steps in HUMAN_TODO.md): the final app on the real tablet, Microsoft's real servers and sign-in, a real Wi-Fi, a hotspot and campus, a real camera for the pairing code, a whole recorded lecture, a real release on GitHub.
+
+## Where the result differs from the documents
+
+- The live ink is our own renderer instead of Jetpack Ink. The user chose it in the pen test (decision 1).
+- Snapshots in OneDrive are packed operations instead of a database file (decision 4).
+- Quick sync uses a plain encrypted connection instead of a WebSocket, and its own small search instead of a service discovery (decision 7).
+- The pairing code is read from a photo, not from a live camera picture (decision 7).
+- Going back to the previous version exists only on Windows. Android does not allow it without uninstalling (decision 5).
+- Pressure is a slider and the S Pen button stays an eraser until the pen is lifted. The user asked for both, and the SPEC says so now.
+- The very first start of a new version on Windows takes 1.5 s instead of 1 s (docs/performance.md).
+
+## Known problems
+
+- None that can lose data and no crash.
+- On the emulator, many frames on a page with 5,000 strokes are late. If the tablet shows this too, it is the first thing to work on.

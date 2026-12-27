@@ -110,7 +110,7 @@ fun pasteAnswerDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
 }
 
 /** The first heading or line is usually a good title. */
-fun titleOf(text: String): String = text.lineSequence().map { it.trim().trimStart('#', '*', '-', '>', ' ').replace(Regex("[*`_$]"), "").trim().trimEnd(':') }.firstOrNull { it.length > 2 }?.let { if (it.length > 60) it.take(57).substringBeforeLast(' ') + "…" else it } ?: "New summary"
+fun titleOf(text: String): String = text.lineSequence().map { it.trim().trimStart('#', '*', '-', '>', ' ').replace(Regex("[*`_$]"), "").replace(Regex("\\s+"), " ").trim().trimEnd(':') }.firstOrNull { it.length > 2 }?.let { if (it.length > 60) it.take(57).substringBeforeLast(' ') + "…" else it } ?: "New summary"
 
 fun aiNoteDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     val library by m.store.library.collectAsState(); val now = library.all[n.id] ?: n; val versions = now.text.sorted.map { it.value.text }

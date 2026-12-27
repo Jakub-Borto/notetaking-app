@@ -8,6 +8,6 @@ d.first(3); d.tap("Settings", wait=1); d.tap("Connect", wait=1); d.type("1111111
 l = Laptop(); l.tap("Home"); l.tap("Sync all", 2); l.tap("Settings"); l.tap("Pair new", 1); l.shot("q1"); code = next(n for n in l.names() if "type it there" in n).split(": ")[1]; print("code has", len(code), "signs")
 d.tap("Home", wait=1); d.tap("Settings", wait=1); d.tap("Pair new", wait=1); d.tap("Or type the code", wait=.5) if "Or type the code" in d.texts() else None; d.type(code.lower()); d.shot("q2"); d.tap("Pair", wait=1.5)
 l.tap("Tablet not found?", .6); l.do("type 127.0.0.1"); l.tap("Save", 3); l.shot("q3"); print("laptop:", [n for n in l.names() if "Paired" in n or "onnected" in n]); l.tap("Done"); d.shot("q4"); print("tablet:", [t for t in d.texts() if "onnected" in t])
-l.tap("Home"); l.tap("Quick note, today", 1.5); d.tap("Home", wait=1); d.tap("Quick note, today", wait=1.5)
+l.tap("Home"); l.tap("Quick note, today", 1.5); d.tap("Home", wait=1); d.tap("Quick note", wait=1.5)
 VirtualPen(d).line(loops(700, 600), .35).away().run(); l.do("drag 500 500 800 510"); time.sleep(1); l.shot("q5"); d.shot("q6"); print("state on the laptop:", [n for n in l.names() if "Quick sync" in n]); print(d.crashes())
 print(sheet("q1.png:0,0,1920,1200:0.4", "q2.png:0,0,2800,1752:0.27", "q3.png:0,0,1920,1200:0.4", "q4.png:0,0,2800,1752:0.27", "q5.png:0,0,1920,1200:0.4", "q6.png:0,0,2800,1752:0.27"))

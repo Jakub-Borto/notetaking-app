@@ -87,4 +87,16 @@ class SlidesTest {
         val share = different.toDouble() / (width * screen.height); println("PDF and screen: ${"%.4f".format(share * 100)}% of all pixels differ, on average by ${"%.2f".format(sum.toDouble() / (width * screen.height))} of 255"); assertTrue(share < .001, "$share of the pixels differ")
         Loader.loadPDF(target).use { d -> assertContains(PDFTextStripper().getText(d).replace('\n', ' ').replace("\r", ""), "eigenvectors") }
     }
+
+    /** Test 15 of PLAN.md. The picture was taken from the running tablet app with scripts/shoot_look.py. */
+    @Test fun `INK-7 the tablet, Windows and the PDF show the same page alike`() = appTest {
+        val shot = javax.imageio.ImageIO.read(File(System.getProperty("repo.root"), "ui/screens/src/jvmTest/resources/tablet-look.png")); fun gray(c: Int) = ((c shr 16 and 255) + (c shr 8 and 255) + (c and 255)) / 3
+        val id = runBlocking { services.organizer.note("Look", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); val p = tab.note.pages.value[0]; runBlocking { store.commit(app.notetaking.testkit.lookPage(id, p.id)) }; until("there") { objects().any { it.id == "look5" } }
+        val target = File(folder, "look.pdf"); runBlocking { model.writePdf(id, target.path, true, true) }
+        // The page on the tablet: white between the dark desk on both sides, below the toolbar.
+        val row = shot.height / 2; val left = (0 until shot.width).first { gray(shot.getRGB(it, row)) > 200 }; val right = (shot.width - 1 downTo 0).first { gray(shot.getRGB(it, row)) > 200 }; val width = right - left + 1; val top = (shot.height / 2 downTo 0).first { gray(shot.getRGB(left + 3, it)) < 60 } + 1
+        val paper = runBlocking { services.pdf.render(target.path, 0, width)!! }; val screen = ObjectPainter({ model.pictures }, { model.texts }).picture(p, objects(), p.rect, width).toPixelMap(); val height = minOf(shot.height - top - 260, paper.height); assertTrue(height > 900, "$height")
+        fun compare(name: String, other: (Int, Int) -> Int) { var different = 0; for (y in 3 until height - 3) for (x in 3 until width - 3) { val want = gray(shot.getRGB(left + x, top + y)); var best = 255; for (dy in -2..2) for (dx in -2..2) best = minOf(best, abs(gray(other(x + dx, y + dy)) - want)); if (best > 60) different++ }; val share = 100.0 * different / (width * height); println("RESULT tablet and $name: ${"%.4f".format(share)}% of $width x $height pixels differ"); assertTrue(share < .15, "$share%") }
+        compare("PDF") { x, y -> paper.argb[y * paper.width + x] }; compare("Windows") { x, y -> screen.buffer[y * screen.width + x + screen.bufferOffset] }
+    }
 }

@@ -11,7 +11,7 @@ for i in range(6):
     m = re.search(r"Fully drawn \S+: \+(?:(\d+)s)?(\d+)ms", d.adb("logcat", "-d")); full.append(int(m[1] or 0) * 1000 + int(m[2]) if m else None)
 print("start until Home can be used, ms:", full); print([t for t in d.texts() if "pages" in t or "strokes" in t][:6])
 def frames(): t = d.sh(f"dumpsys gfxinfo {P}"); g = lambda k: re.search(k + r": (\d+)", t); return int(g("Total frames rendered")[1]), int(g("Janky frames")[1]), [int(x) for x in re.findall(r"(?:50th|90th|95th|99th) percentile: (\d+)ms", t)[:4]]
-if "Use it offline" in d.texts(): d.tap("Use it offline")
+if "Use it offline" in d.texts(): d.tap("Use it offline", wait=1)
 d.tap("5000 strokes", wait=3); d.sh(f"dumpsys gfxinfo {P} reset")
 def write(rows, y0): p = VirtualPen(d); [p.line(loops(600 + 60 * (i % 3), y0 + i * 60, n=90, r=26, step=9), .35, ms=4) for i in range(rows)]; p.away().run()
 write(8, 500); print("writing on 5,000 strokes (frames, late ones, ms at 50/90/95/99%):", frames())

@@ -35,6 +35,8 @@ Both apps can already be installed without this (see "Installing"). This part ma
 
 ## Installing
 
+The finished files of version 0.9.0 are in the folder `builds/` on this computer (not in the repository).
+
 - [ ] **Laptop:** unpack `notetaking-app-windows-<version>.zip` to a folder that OneDrive does not sync, for example `C:\Notes`, and start `Notetaking App.exe`. Windows may show "Windows protected your PC", because the app is not signed by a paid certificate: "More info", "Run anyway". Everything the app writes stays in its folder `data`.
 - [ ] **Tablet:** copy `notetaking-app-android-<version>.apk` to the tablet, open it in "My Files" and allow installing from there. For the first update inside the app, Android asks once more for the app itself.
 
@@ -44,6 +46,7 @@ Both apps can already be installed without this (see "Installing"). This part ma
 - [x] Pen test 2. Result: "feels really good", also fast on a full page. Wishes: pressure even lighter and as a slider; the S Pen button stays an eraser until it was let go and the pen was lifted.
 - [x] Pen test 3. Found: a stroke sometimes disappears for a split second when the pen lifts.
 - [x] Pen test 4. Result: "works like a charm". The pen is decided.
+- [ ] **Pen in the final app:** write on the tablet for a few minutes, also with a recording running, and fill one page completely. Is it as good as in the last pen test?
 - [ ] First sync between tablet and laptop through OneDrive.
 - [ ] Record something for a longer time on the tablet, with the screen off, and listen to it on the laptop after a sync. If Samsung stops the recording in the background: Settings, Apps, Notetaking App, Battery, "Unrestricted".
 - [ ] Pair the devices: laptop, Settings, "Paired devices", "Pair new". Tablet, the same place, "Take a photo of the code". Then open the same note on both and write.
