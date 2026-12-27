@@ -51,7 +51,10 @@ jobs:
           [ -n "$KEYSTORE" ] || { echo "The secret ANDROID_KEYSTORE_BASE64 is missing. See HUMAN_TODO.md."; exit 1; }
           export RELEASE_KEYSTORE="$RUNNER_TEMP/release.keystore"
           echo "$KEYSTORE" | base64 -d > "$RELEASE_KEYSTORE"
-          ./gradlew :app:android:assembleRelease -Prelease
+          # Downloads of libraries fail now and then. The reason for a failure can be read without signing in.
+          set -o pipefail; ok=""
+          for i in 1 2 3; do ./gradlew :app:android:assembleRelease -Prelease 2>&1 | tee gradle.log && { ok=1; break; }; sleep 20; done
+          [ -n "$ok" ] || { python3 scripts/fails.py --github gradle.log || true; rm -f "$RELEASE_KEYSTORE"; exit 1; }
           rm "$RELEASE_KEYSTORE"
           V=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           "$ANDROID_HOME/build-tools/$V/apksigner" verify app/android/build/outputs/apk/release/android-release.apk

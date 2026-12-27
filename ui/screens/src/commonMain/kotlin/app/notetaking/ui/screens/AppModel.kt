@@ -192,8 +192,13 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
     fun move(id: Id, to: Id?) = run("The item could not be moved.", "moving") { val n = library[id] ?: return@run; s.organizer.move(id, to); toasts.show("“${n.name}” moved to ${library[to]?.name ?: "the top level"}") }
 
+    /** For parts of the screen that read notes by themselves: they belong to the app too, so that closing waits for them. */
+    suspend fun <T> read(block: suspend () -> T): T { if (finishing) awaitCancellation(); val d = scope.async { block() }; try { return d.await() } finally { d.cancel() } }
+    private var finishing = false
+
     /** Before the database is closed: waits until nothing in the background reads from it any more. */
     suspend fun finish() {
+        finishing = true
         for (t in tabs.values) t.controller.close(); tabs.clear()
         val me = currentCoroutineContext().job; fun Job.hasMe(): Boolean = this === me || children.any { it.hasMe() }
         val others = scope.coroutineContext.job.children.filter { !it.hasMe() }.toList(); others.forEach { it.cancel() }; withTimeoutOrNull(5000) { others.joinAll() }

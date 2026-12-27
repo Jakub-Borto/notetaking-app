@@ -161,7 +161,7 @@ fun FolderCard(m: AppModel, library: Library, n: NodeState) {
 @Composable
 fun NoteCard(m: AppModel, library: Library, n: NodeState) {
     var first by remember(n.id) { mutableStateOf<PageState?>(null) }
-    LaunchedEffect(n.id, n.changed) { first = m.store.pages(n.id).firstOrNull { it.isShown } }
+    LaunchedEffect(n.id, n.changed) { first = m.read { m.store.pages(n.id) }.firstOrNull { it.isShown } }
     CardBox(Modifier.fillMaxWidth()) {
         Pressable({ m.open(n) }, Modifier.fillMaxWidth().testTag("card-${n.name}"), round = 13.dp, hover = Color(0xFF272C38)) {
             Column {
@@ -241,7 +241,7 @@ private fun Section(title: String, modifier: Modifier, buttons: @Composable RowS
 @Composable
 private fun NoteRow(m: AppModel, n: NodeState) {
     var pages by remember(n.id) { mutableIntStateOf(0) }
-    LaunchedEffect(n.id, n.changed) { pages = m.store.pages(n.id).count { it.isShown } }
+    LaunchedEffect(n.id, n.changed) { pages = m.read { m.store.pages(n.id) }.count { it.isShown } }
     ItemRow(m, n, Icons.FileText, (if (pages == 0) "Empty" else plural(pages, "page")) + ", " + relativeDay(HybridClock.ms(n.changed), m.s.nowMs())) { m.open(n) }
 }
 

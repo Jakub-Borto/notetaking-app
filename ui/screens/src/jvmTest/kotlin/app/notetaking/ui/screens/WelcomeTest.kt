@@ -3,6 +3,8 @@ package app.notetaking.ui.screens
 import app.notetaking.application.*
 import app.notetaking.domain.geometry.IntRect
 import app.notetaking.domain.model.*
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import java.io.File
@@ -23,6 +25,15 @@ class WelcomeTest {
     @Test fun `SET-3 storage shows notes, slides, recordings and images`() = appTest {
         samples(); val f = File(folder, "r").apply { writeBytes(ByteArray(2_500_000)) }; runBlocking { services.organizer.file(NodeType.Recording, "R", named("Lecture 2: Matrices").id, services.files.add(f.path, "m4a")) }
         press("Settings"); press("Show", 0); sees("Notes with their history"); sees("2.5 MB"); picture("storage"); press("Close"); assertEquals("1.2 GB", sizeText(1_234_567_890)); assertEquals("1 KB", sizeText(10))
+    }
+
+    @Test fun `SAVE-1 parts of the screen never read from notes that are being closed`() = appTest {
+        samples(); var before = false; var running = false; var ended = false; var after = false
+        test.runOnIdle { model.launchHere { model.read { store.pages(named("To do").id) }; before = true } }; until("reads as usual") { before }
+        val slow = kotlinx.coroutines.CompletableDeferred<Unit>(); val screen = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        screen.launch { try { model.read { running = true; slow.await() } } finally { ended = true } }; until("a slow one runs") { running }
+        var finished = false; test.runOnIdle { model.launchHere { model.finish(); finished = true } }; until("closing ends it") { finished && ended }
+        screen.launch { model.read { after = true } }; Thread.sleep(200); test.waitForIdle(); assertFalse(after, "Nothing begins to read any more"); screen.cancel()
     }
 
     @Test fun `SAVE-6 export everything keeps the folders and every kind of content`() = appTest {

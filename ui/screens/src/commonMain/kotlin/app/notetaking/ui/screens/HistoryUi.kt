@@ -28,7 +28,7 @@ private suspend fun AppModel.stateAt(p: HistoryPoint): List<Restoring.PageThen> 
 }
 
 fun historyDialog(m: AppModel, tab: NoteTab): Unit = m.show { close ->
-    val points by produceState(emptyList<HistoryPoint>()) { value = m.store.history(tab.note.id).take(100) }
+    val points by produceState(emptyList<HistoryPoint>()) { value = m.read { m.store.history(tab.note.id) }.take(100) }
     AppDialog("Version history", close, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
         Column {
             Line(); Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) { Label("Now") }
