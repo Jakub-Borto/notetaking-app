@@ -1,5 +1,6 @@
 package app.notetaking.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -38,29 +39,28 @@ import app.notetaking.application.errors.ExpectedProblem
 import app.notetaking.domain.model.*
 import app.notetaking.ui.design.*
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** The sound waves of recordings (REC-6). Each is calculated once per device and then kept. It goes on when the player is closed. */
-class SoundWaves(private val m: AppModel) {
-    class One { var waves by mutableStateOf<Waves?>(null); var isDone by mutableStateOf(false); /** This kind of file cannot be read. It still plays. */ var problem by mutableStateOf<String?>(null) }
-    private val all = HashMap<String, One>(); private val turn = Mutex()
+/** The sound waves of one recording (REC-6). Only the parts that were on the screen are read, each once until the app is closed. */
+class SoundWaves(private val m: AppModel, private val f: FileRef, private val path: String) {
+    private val parts = mutableStateMapOf<Int, Waves>()
+    /** This kind of file cannot be read. It still plays. */
+    var problem by mutableStateOf<String?>(null); private set
+    /** What counts as loud, out of everything that is known. It only grows, so that the waves do not jump up and down. */
+    var loud by mutableFloatStateOf(0f); private set
 
-    fun of(f: FileRef, path: String): One = all.getOrPut(f.hash) {
-        One().also { one ->
-            m.run("The sound waves could not be calculated.", "reading a recording") {
-                try {
-                    val name = "waves2-${f.hash}"; m.s.cache.get(name)?.let { one.waves = Waves(it); one.isDone = true; return@run }
-                    // From version 0.13.0, with fewer values.
-                    m.s.cache.remove("waves1-${f.hash}")
-                    // Only one at a time: it keeps the processor busy.
-                    turn.withLock { val w = m.s.audio!!.waves(path, f.extension) { w -> m.launchHere { if (!one.isDone) one.waves = w } }; one.waves = w; one.isDone = true; m.s.cache.put(name, w.loudness) }
-                } catch (e: ExpectedProblem) { one.problem = e.message } finally { if (!one.isDone && one.problem == null) all.remove(f.hash) }
-            }
-        }
+    fun height(index: Int, loud: Float): Float = if (index < 0) 0f else parts[index / SIZE]?.height(index % SIZE, loud) ?: 0f
+
+    /** Reads what is missing around this place: first what is seen, then what comes next and what was before. */
+    suspend fun need(fromMs: Long, toMs: Long, lengthMs: Long) {
+        val a = (fromMs / 1000 / SECONDS).toInt(); val b = ((toMs - 1) / 1000 / SECONDS).toInt()
+        for (k in (a..b) + (b + 1) + (a - 1)) if (k >= 0 && k * SECONDS * 1000L < lengthMs && k !in parts && problem == null) try {
+            val w = m.s.audio!!.waves(path, f.extension, k * SECONDS, (k + 1) * SECONDS); loud = max(loud, w.loud); parts[k] = w
+        } catch (e: ExpectedProblem) { problem = e.message }
     }
+    private companion object { const val SECONDS = 30; const val SIZE = SECONDS * Waves.PER_SECOND }
 }
 
 fun timer(ms: Long): String { val s = ms / 1000; fun two(n: Long) = n.toString().padStart(2, '0')
@@ -74,7 +74,9 @@ private const val PART = 30_000L
 fun playDialog(m: AppModel, n: NodeState) = m.run("The recording could not be opened.", "opening a recording") {
     val audio = m.s.audio ?: return@run; val f = n.file ?: return@run
     val path = m.s.files.path(f.hash) ?: throw ExpectedProblem("This recording is still waiting for OneDrive.")
-    val p = audio.player(path, f.extension); val sound = m.waves.of(f, path)
+    val p = audio.player(path, f.extension); val sound = m.waves.getOrPut(f.hash) { SoundWaves(m, f, path) }
+    // Until version 0.14 whole recordings were calculated and kept.
+    m.s.cache.remove("waves")
     m.show { close ->
         DisposableEffect(p) { onDispose { p.close() } }
         val s by p.state.collectAsState(); val length = s.durationMs.coerceAtLeast(1)
@@ -96,6 +98,10 @@ fun playDialog(m: AppModel, n: NodeState) = m.run("The recording could not be op
                 here = if (kotlin.math.abs(real - here) > 400) real else here + (real - here) * .08; smooth.longValue = here.toLong().coerceIn(0, length)
             } } finally { smooth.longValue = -1 }
         }
+        // Read for the place where the user is. When that changes quickly, nothing is read for places that only pass by.
+        LaunchedEffect(sound) { snapshotFlow { (dragged ?: place.value) / 1000 }.collectLatest { second ->
+            delay(40); val from = (second * 1000 - PART / 2).coerceIn(0, max(0, length - PART)); m.launchReporting("The sound waves could not be read.", "reading a recording") { sound.need(from, from + PART, length) }
+        } }
         fun go(ms: Long) { val to = ms.coerceIn(0, length); wanted = to; p.seek(to) }
         fun toggle() { if (s.playing) p.pause() else p.play() }
         AppDialog(n.name, close, 1160.dp, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
@@ -103,7 +109,8 @@ fun playDialog(m: AppModel, n: NodeState) = m.run("The recording could not be op
                 val run = when (e.key) { Key.Spacebar -> ::toggle; Key.DirectionLeft -> ({ go(at - JUMP) }); Key.DirectionRight -> ({ go(at + JUMP) }); else -> return@onPreviewKeyEvent false }
                 if (e.type == KeyEventType.KeyDown) run(); true
             }, Arrangement.spacedBy(14.dp)) {
-                if (length > PART) { SoundPart(sound, { if (smooth.longValue >= 0) smooth.longValue else place.value }, length, { dragged = it }, ::go); SoundTimeline(sound, dragged ?: at, length, ::go) } else SoundPart(sound, { if (smooth.longValue >= 0) smooth.longValue else place.value }, length, { dragged = it }, ::go)
+                SoundPart(sound, { if (smooth.longValue >= 0) smooth.longValue else place.value }, length, { dragged = it }, ::go)
+                Timeline(dragged ?: at, length, ::go)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label(timer(dragged ?: at), Modifier.weight(1f), 17.sp, FontWeight.SemiBold)
                     JumpButton(Icons.RotateCcw, "Back 10 seconds") { go(at - JUMP) }
@@ -124,14 +131,14 @@ private fun JumpButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     Icon(icon, 38.dp); Label("10", Modifier.offset(y = 1.dp), 12.sp, FontWeight.Bold)
 }
 
-/** The whole recording: press or drag to go somewhere. What was heard already is blue, and a frame shows what [SoundPart] shows. */
+/** The whole recording as a line: press or drag to go somewhere. What was heard already is blue. */
 @Composable
-private fun SoundTimeline(sound: SoundWaves.One, at: Long, length: Long, go: (Long) -> Unit) {
+private fun Timeline(at: Long, length: Long, go: (Long) -> Unit) {
     val now by rememberUpdatedState(go); val long by rememberUpdatedState(length); val position by rememberUpdatedState(at)
     var held by remember { mutableStateOf<Float?>(null) }; var above by remember { mutableStateOf<Float?>(null) }
     val source = remember { MutableInteractionSource() }; val hasFocus by source.collectIsFocusedAsState(); val ring = hasFocus && LocalKeyboardUse.current.active
     BoxWithConstraints(
-        Modifier.fillMaxWidth().height(92.dp).testTag("timeline")
+        Modifier.fillMaxWidth().height(62.dp).testTag("timeline")
             .semantics { contentDescription = "Position"; stateDescription = "${timer(position)} of ${timer(long)}"; progressBarRangeInfo = ProgressBarRangeInfo(position.toFloat() / long, 0f..1f); setProgress { now((it.coerceIn(0f, 1f) * long).toLong()); true } }
             .focusable(interactionSource = source).then(if (ring) Modifier.border(2.dp, Colors.Highlight, RoundedCornerShape(8.dp)) else Modifier)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val c = e.changes.first(); above = if (c.type == PointerType.Mouse && e.type != PointerEventType.Exit) (c.position.x / size.width).coerceIn(0f, 1f) else null } } }
@@ -146,21 +153,14 @@ private fun SoundTimeline(sound: SoundWaves.One, at: Long, length: Long, go: (Lo
                 }
             },
     ) {
-        val density = LocalDensity.current; val wide = constraints.maxWidth; val count = max(1, (maxWidth.value / 4).toInt())
-        val total = max(1, (length * Waves.PER_SECOND / 1000).toInt()); val w = sound.waves
-        val bars = remember(w, count, total, sound.isDone) { w?.bars(count, if (sound.isDone) w.loudness.size else max(total, w.loudness.size)) ?: FloatArray(count) }
-        val here = held ?: (at.toFloat() / length).coerceIn(0f, 1f)
-        Canvas(Modifier.fillMaxSize().padding(top = 28.dp)) {
-            val step = size.width / count; val bar = step * .6f; val least = 3.dp.toPx()
-            for (i in 0 until count) { val h = max(least, bars[i] * size.height); val heard = (i + .5f) / count <= here; drawRoundRect(if (heard) Colors.Highlight else Colors.LineStrong, Offset(i * step + (step - bar) / 2, (size.height - h) / 2), Size(bar, h), CornerRadius(bar / 2)) }
-            val shown = PART.toFloat() / length; val left = (here - shown / 2).coerceIn(0f, max(0f, 1 - shown)); val w = max(shown * size.width, 6.dp.toPx())
-            drawRoundRect(Colors.Text.copy(alpha = .22f), Offset((left * size.width + shown * size.width / 2 - w / 2).coerceIn(0f, size.width - w), 0f), Size(w, size.height), CornerRadius(3.dp.toPx()))
-            above?.takeIf { held == null }?.let { drawRect(Colors.Quiet.copy(alpha = .6f), Offset(it * size.width - 1, 0f), Size(2f, size.height)) }
-            val x = here * size.width; drawRect(Colors.Text, Offset((x - 1.dp.toPx()).coerceIn(0f, size.width - 2.dp.toPx()), 0f), Size(2.dp.toPx(), size.height))
+        val wide = constraints.maxWidth; val here = held ?: (at.toFloat() / length).coerceIn(0f, 1f); val active = held != null || above != null
+        Canvas(Modifier.fillMaxSize()) {
+            val y = size.height - 18.dp.toPx(); val h = (if (active) 7.dp else 5.dp).toPx(); val round = CornerRadius(h / 2); val x = here * size.width; val r = (if (active) 9.dp else 7.dp).toPx()
+            drawRoundRect(Colors.LineStrong, Offset(0f, y - h / 2), Size(size.width, h), round); if (x > 0) drawRoundRect(Colors.Highlight, Offset(0f, y - h / 2), Size(x, h), round)
+            drawCircle(Colors.Highlight, r, Offset(x.coerceIn(r, size.width - r), y))
         }
         // The time under the finger or the mouse, like in a video.
         (held ?: above)?.let { v -> val half = 38.dp; Box(Modifier.offset { val h = half.roundToPx(); IntOffset((v * wide).roundToInt().coerceIn(h, max(h, wide - h)) - h, 0) }.width(half * 2).background(Colors.Sidebar, RoundedCornerShape(7.dp)).padding(vertical = 3.dp).testTag("time-label"), Alignment.Center) { Label(timer((v * length).toLong()), size = 14.sp, weight = FontWeight.SemiBold, maxLines = 1) } }
-        if (held == null && above == null && !sound.isDone && sound.problem == null) Quiet("Calculating the sound waves…")
     }
 }
 
@@ -170,10 +170,10 @@ private fun SoundTimeline(sound: SoundWaves.One, at: Long, length: Long, go: (Lo
  * [at] is only read while drawing, because it changes with every frame.
  */
 @Composable
-private fun SoundPart(sound: SoundWaves.One, at: () -> Long, length: Long, onDrag: (Long?) -> Unit, go: (Long) -> Unit) {
+private fun SoundPart(sound: SoundWaves, at: () -> Long, length: Long, onDrag: (Long?) -> Unit, go: (Long) -> Unit) {
     val now by rememberUpdatedState(go); val long by rememberUpdatedState(length); val place by rememberUpdatedState(at)
     var held by remember { mutableStateOf<Long?>(null) }; val measure = rememberTextMeasurer(); val style = TextStyle(fontFamily = figtree(), fontSize = 13.sp, color = Colors.Quiet); val shape = remember { Path() }
-    val part = minOf(PART, length)
+    val part = minOf(PART, length); val loud by animateFloatAsState(sound.loud)
     fun begin(ms: Long) = (ms - part / 2).coerceIn(0, max(0, long - part))
     Box(
         Modifier.fillMaxWidth().height(184.dp).background(Colors.Screen, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).testTag("part").semantics { contentDescription = "Sound waves of ${part / 1000} seconds. Drag to move" }
@@ -186,14 +186,14 @@ private fun SoundPart(sound: SoundWaves.One, at: () -> Long, length: Long, onDra
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val ms = held ?: at(); val from = begin(ms); val w = sound.waves; val foot = 26.dp.toPx(); val middle = (size.height - foot) / 2; val high = middle - 8.dp.toPx(); fun x(t: Double) = ((t - from) / part * size.width).toFloat()
+            val ms = held ?: at(); val from = begin(ms); val foot = 26.dp.toPx(); val middle = (size.height - foot) / 2; val high = middle - 8.dp.toPx(); fun x(t: Double) = ((t - from) / part * size.width).toFloat()
             // Every five seconds a line and its time.
             var t = from / 5000 * 5000; while (t <= from + part) {
                 val at = x(t.toDouble()); drawRect(Colors.Line, Offset(at, 0f), Size(1.dp.toPx(), size.height - foot))
                 val text = measure.measure(timer(t), style); val left = at - text.size.width / 2; if (left >= 0 && left + text.size.width <= size.width) drawText(text, topLeft = Offset(left, size.height - foot + 5.dp.toPx())); t += 5000
             }
             // One closed shape out of all values, the same above and below. It moves by parts of a pixel, so nothing flickers.
-            val step = 1000.0 / Waves.PER_SECOND; val first = (from / step).toInt() - 1; val last = ((from + part) / step).toInt() + 2; val least = .75.dp.toPx(); fun h(i: Int) = max(least, (w?.height(i) ?: 0f) * high)
+            val step = 1000.0 / Waves.PER_SECOND; val first = (from / step).toInt() - 1; val last = ((from + part) / step).toInt() + 2; val least = .75.dp.toPx(); fun h(i: Int) = max(least, sound.height(i, max(loud, .002f)) * high)
             shape.rewind(); shape.moveTo(x(first * step), middle - h(first)); for (i in first + 1..last) shape.lineTo(x(i * step), middle - h(i)); for (i in last downTo first) shape.lineTo(x(i * step), middle + h(i)); shape.close()
             val here = x(ms.toDouble()); clipRect(right = here) { drawPath(shape, Colors.Highlight) }; clipRect(left = here) { drawPath(shape, Colors.Quiet) }
             val line = 2.dp.toPx(); drawRect(Colors.Text, Offset((here - line / 2).coerceIn(0f, size.width - line), 0f), Size(line, size.height - foot)); drawCircle(Colors.Text, 4.dp.toPx(), Offset(here, 4.dp.toPx()))

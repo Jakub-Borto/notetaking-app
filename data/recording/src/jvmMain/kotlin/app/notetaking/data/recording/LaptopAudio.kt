@@ -41,10 +41,10 @@ class LaptopAudio(private val folder: File, private val muted: Boolean = false) 
         } catch (e: MediaException) { throw ExpectedProblem("This recording can’t be played. The file may be damaged.", e) } catch (e: TimeoutCancellationException) { p.close(); throw ExpectedProblem("This recording can’t be played on this computer.", e) }
     }
 
-    override suspend fun waves(path: String, extension: String, part: (Waves) -> Unit): Waves = withContext(Dispatchers.IO) {
-        val read = SoundReader { ensureActive() }; val e = extension.lowercase()
+    override suspend fun waves(path: String, extension: String, from: Int, to: Int): Waves = withContext(Dispatchers.IO) {
+        val read = SoundReader(from, to) { ensureActive() }; val e = extension.lowercase()
         // Java itself reads uncompressed files, Windows everything else that it can play.
-        (if (e in setOf("wav", "aif", "aiff")) read.withJava(File(path), part) else null) ?: read.withWindows(named(path, e), part) ?: throw ExpectedProblem("The sound waves of this recording can’t be shown.")
+        (if (e in setOf("wav", "aif", "aiff")) read.withJava(File(path)) else null) ?: read.withWindows(named(path, e)) ?: throw ExpectedProblem("The sound waves of this recording can’t be shown.")
     }
 
     private companion object { val started = AtomicBoolean(); val KNOWN = setOf("m4a", "mp4", "mp3", "wav", "aif", "aiff") }

@@ -25,52 +25,35 @@ class TabletAudio(folder: File, onError: (Throwable) -> Unit) : Audio {
         val p = MediaPlayer(); try { p.setDataSource(path); p.prepare() } catch (e: java.io.IOException) { p.release(); throw ExpectedProblem(CANNOT, e) }
         withContext(Dispatchers.Main) { TabletPlayer(p, main) }
     }
-    /**
-     * In M4A files every place can be found exactly, so several parts are read at the same time. Other files are read
-     * from the beginning to the end.
-     */
-    override suspend fun waves(path: String, extension: String, part: (Waves) -> Unit): Waves = withContext(Dispatchers.Default) {
-        val seconds = try { (duration(path, extension) / 1000).toInt() } catch (e: ExpectedProblem) { throw ExpectedProblem(SILENT, e) }
-        val parts = if (extension.lowercase() in setOf("m4a", "mp4") && seconds > 60) Runtime.getRuntime().availableProcessors().coerceIn(1, 6) else 1
-        val starts = List(parts) { it * seconds / parts }; val found = arrayOfNulls<Waves>(parts)
-        /** Everything at its place. What is not known yet is silent. */
-        fun whole(end: Int): Waves { val out = ByteArray(end); synchronized(found) { found.forEachIndexed { i, w -> w?.loudness?.let { it.copyInto(out, starts[i] * Waves.PER_SECOND, 0, minOf(it.size, end - starts[i] * Waves.PER_SECOND)) } } }; return Waves(out) }
-        val telling = launch { while (true) { delay(400); part(whole(seconds * Waves.PER_SECOND)) } }
-        try { coroutineScope { for (i in 0 until parts) launch { read(path, starts[i], starts.getOrNull(i + 1)) { w -> synchronized(found) { found[i] = w } } } } } finally { telling.cancel() }
-        whole(starts.last() * Waves.PER_SECOND + found.last()!!.loudness.size)
-    }
-
-    /** From second [start] to second [end], or to the end of the file. */
-    private suspend fun read(path: String, start: Int, end: Int?, tell: (Waves) -> Unit) {
-        val from = MediaExtractor(); var codec: MediaCodec? = null
+    override suspend fun waves(path: String, extension: String, from: Int, to: Int): Waves = withContext(Dispatchers.IO) {
+        val file = MediaExtractor(); var codec: MediaCodec? = null; val begin = from * 1_000_000L; val wanted = (to - from) * Waves.PER_SECOND
         try {
-            from.setDataSource(path); val track = (0 until from.trackCount).firstOrNull { from.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: throw ExpectedProblem(SILENT)
-            val format = from.getTrackFormat(track); from.selectTrack(track); if (start > 0) from.seekTo(start * 1_000_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            file.setDataSource(path); val track = (0 until file.trackCount).firstOrNull { file.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: throw ExpectedProblem(SILENT)
+            val format = file.getTrackFormat(track); file.selectTrack(track); /* A little earlier, because MP3 decoders are silent until they have heard something. */ if (from > 0) file.seekTo(begin - 1_000_000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val c = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).also { codec = it }; c.configure(format, null, null, 0); c.start()
-            val info = MediaCodec.BufferInfo(); var meter: WaveMeter? = null; var floats = false; var fed = false; var told = System.nanoTime(); var shorts = ShortArray(8192); var some = FloatArray(0)
-            val wanted = end?.let { (it - start) * Waves.PER_SECOND } ?: Int.MAX_VALUE
+            val info = MediaCodec.BufferInfo(); var meter: WaveMeter? = null; var rate = 0; var channels = 0; var floats = false; var fed = false; var shorts = ShortArray(8192); var some = FloatArray(0)
             while (true) {
-                currentCoroutineContext().ensureActive(); var idle = true
+                ensureActive(); var idle = true
                 while (!fed) {
-                    val i = c.dequeueInputBuffer(0); if (i < 0) break; idle = false; val n = from.readSampleData(c.getInputBuffer(i)!!, 0)
+                    val i = c.dequeueInputBuffer(0); if (i < 0) break; idle = false; val n = file.readSampleData(c.getInputBuffer(i)!!, 0)
                     // A little further than needed: the decoder is always some pieces behind.
-                    if (n < 0 || end != null && from.sampleTime > (end + 1) * 1_000_000L) { c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true } else { c.queueInputBuffer(i, 0, n, from.sampleTime, 0); from.advance() }
+                    if (n < 0 || file.sampleTime > (to + 1) * 1_000_000L) { c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true } else { c.queueInputBuffer(i, 0, n, file.sampleTime, 0); file.advance() }
                 }
                 var o = c.dequeueOutputBuffer(info, if (idle) 5000 else 0)
                 while (o >= 0) {
-                    if (info.size > 0 && info.presentationTimeUs >= start * 1_000_000L - 30_000) {
-                        val m = meter ?: c.outputFormat.let { f -> floats = f.containsKey(MediaFormat.KEY_PCM_ENCODING) && f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT; WaveMeter(f.getInteger(MediaFormat.KEY_SAMPLE_RATE), f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)) }.also { meter = it }
+                    if (info.size > 0) {
+                        if (rate == 0) c.outputFormat.let { f -> floats = f.containsKey(MediaFormat.KEY_PCM_ENCODING) && f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT; rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE); channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT) }
                         val b = c.getOutputBuffer(o)!!.order(java.nio.ByteOrder.nativeOrder()); b.position(info.offset); b.limit(info.offset + info.size)
                         // In one piece: fetching single samples from there takes many times as long as decoding them.
-                        if (floats) { val v = b.asFloatBuffer(); val n = v.remaining(); if (n > some.size) some = FloatArray(n); v.get(some, 0, n); for (k in 0 until n) m.add(some[k]) } else { val v = b.asShortBuffer(); val n = v.remaining(); if (n > shorts.size) shorts = ShortArray(n); v.get(shorts, 0, n); m.add(shorts, n) }
-                        if (System.nanoTime() - told > 300_000_000) { told = System.nanoTime(); tell(m.soFar()) }
+                        val n = if (floats) { val v = b.asFloatBuffer(); val n = v.remaining(); if (n > some.size) some = FloatArray(n); if (n > shorts.size) shorts = ShortArray(n); v.get(some, 0, n); for (k in 0 until n) shorts[k] = (some[k] * 32767).toInt().coerceIn(-32768, 32767).toShort(); n } else { val v = b.asShortBuffer(); val n = v.remaining(); if (n > shorts.size) shorts = ShortArray(n); v.get(shorts, 0, n); n }
+                        val skip = partBefore(begin, info.presentationTimeUs, rate, channels); if (skip < n) (meter ?: WaveMeter(rate, channels).also { meter = it }).add(shorts, n, skip)
                     }
-                    c.releaseOutputBuffer(o, false); val last = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-                    if (last || (meter?.count ?: 0) >= wanted) { tell((meter ?: throw ExpectedProblem(SILENT)).finish().let { if (it.loudness.size > wanted) Waves(it.loudness.copyOf(wanted)) else it }); return }
+                    c.releaseOutputBuffer(o, false); if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || (meter?.count ?: 0) >= wanted) return@withContext Waves((meter?.finish()?.loudness ?: ByteArray(0)).let { if (it.size > wanted) it.copyOf(wanted) else it })
                     o = c.dequeueOutputBuffer(info, 0)
                 }
             }
-        } catch (e: java.io.IOException) { throw ExpectedProblem(SILENT, e) } catch (e: IllegalArgumentException) { throw ExpectedProblem(SILENT, e) } catch (e: MediaCodec.CodecException) { throw ExpectedProblem(SILENT, e) } finally { codec?.release(); from.release() }
+            @Suppress("UNREACHABLE_CODE") throw IllegalStateException()
+        } catch (e: java.io.IOException) { throw ExpectedProblem(SILENT, e) } catch (e: IllegalArgumentException) { throw ExpectedProblem(SILENT, e) } catch (e: MediaCodec.CodecException) { throw ExpectedProblem(SILENT, e) } finally { codec?.release(); file.release() }
     }
     private companion object { const val SILENT = "The sound waves of this recording can’t be shown."; const val CANNOT = "This recording can’t be played. The file may be damaged." }
 }

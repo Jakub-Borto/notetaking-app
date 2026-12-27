@@ -7,4 +7,4 @@
 
 **Changed on 2026-12-27 (version 0.13).** The user does not want the app to record. The recorder, its service and the permissions are gone. `TabletLeftRecordings` still finds what an interrupted recording left behind.
 
-The player shows real sound waves (`Waves`, 20 values per second, kept in the cache of the device). Android decodes with its own `MediaCodec`. On Windows, Java reads WAV and AIFF, and Media Foundation reads everything else. It is part of Windows and already plays these files, so no old or unmaintained decoder library is needed. Its objects are called through JNA (`SoundReader`), which the app has anyway for the protected secrets.
+The player shows real sound waves (`Waves`, 50 values per second; since version 0.15 only of the 30 seconds that are shown). Android decodes with its own `MediaCodec`. On Windows, Java reads WAV and AIFF, and Media Foundation reads everything else. It is part of Windows and already plays these files, so no old or unmaintained decoder library is needed. Its objects are called through JNA (`SoundReader`), which the app has anyway for the protected secrets.

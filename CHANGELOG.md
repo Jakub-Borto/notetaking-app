@@ -2,6 +2,10 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## Next
+
+- The timeline of a recording is a simple line now. Only the 30 seconds that you see are read, so the sound waves of long recordings are there at once.
+
 ## 0.14.0
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

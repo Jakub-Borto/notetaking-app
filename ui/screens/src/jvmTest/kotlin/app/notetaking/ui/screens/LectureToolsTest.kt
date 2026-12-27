@@ -12,13 +12,13 @@ import kotlin.test.*
 class FakeAudio(private val folder: File) : Audio {
     class P(val length: Long = 2_700_000) : AudioPlayer { override val state = MutableStateFlow(PlayState(false, 0, length)); var closed = false; private fun set(playing: Boolean = state.value.playing, at: Long = state.value.positionMs, speed: Float = state.value.speed) { state.value = PlayState(playing, at, length, speed) }
         override fun play() = set(true); override fun pause() = set(false); override fun seek(ms: Long) = set(at = ms); override fun speed(factor: Float) = set(speed = factor); override fun close() { closed = true } }
-    var player: P? = null; var found = emptyList<Recorded>(); var asked = 0; var length = 2_700_000L; var wavesFail = false; val forgotten = ArrayList<String>()
+    var player: P? = null; var found = emptyList<Recorded>(); val asked = ArrayList<Int>(); var length = 2_700_000L; var wavesFail = false; val forgotten = ArrayList<String>()
     override suspend fun duration(path: String, extension: String) = if (extension == "ogg") throw app.notetaking.application.errors.ExpectedProblem("Windows can’t play this") else 3_120_000L
     override suspend fun player(path: String, extension: String) = P(length).also { player = it }
-    /** First the beginning, then everything: three minutes of silence, then louder and louder. */
-    override suspend fun waves(path: String, extension: String, part: (Waves) -> Unit): Waves {
-        asked++; if (wavesFail) throw app.notetaking.application.errors.ExpectedProblem("The sound waves of this recording can’t be shown.")
-        val all = ByteArray(135_000) { i -> if (i < 9000) 0 else ((60 + 180L * i / 135_000 - i / 1000 % 3 * 25) * (.35 + .65 * kotlin.math.abs(kotlin.math.sin(i / 11.0) * kotlin.math.sin(i / 47.0)))).toInt().toByte() }; part(Waves(all.copyOf(25_000))); kotlinx.coroutines.delay(50); return Waves(all)
+    /** Three minutes of silence, then louder and louder. */
+    override suspend fun waves(path: String, extension: String, from: Int, to: Int): Waves {
+        asked += from; if (wavesFail) throw app.notetaking.application.errors.ExpectedProblem("The sound waves of this recording can’t be shown.")
+        return Waves(ByteArray((to - from) * 50) { k -> val i = from * 50 + k; if (i < 9000) 0 else ((60 + 180L * i / 135_000 - i / 1000 % 3 * 25) * (.35 + .65 * kotlin.math.abs(kotlin.math.sin(i / 11.0) * kotlin.math.sin(i / 47.0)))).toInt().toByte() })
     }
     override val left = object : LeftRecordings { override suspend fun unfinished() = found; override suspend fun forget(r: Recorded) { forgotten += r.key } }
 }
@@ -44,20 +44,18 @@ class LectureToolsTest {
         press("Close"); until("closed") { p.closed }; platform.picks = listOf(PickedFile("x.ogg", File(folder, "a").path)); press("Import"); toast("Windows can’t play this")
     }
 
-    @Test fun `REC-6 the sound waves are the timeline`() = appTest(audio = audio) {
-        recording(); val p = audio.player!!; val one = model.waves.of(named("Lecture recording").file!!, ""); until("calculated") { one.isDone }; test.waitForIdle(); val b = test.onNodeWithTag("timeline").fetchSemanticsNode().boundsInRoot; assertTrue(b.width > 700)
+    @Test fun `REC-7 the timeline is a line that can be pressed and dragged`() = appTest(audio = audio) {
+        recording(); sees("45:00"); val p = audio.player!!; val b = test.onNodeWithTag("timeline").fetchSemanticsNode().boundsInRoot; assertTrue(b.width > 700)
         // Pressing goes there. Dragging shows the time and goes there on letting go.
-        test.onNodeWithTag("timeline").performMouseInput { click(androidx.compose.ui.geometry.Offset(b.width / 2, 80f)) }; until("the middle") { kotlin.math.abs(p.state.value.positionMs - 1_350_000) < 3000 }
-        test.onNodeWithTag("timeline").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(b.width / 2, 80f)); press(); moveTo(androidx.compose.ui.geometry.Offset(b.width * .6f, 80f)); moveTo(androidx.compose.ui.geometry.Offset(b.width * .75f, 80f)) }; test.waitForIdle(); sees("33:45"); assertTrue(p.state.value.positionMs < 1_400_000, "Not before letting go"); picture("player")
+        test.onNodeWithTag("timeline").performMouseInput { click(androidx.compose.ui.geometry.Offset(b.width / 2, 45f)) }; until("the middle") { kotlin.math.abs(p.state.value.positionMs - 1_350_000) < 3000 }
+        test.onNodeWithTag("timeline").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(b.width / 2, 45f)); press(); moveTo(androidx.compose.ui.geometry.Offset(b.width * .6f, 45f)); moveTo(androidx.compose.ui.geometry.Offset(b.width * .75f, 45f)) }; test.waitForIdle(); sees("33:45"); assertTrue(p.state.value.positionMs < 1_400_000, "Not before letting go"); picture("player")
         test.onNodeWithTag("timeline").performMouseInput { release() }; until("three quarters") { kotlin.math.abs(p.state.value.positionMs - 2_025_000) < 3000 }; test.onNodeWithTag("timeline").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(b.width + 60, -100f)) }
         // Far outside of it only the ends are reached.
-        test.onNodeWithTag("timeline").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(50f, 80f)); press(); moveTo(androidx.compose.ui.geometry.Offset(-300f, 80f)); release() }; until("the beginning") { p.state.value.positionMs == 0L }
-        // Calculated once, also after the app was closed.
-        press("Close"); press("Lecture recording"); sees("45:00"); assertEquals(1, audio.asked); assertNotNull(runBlocking { cache.get("waves2-${named("Lecture recording").file!!.hash}") })
+        test.onNodeWithTag("timeline").performMouseInput { moveTo(androidx.compose.ui.geometry.Offset(50f, 45f)); press(); moveTo(androidx.compose.ui.geometry.Offset(-300f, 45f)); release() }; until("the beginning") { p.state.value.positionMs == 0L }
     }
 
-    @Test fun `REC-7 the sound waves of 30 seconds, dragged like a tape and pressed`() = appTest(audio = audio) {
-        recording(); val p = audio.player!!; val one = model.waves.of(named("Lecture recording").file!!, ""); until("calculated") { one.isDone }; 
+    @Test fun `REC-6 the sound waves of 30 seconds, dragged like a tape and pressed`() = appTest(audio = audio) {
+        recording(); sees("45:00"); val p = audio.player!!; until("the first two parts") { audio.asked == listOf(0, 30) }; 
         fun at() = p.state.value.positionMs
         fun offset(x: Float) = androidx.compose.ui.geometry.Offset(x, 90f)
         val w = test.onNodeWithTag("part").fetchSemanticsNode().boundsInRoot.width; assertTrue(w > 1000, "$w wide")
@@ -68,9 +66,11 @@ class LectureToolsTest {
         mouse(w * .75f); until("later") { kotlin.math.abs(at() - 1_207_500) < 100 }; val before = at(); mouse(w / 2, w / 2 + 40, w / 2 + w / 3, up = false); assertEquals(before, at(), "Not before letting go"); sees("19:57"); picture("player-part"); test.onNodeWithTag("part").performMouseInput { release() }; until("10 seconds back") { kotlin.math.abs(at() - (before - 10_000)) < 150 }
         // It moves on while playing, and at the ends it stops.
         press("Play"); until("plays") { p.state.value.playing }; press("Pause"); test.runOnIdle { p.seek(2_699_000) }; until("near the end") { at() == 2_699_000L }; sees("44:59"); mouse(w * .9f, w * .5f, w * .1f); until("the end") { at() == 2_700_000L }; mouse(w * .1f, w * .5f, w * .9f, w * 3f); until("much earlier") { at() < 2_640_000L }
+        // Only what was on the screen or next to it was read, and nothing twice.
+        assertTrue(audio.asked.size < 20 && audio.asked.distinct().size == audio.asked.size, "${audio.asked}"); assertTrue(1200 in audio.asked && 600 !in audio.asked); press("Close"); press("Lecture recording"); sees("45:00"); test.waitForIdle(); assertEquals(1, audio.asked.count { it == 0 }, "Not read again")
     }
 
-    @Test fun `REC-7 a short recording only has the detailed view`() = appTest(audio = audio) { audio.length = 12_000; recording(); sees("00:12"); assertEquals(1, test.onAllNodesWithTagCount("part")); assertEquals(0, test.onAllNodesWithTagCount("timeline")); val w = test.onNodeWithTag("part").fetchSemanticsNode().boundsInRoot.width; test.onNodeWithTag("part").performMouseInput { click(androidx.compose.ui.geometry.Offset(w / 4, 90f)) }; until("a quarter") { kotlin.math.abs(audio.player!!.state.value.positionMs - 3000) < 60 }; picture("player-short") }
+    @Test fun `REC-6 a recording shorter than 30 seconds`() = appTest(audio = audio) { audio.length = 12_000; recording(); sees("00:12"); assertEquals(1, test.onAllNodesWithTagCount("part")); assertEquals(1, test.onAllNodesWithTagCount("timeline")); val w = test.onNodeWithTag("part").fetchSemanticsNode().boundsInRoot.width; test.onNodeWithTag("part").performMouseInput { click(androidx.compose.ui.geometry.Offset(w / 4, 90f)) }; until("a quarter") { kotlin.math.abs(audio.player!!.state.value.positionMs - 3000) < 60 }; picture("player-short") }
 
     @Test fun `REC-6 a recording whose sound cannot be read still plays`() = appTest(tablet = true, audio = audio) { audio.wavesFail = true; recording(); sees("The sound waves of this recording can’t be shown."); press("Play"); until("plays") { audio.player!!.state.value.playing }; press("Forward 10 seconds"); sees("00:10"); picture("player-tablet") }
 

@@ -35,7 +35,7 @@ val HELP = listOf(
     HelpTopic("Bin", "Deleted pages, notes, lectures and folders stay in the bin for 30 days on both devices."),
     HelpTopic("Prompts", "A lecture uses its own prompt, or the closest one from the folders above it. The speech bubble shows which folders and lectures have their own."),
     HelpTopic("Getting files for AI", "Press “Get files for AI” in a lecture. The prompt is copied and the files are prepared. Paste both into Claude, save the answer as a PDF, and add it under “AI notes”. It opens in a tab next to your notes."),
-    HelpTopic("Recordings", "Import a recording into a lecture and press it to listen. The sound waves are the timeline: press or drag to go somewhere. You can jump 10 seconds and choose the speed. On the laptop, use the space bar and the arrow keys."),
+    HelpTopic("Recordings", "Import a recording into a lecture and press it to listen. The sound waves show 30 seconds, and you can drag them to an exact place. The line below is the whole recording: press or drag to go somewhere. You can jump 10 seconds and choose the speed. On the laptop, use the space bar and the arrow keys."),
     HelpTopic("Folder colors", "Press the three dots on a folder and choose “Change color”."),
     HelpTopic("Moving things", "Press the three dots and choose “Move to…”, or drag a folder or lecture in the hierarchy. On the tablet, hold it first."),
     HelpTopic("Order of folders", "Drag a folder in the hierarchy between two others. The blue line shows where it goes. On the tablet, hold it first. Dropping it on the middle of a folder moves it inside."),
