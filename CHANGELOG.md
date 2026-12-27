@@ -2,7 +2,9 @@
 
 The text of a version is shown in the app when the update is ready.
 
-## Next
+## 0.13.0
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
 
 - Recordings have a proper player: real sound waves as the timeline that you can press and drag, 10 seconds back and forward, and speeds from 0.5 to 2.
 - The app no longer records by itself. All your recordings stay, and you can still import them.
