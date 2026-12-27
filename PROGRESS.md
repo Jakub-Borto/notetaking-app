@@ -67,6 +67,11 @@ Not possible yet: killing the app during a change of the database format, becaus
 
 **Version 0.11.0 (2026-12-27), the user's second list:** AI notes are PDFs ("Add PDF" instead of "Paste answer"; text notes from before stay readable). `PdfScreen.kt` is the viewer: PDFs are places with a tab (`Place.Pdf`), next to notes. "Delete permanently" and "Empty bin" (`BinKeeper.deleteForGood`). "Import a PDF as pages" (`importPages`). Page sizes snap (`PageSizes`), drawing does not snap any more. Endless pages have no dashed lines, and a plus button at their end. Found on the way and fixed: undo could show a page again that was deleted for good; dragging the left or upper edge of a page made the app draw without end while the pen was down; a note that never had a page showed no "Add a page". Tried with both real apps and a pretended OneDrive: `scripts/try_pdfs.py`. It also contains the fixes against losing notes above.
 
+**Wishes for the version after 0.11.0 (the user said on 2026-12-27: do not build them yet):**
+
+- An infinite whiteboard: a surface without edges that goes on in every direction. To settle first: a kind of note of its own or a page type next to A4 and endless, and how it is exported as a PDF.
+- The Back button goes up one level (note, lecture, folder, folder above, Home) instead of to the place that was open before. This changes NAV-5, NAV-6 and NAV-9. To settle first: where Back leads from Bin, Settings and Help (probably Home), and that Android's own Back does the same.
+
 **Prompts:** the user wants one prompt for now. Before flashcards and quizzes are built, look with them at what an API would cost (about 10 dollars a month is fine). If it is too expensive, there will be three kinds of prompts. See docs/IDEAS.md.
 
 ## Where the result differs from the documents
