@@ -79,7 +79,7 @@ object Driver {
     private fun names(): List<String> { val out = LinkedHashSet<String>(); for (r in roots()) walk(r) { c -> c.accessibleName?.takeIf { it.isNotBlank() }?.let(out::add); false }; return out.toList() }
     private fun find(label: String): java.awt.Rectangle? {
         var found: java.awt.Rectangle? = null
-        for (r in roots()) { walk(r) { c -> val b = c.accessibleComponent; if (c.accessibleName == label && b != null && b.size.width > 0) { val at = b.locationOnScreen; val o = content().locationOnScreen; found = java.awt.Rectangle(at.x - o.x, at.y - o.y, b.size.width, b.size.height) }; false }; if (found != null) return found }
+        for (r in roots()) { walk(r) { c -> val b = c.accessibleComponent; /* The label that appears while hovering has the same name, but is smaller. */ if (c.accessibleName == label && b != null && b.size.width > (found?.width ?: 0)) { val at = b.locationOnScreen; val o = content().locationOnScreen; found = java.awt.Rectangle(at.x - o.x, at.y - o.y, b.size.width, b.size.height) }; false }; if (found != null) return found }
         return found
     }
 }
