@@ -38,8 +38,10 @@ import app.notetaking.application.*
 import app.notetaking.application.errors.ExpectedProblem
 import app.notetaking.domain.model.*
 import app.notetaking.ui.design.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -53,14 +55,48 @@ class SoundWaves(private val m: AppModel, private val f: FileRef, private val pa
 
     fun height(index: Int, loud: Float): Float = if (index < 0) 0f else parts[index / SIZE]?.height(index % SIZE, loud) ?: 0f
 
-    /** Reads what is missing around this place: first what is seen, then what comes next and what was before. */
-    suspend fun need(fromMs: Long, toMs: Long, lengthMs: Long) {
-        val a = (fromMs / 1000 / SECONDS).toInt(); val b = ((toMs - 1) / 1000 / SECONDS).toInt()
-        for (k in (a..b) + (b + 1) + (a - 1)) if (k >= 0 && k * SECONDS * 1000L < lengthMs && k !in parts && problem == null) try {
-            val w = m.s.audio!!.waves(path, f.extension, k * SECONDS, (k + 1) * SECONDS); loud = max(loud, w.loud); parts[k] = w
-        } catch (e: ExpectedProblem) { problem = e.message }
+    /** False while the part with this value has not been read. */
+    fun has(index: Int): Boolean = index < 0 || index / SIZE in parts || index / SIZE in given
+
+    /** Parts that could not be read, and how often it was tried. */
+    private val failed = HashMap<Int, Int>(); private val given = mutableStateMapOf<Int, Unit>()
+
+    /** What is missing around a place: first what is heard, then what else is seen, then a little more, mostly ahead. */
+    private fun missing(ms: Long, lengthMs: Long): List<Int> {
+        if (problem != null) return emptyList()
+        val from = (ms - PART / 2).coerceIn(0, max(0, lengthMs - PART)); val a = (from / 1000 / SECONDS).toInt(); val b = ((from + PART - 1) / 1000 / SECONDS).toInt(); val here = (ms / 1000 / SECONDS).toInt()
+        return ((a..b).sortedBy { if (it >= here) it - here else (here - it) * 2 } + listOf(b + 1, b + 2, a - 1)).filter { it >= 0 && it * SECONDS * 1000L < lengthMs && it !in parts && it !in given }
     }
-    private companion object { const val SECONDS = 30; const val SIZE = SECONDS * Waves.PER_SECOND }
+
+    /**
+     * Keeps what is around the place read, for as long as the player is open. While the recording plays, the place changes
+     * all the time. So a part that is being read is only given up when it is not needed at all any more: a tablet can need
+     * longer for it than the place stays the same (REC-6).
+     */
+    suspend fun follow(lengthMs: Long, place: () -> Long) = coroutineScope {
+        val reading = HashMap<Int, Job>()
+        snapshotFlow { missing(place(), lengthMs) }.collect { list ->
+            reading.entries.removeAll { (k, job) -> if (k !in list) job.cancel(); k !in list || !job.isActive }
+            // Nothing is read for places that only pass by.
+            fun start(k: Int) { reading[k] = launch { delay(40); read(k) } }
+            // What is heard comes first and alone, because several at once make each of them slower. Then the others together: a tablet
+            // needs a while for each. The laptop is so quick that one after the other is enough.
+            val here = (place() / 1000 / SECONDS).toInt()
+            if (here in list) { if (here !in reading) start(here) } else for (k in list) if (k !in reading && reading.size < if (m.s.platform.isTablet) 3 else 1) start(k)
+        }
+    }
+
+    private suspend fun read(k: Int) {
+        while (true) try {
+            val w = m.s.audio!!.waves(path, f.extension, k * SECONDS, (k + 1) * SECONDS); loud = max(loud, w.loud); parts[k] = w; return
+        } catch (e: ExpectedProblem) {
+            // Once more, because a device can be too busy for a moment. When nothing at all could be read, it is the file.
+            val times = (failed[k] ?: 0) + 1; failed[k] = times
+            if (times >= 2) { if (parts.isEmpty()) problem = e.message else given[k] = Unit; return }
+            delay(300)
+        }
+    }
+    private companion object { const val SECONDS = 10; const val SIZE = SECONDS * Waves.PER_SECOND }
 }
 
 fun timer(ms: Long): String { val s = ms / 1000; fun two(n: Long) = n.toString().padStart(2, '0')
@@ -98,10 +134,7 @@ fun playDialog(m: AppModel, n: NodeState) = m.run("The recording could not be op
                 here = if (kotlin.math.abs(real - here) > 400) real else here + (real - here) * .08; smooth.longValue = here.toLong().coerceIn(0, length)
             } } finally { smooth.longValue = -1 }
         }
-        // Read for the place where the user is. When that changes quickly, nothing is read for places that only pass by.
-        LaunchedEffect(sound) { snapshotFlow { (dragged ?: place.value) / 1000 }.collectLatest { second ->
-            delay(40); val from = (second * 1000 - PART / 2).coerceIn(0, max(0, length - PART)); m.launchReporting("The sound waves could not be read.", "reading a recording") { sound.need(from, from + PART, length) }
-        } }
+        LaunchedEffect(sound, length) { m.launchReporting("The sound waves could not be read.", "reading a recording") { sound.follow(length) { (dragged ?: place.value) / 500 * 500 } } }
         fun go(ms: Long) { val to = ms.coerceIn(0, length); wanted = to; p.seek(to) }
         fun toggle() { if (s.playing) p.pause() else p.play() }
         AppDialog(n.name, close, 1160.dp, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
@@ -198,5 +231,8 @@ private fun SoundPart(sound: SoundWaves, at: () -> Long, length: Long, onDrag: (
             val here = x(ms.toDouble()); clipRect(right = here) { drawPath(shape, Colors.Highlight) }; clipRect(left = here) { drawPath(shape, Colors.Quiet) }
             val line = 2.dp.toPx(); drawRect(Colors.Text, Offset((here - line / 2).coerceIn(0f, size.width - line), 0f), Size(line, size.height - foot)); drawCircle(Colors.Text, 4.dp.toPx(), Offset(here, 4.dp.toPx()))
         }
+        // A flat line would look like silence.
+        val waits by remember(sound) { derivedStateOf { val from = begin(held ?: place()); val has = { ms: Long -> sound.has((ms * Waves.PER_SECOND / 1000).toInt()) }; sound.problem == null && !(has(from) && has(from + part / 2) && has(from + part - 1)) } }
+        if (waits) Later(400) { Row(Modifier.align(Alignment.TopStart).padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Turning(Colors.Quiet, 16.dp); Quiet("Reading the sound…") } }
     }
 }

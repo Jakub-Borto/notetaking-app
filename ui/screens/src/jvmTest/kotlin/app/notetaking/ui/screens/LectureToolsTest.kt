@@ -12,12 +12,13 @@ import kotlin.test.*
 class FakeAudio(private val folder: File) : Audio {
     class P(val length: Long = 2_700_000) : AudioPlayer { override val state = MutableStateFlow(PlayState(false, 0, length)); var closed = false; private fun set(playing: Boolean = state.value.playing, at: Long = state.value.positionMs, speed: Float = state.value.speed) { state.value = PlayState(playing, at, length, speed) }
         override fun play() = set(true); override fun pause() = set(false); override fun seek(ms: Long) = set(at = ms); override fun speed(factor: Float) = set(speed = factor); override fun close() { closed = true } }
-    var player: P? = null; var found = emptyList<Recorded>(); val asked = ArrayList<Int>(); var length = 2_700_000L; var wavesFail = false; val forgotten = ArrayList<String>()
+    var player: P? = null; var found = emptyList<Recorded>(); val asked = ArrayList<Int>(); var length = 2_700_000L; var wavesFail = false; /** The tablet needs longer than the laptop. */ var slowMs = 0L; var failTimes = 0; val done = ArrayList<Int>(); val forgotten = ArrayList<String>()
     override suspend fun duration(path: String, extension: String) = if (extension == "ogg") throw app.notetaking.application.errors.ExpectedProblem("Windows can’t play this") else 3_120_000L
     override suspend fun player(path: String, extension: String) = P(length).also { player = it }
     /** Three minutes of silence, then louder and louder. */
     override suspend fun waves(path: String, extension: String, from: Int, to: Int): Waves {
-        asked += from; if (wavesFail) throw app.notetaking.application.errors.ExpectedProblem("The sound waves of this recording can’t be shown.")
+        asked += from; if (slowMs > 0) kotlinx.coroutines.delay(slowMs); if (wavesFail || failTimes-- > 0) throw app.notetaking.application.errors.ExpectedProblem("The sound waves of this recording can’t be shown.")
+        done += from
         return Waves(ByteArray((to - from) * 50) { k -> val i = from * 50 + k; if (i < 9000) 0 else ((60 + 180L * i / 135_000 - i / 1000 % 3 * 25) * (.35 + .65 * kotlin.math.abs(kotlin.math.sin(i / 11.0) * kotlin.math.sin(i / 47.0)))).toInt().toByte() })
     }
     override val left = object : LeftRecordings { override suspend fun unfinished() = found; override suspend fun forget(r: Recorded) { forgotten += r.key } }
@@ -55,7 +56,7 @@ class LectureToolsTest {
     }
 
     @Test fun `REC-6 the sound waves of 30 seconds, dragged like a tape and pressed`() = appTest(audio = audio) {
-        recording(); sees("45:00"); val p = audio.player!!; until("the first two parts") { audio.asked == listOf(0, 30) }; 
+        recording(); sees("45:00"); val p = audio.player!!; until("what is seen, and a little more") { audio.asked == listOf(0, 10, 20, 30, 40) }; 
         fun at() = p.state.value.positionMs
         fun offset(x: Float) = androidx.compose.ui.geometry.Offset(x, 90f)
         val w = test.onNodeWithTag("part").fetchSemanticsNode().boundsInRoot.width; assertTrue(w > 1000, "$w wide")
@@ -67,7 +68,24 @@ class LectureToolsTest {
         // It moves on while playing, and at the ends it stops.
         press("Play"); until("plays") { p.state.value.playing }; press("Pause"); test.runOnIdle { p.seek(2_699_000) }; until("near the end") { at() == 2_699_000L }; sees("44:59"); mouse(w * .9f, w * .5f, w * .1f); until("the end") { at() == 2_700_000L }; mouse(w * .1f, w * .5f, w * .9f, w * 3f); until("much earlier") { at() < 2_640_000L }
         // Only what was on the screen or next to it was read, and nothing twice.
-        assertTrue(audio.asked.size < 20 && audio.asked.distinct().size == audio.asked.size, "${audio.asked}"); assertTrue(1200 in audio.asked && 600 !in audio.asked); press("Close"); press("Lecture recording"); sees("45:00"); test.waitForIdle(); assertEquals(1, audio.asked.count { it == 0 }, "Not read again")
+        assertTrue(audio.asked.size < 40 && audio.asked.distinct().size == audio.asked.size, "${audio.asked}"); assertTrue(1200 in audio.asked && 600 !in audio.asked); press("Close"); press("Lecture recording"); sees("45:00"); test.waitForIdle(); assertEquals(1, audio.asked.count { it == 0 }, "Not read again")
+    }
+
+    @Test fun `REC-6 on a slow device the sound waves also appear when the place is changed again and again while it plays`() = appTest(tablet = true, audio = audio) {
+        audio.slowMs = 1500; recording(); sees("45:00"); toast("Reading the sound…"); val p = audio.player!!; press("Play"); until("plays") { p.state.value.playing }; val sound = model.waves.values.single()
+        /** The recording goes on in real time, reported ten times per second. */
+        fun plays(seconds: Int) = repeat(seconds * 10) { test.runOnIdle { p.seek(p.state.value.positionMs + 100) }; test.mainClock.advanceTimeBy(100) }
+        fun seen(ms: Long) = (-14..14).count { sound.height(((ms / 1000 + it) * 50).toInt(), .5f) > 0f }
+        for (minute in listOf(20, 31, 12, 40)) {
+            test.runOnIdle { p.seek(minute * 60_000L) }; plays(3); assertTrue(seen(p.state.value.positionMs) >= 8, "Minute $minute: after three seconds the place itself is there, ${seen(p.state.value.positionMs)} of 29, asked ${audio.asked}, done ${audio.done}")
+            if (minute == 20) picture("player-reading"); plays(5); assertEquals(29, seen(p.state.value.positionMs), "Minute $minute: after eight seconds everything, asked ${audio.asked}")
+        }
+        // Jumping several times quickly: only the last place counts, and what is not needed any more is given up.
+        val before = audio.asked.size; for (minute in listOf(5, 8, 11, 14, 17, 26)) { test.runOnIdle { p.seek(minute * 60_000L) }; test.mainClock.advanceTimeBy(300) }; plays(8); assertEquals(29, seen(p.state.value.positionMs)); assertTrue(audio.asked.size - before < 14, "${audio.asked.drop(before)}")
+    }
+
+    @Test fun `REC-6 one part that could not be read once does not end the sound waves`() = appTest(tablet = true, audio = audio) {
+        recording(); sees("45:00"); val sound = model.waves.values.single(); until("the beginning") { audio.done.isNotEmpty() }; audio.failTimes = 1; test.runOnIdle { audio.player!!.seek(1_200_000) }; until("tried again") { sound.height(60_100, .5f) > 0f }; seesNot("The sound waves of this recording can’t be shown.")
     }
 
     @Test fun `REC-6 a recording shorter than 30 seconds`() = appTest(audio = audio) { audio.length = 12_000; recording(); sees("00:12"); assertEquals(1, test.onAllNodesWithTagCount("part")); assertEquals(1, test.onAllNodesWithTagCount("timeline")); val w = test.onNodeWithTag("part").fetchSemanticsNode().boundsInRoot.width; test.onNodeWithTag("part").performMouseInput { click(androidx.compose.ui.geometry.Offset(w / 4, 90f)) }; until("a quarter") { kotlin.math.abs(audio.player!!.state.value.positionMs - 3000) < 60 }; picture("player-short") }

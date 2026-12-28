@@ -73,7 +73,7 @@ Not possible yet: killing the app during a change of the database format, becaus
 
 **Version 0.14.0 (2026-12-27):** the player also shows the real sound waves of 30 seconds (`SoundPart`, REC-7) above the timeline of the whole recording, with 50 values per second instead of 20. Found while trying it and fixed, both also in 0.13.0 on the laptop: a jump before the first Play went back to the beginning, and at its end a recording began again (`FxPlayer.rest`).
 
-**Next version (built, not published):** the plus button of endless pages hangs below the edge, outside of the paper, and it and the squares for resizing are zoomed with the page (`NoteController.PLUS_HEIGHT`, `afterLast`). The user wants such things to have a size relative to the page, not to the screen.
+**Next version (built, not published):** the plus button of endless pages hangs below the edge, outside of the paper, and it and the squares for resizing are zoomed with the page (`NoteController.PLUS_HEIGHT`, `afterLast`). The user wants such things to have a size relative to the page, not to the screen. Also fixed: on the tablet the sound waves stayed empty after jumping while a recording plays, because reading a part began again with every second. `SoundWaves.follow` only gives a part up when it is not needed any more, in pieces of 10 seconds (`scripts/try_waves.py`, both apps).
 
 **Version 0.15.1 (2026-12-28, right after 0.15.0):** the plus button of endless pages is small and equally large at every zoom (PAGE-14), and "New note" offers a whiteboard too (PAGE-12). Tried in the real Windows app. A separate copy of 0.14.0 updated itself to 0.15.1 from the real GitHub page (`scripts/try_release.py`): signature, files, backup and the note were right.
 
