@@ -77,6 +77,15 @@ class RequirementsTest {
         val c = tab.controller; val m = test.onNodeWithTag("canvas").captureToImage().toPixelMap(); val y = c.originY(c.layout.pages[0]).toInt() + 40; val zero = c.originX(c.layout.pages[0]) + 500 * c.view.scale; assertTrue((-2..2).any { m[(zero + it).toInt(), y].red < .97f })
     }
 
+    @Test fun `PAGE-12 PAGE-15 a whiteboard can be chosen for a new note in a folder and in a lecture`() = appTest {
+        samples(); for ((place, button) in listOf("Algebra" to "New note", "Lecture 3: Eigenvalues" to "Note")) {
+            val id = named(place).id; test.runOnIdle { model.go(app.notetaking.application.Place.Inside(id)) }; press(button); type("Name", "Board in $place"); press("Whiteboard"); sees("A whiteboard has no pages."); picture("new-note-board"); press("Create whiteboard")
+            until("open") { model.nav.place is app.notetaking.application.Place.Note && tab.controller.isBoard }; assertEquals(id, library.parentOf(named("Board in $place"))!!.id); assertTrue(runBlocking { store.pages(named("Board in $place").id) }.single().isBoard)
+        }
+        // Another choice takes it back.
+        test.runOnIdle { newNoteDialog(model) }; press("Whiteboard"); press("A4"); sees("You can mix page types in one note."); sees("Create note"); press("Cancel")
+    }
+
     @Test fun `PAGE-12 a new note asks for a name and the first page`() = appTest { press("New"); press("Note"); for (t in listOf("A4", "Endless A4", "Custom size", "Slides")) sees(t, true); type("Name", "My note"); press("Endless A4"); press("Create note"); until("open") { model.nav.place is app.notetaking.application.Place.Note }; settled(); assertEquals(PageType.Endless, tab.note.pages.value.single().type); assertEquals("My note", library[tab.note.id]!!.name) }
 
     @Test fun `OBJ-8 moving a shape leaves what touches it where it is`() = appTest {

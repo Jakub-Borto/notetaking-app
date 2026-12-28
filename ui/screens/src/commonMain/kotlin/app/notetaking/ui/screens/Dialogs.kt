@@ -62,12 +62,16 @@ fun newLectureDialog(m: AppModel): Unit = m.show { close ->
 @Composable
 fun PageTypes(selected: PageType?, types: List<PageType> = PageType.entries, onPick: (PageType) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     for (row in types.chunked(2)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
-        for (t in row) Pressable({ onPick(t) }, Modifier.weight(1f).fillMaxHeight(), pageTypeName(t), round = 12.dp, background = Colors.Screen, border = BorderStroke(if (t == selected) 2.dp else 1.dp, if (t == selected) Colors.Highlight else Colors.Line), hoverBorder = Colors.LineStrong, role = Role.RadioButton, align = Alignment.CenterStart) {
-            Row(Modifier.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { PageTypePicture(t); Column { Label(pageTypeName(t), weight = FontWeight.Bold); Quiet(pageTypeText(t), maxLines = 3) } }
-        }
+        for (t in row) TypeCard(pageTypeName(t), pageTypeText(t), t == selected, { onPick(t) }, Modifier.weight(1f).fillMaxHeight()) { PageTypePicture(t) }
         if (row.size == 1) Spacer(Modifier.weight(1f))
     }
 }
+
+@Composable
+private fun TypeCard(name: String, text: String, on: Boolean, onPick: () -> Unit, modifier: Modifier, picture: @Composable () -> Unit) =
+    Pressable(onPick, modifier, name, round = 12.dp, background = Colors.Screen, border = BorderStroke(if (on) 2.dp else 1.dp, if (on) Colors.Highlight else Colors.Line), hoverBorder = Colors.LineStrong, align = Alignment.CenterStart) {
+        Row(Modifier.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { picture(); Column { Label(name, weight = FontWeight.Bold); Quiet(text, maxLines = 3) } }
+    }
 
 fun pageTypeName(t: PageType) = when (t) { PageType.A4 -> "A4"; PageType.Endless -> "Endless A4"; PageType.Custom -> "Custom size"; PageType.Slide -> "Slides" }
 private fun pageTypeText(t: PageType) = when (t) { PageType.A4 -> "A normal page"; PageType.Endless -> "A4 wide, grows down as you write"; PageType.Custom -> "Starts as A4, drag the edges"; PageType.Slide -> "You choose the slides, each gets its own page" }
@@ -86,12 +90,14 @@ private fun PageTypePicture(t: PageType) = Canvas(Modifier.size(44.dp, 50.dp)) {
 }
 
 fun newNoteDialog(m: AppModel): Unit = m.show { close ->
-    var name by remember { mutableStateOf("") }; var type by remember { mutableStateOf(PageType.A4) }
-    fun make() { close(); val parent = m.here; m.create(name, { m.s.organizer.note(name, parent?.id, type) }) { m.go(Place.Note(it)); if (type == PageType.Slide) m.panels.side = "slides" } }
-    AppDialog("New note", close, buttons = { AppButton("Cancel", close); AppButton("Create note", ::make, kind = ButtonKind.Primary) }) {
+    // Null: a whiteboard, which has no pages.
+    var name by remember { mutableStateOf("") }; var type by remember { mutableStateOf<PageType?>(PageType.A4) }
+    fun make() { close(); val parent = m.here; val t = type; m.create(name, { if (t == null) m.s.organizer.board(name, parent?.id) else m.s.organizer.note(name, parent?.id, t) }) { m.go(Place.Note(it)); if (t == PageType.Slide) m.panels.side = "slides" } }
+    AppDialog("New note", close, buttons = { AppButton("Cancel", close); AppButton(if (type == null) "Create whiteboard" else "Create note", ::make, kind = ButtonKind.Primary) }) {
         FirstInput(name, { name = it }, "Name", "e.g. Diagonalization", onEnter = ::make)
         Label("First page"); PageTypes(type) { type = it }
-        Quiet("You can mix page types in one note.")
+        TypeCard("Whiteboard", "One surface without edges, in every direction", type == null, { type = null }, Modifier.fillMaxWidth()) { Box(Modifier.size(44.dp, 50.dp), Alignment.Center) { Icon(Icons.Infinity, 34.dp, Colors.Highlight) } }
+        Quiet(if (type == null) "A whiteboard has no pages." else "You can mix page types in one note.")
     }
 }
 

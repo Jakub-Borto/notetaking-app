@@ -204,16 +204,17 @@ private fun BoxScope.EmptyNote(m: AppModel, tab: NoteTab, panels: NotePanels) = 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { AppButton("Add a page", { pageTypeDialog(m, tab) }, icon = Icons.Plus, kind = ButtonKind.Primary); AppButton("Choose slides", { openSlides(m, tab) }, icon = Icons.Presentation) }
 }
 
-/** Wide and low, at the lower edge of an endless page: makes it longer (PAGE-14). */
+/** Small, at the lower edge of an endless page, and equally large at every zoom: makes the page longer (PAGE-14). */
 @Composable
 private fun LongerButton(m: AppModel, tab: NoteTab, p: PlacedPage) {
     val c = tab.controller; val r = p.page.rect; val density = LocalDensity.current
-    val wide = with(density) { (r.width * c.view.scale).toFloat().toDp() }; if (wide < 160.dp) return
-    val w = (wide * .6f).coerceIn(140.dp, 640.dp); val x = c.originX(p) + (r.centerX * c.view.scale).toFloat(); val y = c.originY(p) + (r.y1 * c.view.scale).toFloat()
-    Pressable(
-        { growPage(tab, p.page) }, Modifier.offset { IntOffset(x.roundToInt() - w.roundToPx() / 2, y.roundToInt() - 52.dp.roundToPx()) }.size(w, MinTouch).testTag("longer-${p.page.id}"),
-        "Make this page longer", background = Color(0xFFE4ECFF), hover = Color(0xFFD0DEFF), round = 12.dp, border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB9CBF5)),
-    ) { Icon(Icons.Plus, 28.dp, Colors.Handle) }
+    // From so far away the page is hardly wider than the button.
+    if (with(density) { (r.width * c.view.scale).toFloat().toDp() } < 120.dp) return
+    val x = c.originX(p) + (r.centerX * c.view.scale).toFloat(); val y = c.originY(p) + (r.y1 * c.view.scale).toFloat(); val w = 88.dp
+    // What can be hit is larger than what is seen.
+    Pressable({ growPage(tab, p.page) }, Modifier.offset { IntOffset(x.roundToInt() - w.roundToPx() / 2, y.toInt() - MinTouch.roundToPx()) }.size(w, MinTouch).testTag("longer-${p.page.id}"), "Make this page longer", hover = Color.Transparent, align = Alignment.BottomCenter) {
+        Box(Modifier.padding(bottom = 5.dp).size(56.dp, 22.dp).background(Color(0xFFD8E3FF), RoundedCornerShape(11.dp)).testTag("longer-seen"), Alignment.Center) { Icon(Icons.Plus, 16.dp, Colors.Handle) }
+    }
 }
 
 fun growPage(tab: NoteTab, p: PageState) { Edits.longer(p)?.let { tab.note.edit(listOf(pageDraft(p, Change.PageRect(it, tab.note.seen)))) } }

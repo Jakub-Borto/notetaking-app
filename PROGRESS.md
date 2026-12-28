@@ -73,6 +73,8 @@ Not possible yet: killing the app during a change of the database format, becaus
 
 **Version 0.14.0 (2026-12-27):** the player also shows the real sound waves of 30 seconds (`SoundPart`, REC-7) above the timeline of the whole recording, with 50 values per second instead of 20. Found while trying it and fixed, both also in 0.13.0 on the laptop: a jump before the first Play went back to the beginning, and at its end a recording began again (`FxPlayer.rest`).
 
+**Version 0.15.1 (2026-12-28, right after 0.15.0):** the plus button of endless pages is small and equally large at every zoom (PAGE-14), and "New note" offers a whiteboard too (PAGE-12).
+
 **Version 0.15.0 (2026-12-28):**
 
 - The timeline of the whole recording is a plain line, so only the 30 seconds that are shown are read (`Audio.waves(from, to)`, `SoundWaves.need`).

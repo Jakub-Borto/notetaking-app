@@ -147,7 +147,12 @@ class PdfScreenTest {
     @Test fun `PAGE-14 the plus button at the end of an endless page makes it longer`() = appTest(tablet = true) {
         val id = runBlocking { services.organizer.note("Long", null, PageType.Endless) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); test.runOnIdle { addPage(model, tab, PageType.A4) }; until("two") { tab.note.pages.value.size == 2 }; val p = tab.note.pages.value[0].id; val c = tab.controller; fun height() = tab.note.pages.value[0].rect.height
         test.runOnIdle { c.showPage(0); c.panBy(0f, (-20000 * c.view.scale).toFloat()) }; settled(); val b = test.onNodeWithTag("longer-$p").fetchSemanticsNode().boundsInRoot; picture("endless-plus")
-        assertTrue(b.width > 400 && b.height in 44f..60f, "Wide but low: $b"); assertTrue(b.bottom <= screen(0, 0, 29700).y + test.onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot.top, "On its own page, not on the next one"); val top = screen(0, 0, 0)
+        assertTrue(b.width in 60f..100f && b.height in 44f..50f, "Small, but easy to hit: $b"); assertTrue(b.bottom <= screen(0, 0, 29700).y + test.onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot.top, "On its own page, not on the next one"); fun seen() = test.onNodeWithTag("longer-seen", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val small = seen(); assertTrue(small.width <= 60 && small.height <= 24, "$small")
+        // Equally large at every zoom (the user's wish).
+        for (zoom in listOf(.4f, 5f, .5f)) { test.runOnIdle { c.zoomBy(zoom, c.width / 2f, screen(0, 0, 29700).y) }; settled(); if (zoom == .4f) picture("endless-plus-far"); assertEquals(b.size, test.onNodeWithTag("longer-$p").fetchSemanticsNode().boundsInRoot.size); assertEquals(small.size, seen().size) }
+        test.runOnIdle { c.showPage(0); c.panBy(0f, (-20000 * c.view.scale).toFloat()) }; settled()
+        val top = screen(0, 0, 0)
         press("Make this page longer"); until("longer") { height() == 29700 * 3 / 2 }; assertEquals(top, screen(0, 0, 0), "What was on the screen stays there"); assertEquals(PageType.Endless, tab.note.pages.value[0].type); press("Undo"); until("as before") { height() == 29700 }; press("Redo"); until("longer again") { height() == 29700 * 3 / 2 }
         // Only endless pages have it.
         test.runOnIdle { c.showPage(1) }; settled(); assertEquals(0, test.onAllNodesWithTag("longer-${tab.note.pages.value[1].id}").fetchSemanticsNodes().size)

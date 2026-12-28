@@ -2,6 +2,14 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## 0.15.1
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+- The plus button of endless pages is much smaller and equally large at every zoom.
+- "New note" in folders and lectures also offers a whiteboard.
+- Everything from 0.15.0 is in it: a scroll bar on the laptop, you see how far OneDrive and everything else is, the pictures of the open note come first, and no more grey boxes in the small pictures on Home.
+
 ## 0.15.0
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
