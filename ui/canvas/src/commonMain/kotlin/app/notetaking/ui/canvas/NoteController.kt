@@ -176,12 +176,16 @@ class NoteController(
         }
     }
 
+    /** Where the buttons after the last page begin, below its edge. The plus of an endless page hangs there and grows with it (PAGE-14). */
+    val afterLast: Double get() { val space = 28.0 * density; return if (layout.pages.lastOrNull()?.page?.type == PageType.Endless) max(space, PLUS_HEIGHT * view.scale + 12 * density) else space }
+    private val below get() = BOTTOM * density + afterLast - 28.0 * density
+
     private fun clampView() {
         val v = view; if (v.scale == 0.0) return
         board?.let { b -> val r = b.rect; view = v.copy(x = v.x.coerceIn(width - r.x1 * v.scale, -r.x0 * v.scale), y = v.y.coerceIn(height - r.y1 * v.scale, -r.y0 * v.scale)); return }
         val w = layout.width * v.scale; val side = 28 * density
         val x: Double = if (w + 2 * side <= width) width / 2.0 else v.x.coerceIn((width - side - w / 2).toDouble(), (side + w / 2).toDouble())
-        val h = layout.height * v.scale; val top = TOP * density; val bottom = BOTTOM * density
+        val h = layout.height * v.scale; val top = TOP * density; val bottom = below
         val y = if (h + top + bottom <= height) top.toDouble() else v.y.coerceIn((height - bottom - h).toDouble(), top.toDouble())
         view = v.copy(x = x, y = y)
     }
@@ -217,7 +221,7 @@ class NoteController(
     }
 
     /** Everything from above the first page to below the last one, in pixels. */
-    private val whole get() = layout.height * view.scale + (TOP + BOTTOM) * density
+    private val whole get() = layout.height * view.scale + TOP * density + below
     /** For the scroll bar (NAV-15): from 0 at the top to 1 at the end, and how much of the note is on the screen. */
     val scrolled: Float get() { val room = whole - height; return if (room <= 0) 0f else ((TOP * density - view.y) / room).toFloat().coerceIn(0f, 1f) }
     val shownPart: Float get() = if (view.scale == 0.0 || whole <= height) 1f else (height / whole).toFloat()
@@ -228,7 +232,7 @@ class NoteController(
     var onPulled: () -> Unit = {}
     fun pullBy(pixels: Float) { pull = (pull + pixels / (130 * density)).coerceIn(0f, 1.2f) }
     /** The last page is as far up as it goes. */
-    val isAtEnd get() = board == null && layout.pages.isNotEmpty() && view.y <= height - BOTTOM * density - layout.height * view.scale + 2
+    val isAtEnd get() = board == null && layout.pages.isNotEmpty() && view.y <= height - below - layout.height * view.scale + 2
     fun endPull(calm: Boolean) { val enough = pull >= 1f && calm; pull = 0f; if (enough) onPulled() }
 
     fun fling(vx: Float, vy: Float) {
@@ -614,5 +618,6 @@ class NoteController(
 
     companion object {
         val LASER = 0xFFFF2A2A.toInt(); /** Always equally wide on the screen, at every zoom. */ private const val LASER_DP = 4.5; const val LASER_STAYS = 1500L; const val LASER_FADES = 2000
+        /** The plus button of endless pages, in units: it belongs to the page and is zoomed with it. */ const val PLUS_WIDTH = 1340; const val PLUS_HEIGHT = 525
         /** The user prefers a light difference. */ const val DEFAULT_SENSITIVITY = 0.25f; private const val HOLD_NANOS = 480_000_000L; private const val TOP = 22; private const val BOTTOM = 150; private val PREVIEW = OpId("preview", 0) }
 }

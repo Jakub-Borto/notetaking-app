@@ -144,21 +144,24 @@ class PdfScreenTest {
         drag("e", 6380, 0) { sees("as wide as A4", true) }; assertEquals(21000, width()); press("Snapping is on"); drag("e", -4860, 0); assertNotEquals(16040, width(), "Nothing pulls when snapping is off")
     }
 
-    @Test fun `PAGE-14 the plus button at the end of an endless page makes it longer`() = appTest(tablet = true) {
+    @Test fun `PAGE-14 the plus button hangs below an endless page, is zoomed with it, and makes it longer`() = appTest(tablet = true) {
         val id = runBlocking { services.organizer.note("Long", null, PageType.Endless) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); test.runOnIdle { addPage(model, tab, PageType.A4) }; until("two") { tab.note.pages.value.size == 2 }; val p = tab.note.pages.value[0].id; val c = tab.controller; fun height() = tab.note.pages.value[0].rect.height
-        test.runOnIdle { c.showPage(0); c.panBy(0f, (-20000 * c.view.scale).toFloat()) }; settled(); val b = test.onNodeWithTag("longer-$p").fetchSemanticsNode().boundsInRoot; picture("endless-plus")
-        assertTrue(b.width in 60f..100f && b.height in 44f..50f, "Small, but easy to hit: $b"); assertTrue(b.bottom <= screen(0, 0, 29700).y + test.onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot.top, "On its own page, not on the next one"); fun seen() = test.onNodeWithTag("longer-seen", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val small = seen(); assertTrue(small.width <= 60 && small.height <= 24, "$small")
-        // Equally large at every zoom (the user's wish).
-        for (zoom in listOf(.4f, 5f, .5f)) { test.runOnIdle { c.zoomBy(zoom, c.width / 2f, screen(0, 0, 29700).y) }; settled(); if (zoom == .4f) picture("endless-plus-far"); assertEquals(b.size, test.onNodeWithTag("longer-$p").fetchSemanticsNode().boundsInRoot.size); assertEquals(small.size, seen().size) }
-        test.runOnIdle { c.showPage(0); c.panBy(0f, (-20000 * c.view.scale).toFloat()) }; settled()
+        fun bounds(tag: String) = test.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val canvas = bounds("canvas").top; fun atEdge() { test.runOnIdle { c.showPage(0); c.panBy(0f, (-20000 * c.view.scale).toFloat()) }; settled() }
+        for (zoom in listOf(1f, .4f, 5f, .5f)) {
+            test.runOnIdle { c.zoomBy(zoom, c.width / 2f, 10f) }; atEdge(); if (zoom != 1f) test.runOnIdle { c.panBy(0f, (c.height / 2f - screen(0, 0, 29700).y)) }; settled(); picture("endless-plus-${(c.zoom * 100).toInt()}")
+            val seen = bounds("longer-seen"); assertEquals(1340 * c.view.scale, seen.width.toDouble(), 1.5, "Zoomed with the page"); assertEquals(525 * c.view.scale, seen.height.toDouble(), 1.5)
+            // Nothing of the paper belongs to it, so the pen cannot press it by accident, and nothing of the next page.
+            val hit = bounds("longer-$p"); val edge = canvas + screen(0, 0, 29700).y; assertTrue(hit.top >= edge && hit.top < edge + 1.5f, "$hit begins at the edge $edge"); assertTrue(hit.bottom <= canvas + screen(1, 0, 0).y, "$hit ends before the next page"); assertTrue(hit.width >= 56)
+        }
+        atEdge()
         val top = screen(0, 0, 0)
         press("Make this page longer"); until("longer") { height() == 29700 * 3 / 2 }; assertEquals(top, screen(0, 0, 0), "What was on the screen stays there"); assertEquals(PageType.Endless, tab.note.pages.value[0].type); press("Undo"); until("as before") { height() == 29700 }; press("Redo"); until("longer again") { height() == 29700 * 3 / 2 }
         // Only endless pages have it.
         test.runOnIdle { c.showPage(1) }; settled(); assertEquals(0, test.onAllNodesWithTag("longer-${tab.note.pages.value[1].id}").fetchSemanticsNodes().size)
     }
 
-    @Test fun `PAGE-3 the squares for resizing are small and equally large at every zoom, on custom pages and on slides`() = appTest {
+    @Test fun `PAGE-3 the squares for resizing are zoomed with the page, on custom pages and on slides`() = appTest {
         for (type in listOf(PageType.Custom, PageType.Slide)) {
         val id = runBlocking { services.organizer.note("Mine $type", null, type) }; test.runOnIdle { model.go(Place.Note(id)) }
         if (type == PageType.Slide) { sees("No pages yet"); platform.picks = listOf(PickedFile("S.pdf", pdf(254 to 143).path)); test.runOnIdle { importPdf(model) }; press("Choose a PDF"); press("Add slide 1"); until("slide") { tab.note.pages.value.size == 1 }; test.runOnIdle { model.panels.side = null } }
@@ -169,9 +172,9 @@ class PdfScreenTest {
             fun corner() = test.onNodeWithTag("handle-nw-$p").fetchSemanticsNode().boundsInRoot.center
             test.runOnIdle { val o = c.layout.pages[0]; c.zoomBy(zoom, c.originX(o) + (o.page.rect.x0 * c.view.scale).toFloat(), c.originY(o) + (o.page.rect.y0 * c.view.scale).toFloat()) }; settled(); val at = corner(); val shot = test.onNodeWithTag("window").captureToImage().toPixelMap(); val b = app.notetaking.ui.design.Colors.Handle
             fun blue(x: Int, y: Int) = shot[x, y].let { abs(it.red - b.red) + abs(it.green - b.green) + abs(it.blue - b.blue) < .3f }
-            val x = at.x.toInt(); val y = at.y.toInt(); val wide = (-30..30).filter { blue(x + it, y) }; sizes += wide.last() - wide.first() + 1; picture("handles-$type-$zoom"); assertTrue(test.onNodeWithTag("handle-nw-$p").fetchSemanticsNode().boundsInRoot.width >= 44, "Easy to take hold of")
+            val x = at.x.toInt(); val y = at.y.toInt(); val wide = (-30..30).filter { blue(x + it, y) }; val size = wide.last() - wide.first() + 1; sizes += size; picture("handles-$type-$zoom"); assertEquals(215 * c.view.scale, size.toDouble(), 2.0, "2 mm of the page at ${c.zoom}"); assertTrue(test.onNodeWithTag("handle-nw-$p").fetchSemanticsNode().boundsInRoot.width >= maxOf(28, size), "Easy to take hold of")
         }
-        assertTrue(sizes.all { it in 7..11 }, "$sizes pixels"); assertTrue(sizes.max() - sizes.min() <= 1, "$sizes")
+        assertTrue(sizes.max() > 4 * sizes.min(), "$sizes")
         }
     }
 
@@ -180,5 +183,12 @@ class PdfScreenTest {
         test.runOnIdle { c.panBy(0f, (-(29700 - 4000) * c.view.scale).toFloat()) }; settled(); picture("endless"); val shot = test.onNodeWithTag("canvas").captureToImage().toPixelMap(); val y = screen(0, 0, 29700).y; val top = test.onNodeWithTag("canvas").fetchSemanticsNode().boundsInRoot.top
         // Between two lines of the grid (5 mm) there is only white, all along the page. An A4 page ends 2 mm above a line of the grid.
         val row = y.toInt(); val x0 = screen(0, 5250, 0).x.toInt(); assertTrue(row in 20 until shot.height - 20, "$row of ${shot.height}, $top"); for (x in x0 until x0 + 5) for (d in -3..3) assertEquals(androidx.compose.ui.graphics.Color.White, shot[x, row + d], "at $x, ${row + d}")
+    }
+
+    @Test fun `PAGE-14 PAGE-8 behind the last endless page the plus and the buttons below it never cover each other`() = appTest {
+        val id = runBlocking { services.organizer.note("Long", null, PageType.Endless) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); val c = tab.controller; val p = tab.note.pages.value[0].id
+        for (zoom in listOf(.5f, 2f, 3f, 2f)) { test.runOnIdle { c.zoomBy(zoom, c.width / 2f, 10f); c.scrollTo(1f) }; settled(); picture("endless-last-${(c.zoom * 100).toInt()}")
+            val plus = test.onNodeWithTag("longer-seen", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot; val add = test.onNodeWithTag("add-page").fetchSemanticsNode().boundsInRoot; assertTrue(plus.bottom + 8 <= add.top, "$plus $add at ${c.zoom}"); assertTrue(add.bottom < 800, "It can be reached: $add"); assertTrue(c.isAtEnd) }
+        val before = tab.note.pages.value[0].rect.height; test.onNodeWithTag("longer-$p").performClick(); until("longer") { tab.note.pages.value[0].rect.height > before }
     }
 }

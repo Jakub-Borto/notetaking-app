@@ -2,6 +2,11 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## Next
+
+- The plus button of endless pages hangs below the edge of the page now, not on it, so you don't press it by accident.
+- The plus button and the blue squares get larger and smaller with the page when you zoom.
+
 ## 0.15.1
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

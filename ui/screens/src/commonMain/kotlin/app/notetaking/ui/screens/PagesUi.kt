@@ -33,12 +33,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import app.notetaking.application.newId
 import app.notetaking.domain.edit.Edits
 import app.notetaking.domain.model.*
+import app.notetaking.ui.canvas.NoteController
+import app.notetaking.ui.canvas.NoteLayout
 import app.notetaking.ui.canvas.PlacedPage
 import app.notetaking.ui.design.*
 import kotlin.math.abs
@@ -180,13 +185,13 @@ fun BoxScope.NoteOverlay(m: AppModel, tab: NoteTab, panels: NotePanels) {
         val far = min(p.page.rect.width, p.page.rect.height) * v.scale < 150 * c.density
         for (s in SIDES) if (s.length == 2 || !far) Handle(m, tab, p, s)
     }
-    for (p in c.visiblePages()) if (p.page.type == PageType.Endless) key(p.page.id) { LongerButton(m, tab, p) }
+    for (p in c.visiblePages()) if (p.page.type == PageType.Endless) key(p.page.id) { LongerButton(tab, p) }
     c.resizing?.let { r -> val p = c.layout.find(r.page) ?: return@let; val x = c.originX(p) + (p.page.rect.x1 * v.scale).toFloat(); val y = c.originY(p) + (p.page.rect.y0 * v.scale).toFloat()
         Box(Modifier.offset { IntOffset(x.roundToInt() - (if (r.match == null) 150 else 330).dp.roundToPx(), y.roundToInt() + 12.dp.roundToPx()) }.background(if (r.match == null) Colors.Sidebar else Colors.Highlight, RoundedCornerShape(8.dp)).padding(11.dp, 6.dp).testTag("size-label")) { Label("${p.page.rect.width / 100} × ${p.page.rect.height / 100} mm${r.match?.let { ", $it" }.orEmpty()}", size = 15.sp, weight = FontWeight.SemiBold, color = if (r.match == null) Colors.Text else Colors.OnHighlight, maxLines = 1) } }
     SelectionBar(m, tab); VersionMarks(m, tab); TextEditor(m, tab); PasteButton(m, tab)
     // The buttons after the last page (PAGE-8).
     val density = LocalDensity.current; val w = with(density) { (21000 * v.scale).toFloat().toDp() }.coerceIn(240.dp, 880.dp)
-    val left = c.width / 2f - with(density) { w.toPx() } / 2; val top = (c.layout.height * v.scale + v.y).toFloat() + with(density) { 28.dp.toPx() }
+    val left = c.width / 2f - with(density) { w.toPx() } / 2; val top = (c.layout.height * v.scale + v.y + c.afterLast).toFloat()
     if (c.pull > .15f) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 70.dp).background(if (c.pull >= 1f) Colors.Highlight else Colors.Card, RoundedCornerShape(20.dp)).padding(16.dp, 9.dp)) { Label(if (c.pull >= 1f) "Let go to add ${nextPageName(m, tab)}" else "Pull up to add ${nextPageName(m, tab)}", size = 15.sp, weight = FontWeight.SemiBold, color = if (c.pull >= 1f) Colors.OnHighlight else Colors.Text) }
     if (c.layout.pages.isEmpty()) EmptyNote(m, tab, panels)
     else if (top < c.height) Row(Modifier.offset { IntOffset(left.roundToInt(), top.roundToInt()) }.width(w), Arrangement.spacedBy(10.dp)) {
@@ -204,16 +209,17 @@ private fun BoxScope.EmptyNote(m: AppModel, tab: NoteTab, panels: NotePanels) = 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { AppButton("Add a page", { pageTypeDialog(m, tab) }, icon = Icons.Plus, kind = ButtonKind.Primary); AppButton("Choose slides", { openSlides(m, tab) }, icon = Icons.Presentation) }
 }
 
-/** Small, at the lower edge of an endless page, and equally large at every zoom: makes the page longer (PAGE-14). */
+/** Hangs on the lower edge of an endless page like a tab, outside of the paper, and is zoomed with it: makes the page longer (PAGE-14). */
 @Composable
-private fun LongerButton(m: AppModel, tab: NoteTab, p: PlacedPage) {
-    val c = tab.controller; val r = p.page.rect; val density = LocalDensity.current
-    // From so far away the page is hardly wider than the button.
-    if (with(density) { (r.width * c.view.scale).toFloat().toDp() } < 120.dp) return
-    val x = c.originX(p) + (r.centerX * c.view.scale).toFloat(); val y = c.originY(p) + (r.y1 * c.view.scale).toFloat(); val w = 88.dp
-    // What can be hit is larger than what is seen.
-    Pressable({ growPage(tab, p.page) }, Modifier.offset { IntOffset(x.roundToInt() - w.roundToPx() / 2, y.toInt() - MinTouch.roundToPx()) }.size(w, MinTouch).testTag("longer-${p.page.id}"), "Make this page longer", hover = Color.Transparent, align = Alignment.BottomCenter) {
-        Box(Modifier.padding(bottom = 5.dp).size(56.dp, 22.dp).background(Color(0xFFD8E3FF), RoundedCornerShape(11.dp)).testTag("longer-seen"), Alignment.Center) { Icon(Icons.Plus, 16.dp, Colors.Handle) }
+private fun LongerButton(tab: NoteTab, p: PlacedPage) {
+    val c = tab.controller; val r = p.page.rect; val scale = c.view.scale; val density = LocalDensity.current
+    fun units(n: Int): Dp = with(density) { (n * scale).toFloat().toDp() }
+    val w = units(NoteController.PLUS_WIDTH); val h = units(NoteController.PLUS_HEIGHT); if (w < 8.dp) return
+    val x = c.originX(p) + (r.centerX * scale).toFloat(); val edge = kotlin.math.ceil(c.originY(p) + r.y1 * scale).toInt()
+    // A little more can be hit than is seen, but nothing of this page and nothing of the next one.
+    val wide = max(w, 56.dp); val high = max(h, min(36.dp, units(NoteLayout.GAP) - 1.dp))
+    Pressable({ growPage(tab, p.page) }, Modifier.offset { IntOffset(x.roundToInt() - wide.roundToPx() / 2, edge) }.size(wide, high).testTag("longer-${p.page.id}"), "Make this page longer", hover = Color.Transparent, align = Alignment.TopCenter) {
+        Box(Modifier.size(w, h).background(Color(0xFFD8E3FF), RoundedCornerShape(bottomStart = h / 2, bottomEnd = h / 2)).testTag("longer-seen"), Alignment.Center) { Icon(Icons.Plus, h * .75f, Colors.Handle) }
     }
 }
 
@@ -229,8 +235,10 @@ private fun Handle(m: AppModel, tab: NoteTab, p: PlacedPage, sides: String) {
     // Measured in the window: the handle itself moves with the edge, in whole pixels, and would answer its own movement forever.
     fun inWindow(o: Offset) = place[0]?.takeIf { it.isAttached }?.localToRoot(o) ?: o
     fun finish() { if (c.endResize()) m.toasts.show("Everything outside the page was deleted.", "Undo") { undo(m, tab) } }
+    // The square belongs to the page and is zoomed with it (2 mm). The invisible area around it is large enough for a finger, but smaller from far away.
+    val size = with(LocalDensity.current) { ((if (focused) 310 else 215) * scale).toFloat().toDp() }; val reach = max((44 * c.zoom).toFloat().dp.coerceIn(28.dp, 44.dp), size + 8.dp); val line = size / 6
     Box(
-        Modifier.offset { IntOffset(x.roundToInt() - 22.dp.roundToPx(), y.roundToInt() - 22.dp.roundToPx()) }.size(44.dp).onGloballyPositioned { place[0] = it }.testTag("handle-$sides-${page.id}")
+        Modifier.offset { IntOffset(x.roundToInt() - reach.roundToPx() / 2, y.roundToInt() - reach.roundToPx() / 2) }.size(reach).onGloballyPositioned { place[0] = it }.testTag("handle-$sides-${page.id}")
             .semantics { contentDescription = "Move the ${sideNames(sides)} edge of the page. Drag, or use the arrow keys" }
             .hoverable(source).onKeyEvent { e ->
                 val (dx, dy) = when (e.key) { Key.DirectionLeft -> -500 to 0; Key.DirectionRight -> 500 to 0; Key.DirectionUp -> 0 to -500; Key.DirectionDown -> 0 to 500; else -> return@onKeyEvent false }
@@ -260,6 +268,5 @@ private fun Handle(m: AppModel, tab: NoteTab, p: PlacedPage, sides: String) {
                 }
             },
         Alignment.Center,
-    // Small, and equally large on the screen at every zoom. Only the invisible area around it is large enough for a finger.
-    ) { Box(Modifier.size(if (focused) 13.dp else 9.dp).background(if (hovered || focused) Colors.Handle else Color.White, RoundedCornerShape(2.dp)).border(1.5.dp, if (focused) Colors.Text else Colors.Handle, RoundedCornerShape(2.dp))) }
+    ) { Box(Modifier.size(size).background(if (hovered || focused) Colors.Handle else Color.White, RoundedCornerShape(size / 5)).border(line, if (focused) Colors.Text else Colors.Handle, RoundedCornerShape(size / 5))) }
 }
