@@ -2,6 +2,10 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## Next
+
+- A changed setting, such as snapping, counts at once in an open note, also while the device is busy saving.
+
 ## 0.15.2
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

@@ -40,11 +40,11 @@ class Prefs(private val store: Store) {
 
     suspend fun load() { read("settings", DeviceSettings.serializer())?.let { settings.value = it } }
 
-    /** Shown at once, saved right after. */
-    suspend fun update(change: (DeviceSettings) -> DeviceSettings) {
+    /** Shown at once, saved right after. [shown] runs in between: what is open uses the new value without waiting for the disk. */
+    suspend fun update(shown: () -> Unit = {}, change: (DeviceSettings) -> DeviceSettings) {
         val next = change(settings.value)
         if (next == settings.value) return
-        settings.value = next
+        settings.value = next; shown()
         writing.withLock { store.setSetting("settings", json.encodeToString(DeviceSettings.serializer(), settings.value)) }
     }
 

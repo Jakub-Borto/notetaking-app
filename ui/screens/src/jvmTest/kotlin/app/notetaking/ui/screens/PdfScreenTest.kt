@@ -144,6 +144,12 @@ class PdfScreenTest {
         drag("e", 6380, 0) { sees("as wide as A4", true) }; assertEquals(21000, width()); press("Snapping is on"); drag("e", -4860, 0); assertNotEquals(16040, width(), "Nothing pulls when snapping is off")
     }
 
+    @Test fun `PAGE-13 SET-1 a changed setting counts at once in an open note, also while the disk is busy`() = appTest {
+        val id = runBlocking { services.organizer.note("Mine", null, PageType.Custom) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); val busy = java.util.concurrent.CountDownLatch(1); assertTrue(tab.controller.snapping)
+        try { writing.executor.execute { busy.await() }; press("Snapping is on"); assertFalse(test.runOnIdle { tab.controller.snapping }, "Before it is saved") } finally { busy.countDown() }
+        until("saved") { runBlocking { Prefs(store).run { load(); !settings.value.snap } } }
+    }
+
     @Test fun `PAGE-14 the plus button hangs below an endless page, is zoomed with it, and makes it longer`() = appTest(tablet = true) {
         val id = runBlocking { services.organizer.note("Long", null, PageType.Endless) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); test.runOnIdle { addPage(model, tab, PageType.A4) }; until("two") { tab.note.pages.value.size == 2 }; val p = tab.note.pages.value[0].id; val c = tab.controller; fun height() = tab.note.pages.value[0].rect.height
         fun bounds(tag: String) = test.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot

@@ -64,7 +64,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | PAGE-10 The "Pages" button shows an overview with previews in the right proportions. Pressing … | WritingTest: adding, changing, copying, reordering and deleting pages |
 | PAGE-11 A small label shows "Page 3 of 6". | WritingTest: adding, changing, copying, reordering and deleting pages |
 | PAGE-12 A new note asks for a name and the first page type. Instead of a page type, it can be … | RequirementsTest: a whiteboard can be chosen for a new note in a folder and in a lecture<br>RequirementsTest: a new note asks for a name and the first page |
-| PAGE-13 While a page is resized, its width and height snap to those of the other pages in the … | EditLogicTest: page sizes pull only when they are near, and never into the slide<br>PdfScreenTest: a page that is resized snaps to the width of the other pages and to A4 |
+| PAGE-13 While a page is resized, its width and height snap to those of the other pages in the … | EditLogicTest: page sizes pull only when they are near, and never into the slide<br>PdfScreenTest: a page that is resized snaps to the width of the other pages and to A4<br>PdfScreenTest: a changed setting counts at once in an open note, also while the disk is busy |
 | PAGE-14 An endless page has a small plus button that hangs on its lower edge like a tab, … | PdfScreenTest: the plus button hangs below an endless page, is zoomed with it, and makes it longer<br>PdfScreenTest: behind the last endless page the plus and the buttons below it never cover each other |
 | PAGE-15 A whiteboard is a note of its own kind: one surface without edges, with the same grid, … | ScenarioTest: nothing changes the size of a whiteboard, and work from both devices is on it<br>BoardTest: writing in every direction, far away, and finding everything again<br>BoardTest: the board looks the same far from the middle, and the grid gets wider from far away<br>BoardTest: moving with the mouse wheel and pulling never adds a page or ends<br>BoardTest: pictures, PDFs and files show what is on the board<br>BoardTest: the lasso, text and copying from a page to a board<br>RequirementsTest: a whiteboard can be chosen for a new note in a folder and in a lecture |
 
@@ -241,7 +241,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| SET-1 OneDrive (connect, status, sign out), Keys and IDs, Paired devices, Pens and S Pen … | SyncUiTest: entering the client ID, connecting, and signing out |
+| SET-1 OneDrive (connect, status, sign out), Keys and IDs, Paired devices, Pens and S Pen … | PdfScreenTest: a changed setting counts at once in an open note, also while the disk is busy<br>SyncUiTest: entering the client ID, connecting, and signing out |
 | SET-2 Keys and IDs: a field for the Microsoft application (client) ID, with "Test … | GraphTest: the client ID is checked, kept encrypted, and only its end is shown<br>SecretsTest: secrets are encrypted on the disk and can be read back<br>SecretsTest: only the last four characters are shown again<br>SyncUiTest: entering the client ID, connecting, and signing out<br>By hand: The real sign-in: HUMAN_TODO.md |
 | SET-3 Storage shows how much notes, slides and recordings use. | WelcomeTest: storage shows notes, slides, recordings and images |
 | SET-4 Drawing detail: Sharpest, Balanced (default), Fastest. | RequirementsTest: drawing detail simplifies only while something moves |

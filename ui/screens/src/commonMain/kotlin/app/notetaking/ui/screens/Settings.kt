@@ -63,7 +63,7 @@ fun SettingsScreen(m: AppModel) = Column {
     }
 }
 
-fun kotlinx.coroutines.CoroutineScope.launchUpdate(m: AppModel, change: (app.notetaking.application.DeviceSettings) -> app.notetaking.application.DeviceSettings): kotlinx.coroutines.Job = m.run("The setting could not be saved.", "changing a setting") { m.s.prefs.update(change); applySettings(m) }
+fun kotlinx.coroutines.CoroutineScope.launchUpdate(m: AppModel, change: (app.notetaking.application.DeviceSettings) -> app.notetaking.application.DeviceSettings): kotlinx.coroutines.Job = m.run("The setting could not be saved.", "changing a setting") { m.s.prefs.update({ applySettings(m) }, change) }
 
 /** Settings that open notes use at once. */
 fun applySettings(m: AppModel, tabs: Collection<NoteTab> = m.tabs.values) { val s = m.s.prefs.settings.value; for (t in tabs) t.controller.run { sensitivity = s.pressure; eraserSize = s.eraserSize; snapping = s.snap; coarseness = when (s.detail) { Detail.Sharpest -> 0f; Detail.Balanced -> .6f; Detail.Fastest -> 1.4f }; pen = s.pens.getOrElse(s.activePen) { s.pens[0] } } }
