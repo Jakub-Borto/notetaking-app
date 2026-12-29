@@ -150,15 +150,15 @@ class PdfScreenTest {
         until("saved") { runBlocking { Prefs(store).run { load(); !settings.value.snap } } }
     }
 
-    @Test fun `PAGE-14 the plus button hangs below an endless page, is zoomed with it, and makes it longer`() = appTest(tablet = true) {
+    @Test fun `PAGE-14 the plus button sits half on an endless page and half below it, is zoomed with it, and makes it longer`() = appTest(tablet = true) {
         val id = runBlocking { services.organizer.note("Long", null, PageType.Endless) }; test.runOnIdle { model.go(Place.Note(id)) }; settled(); test.runOnIdle { addPage(model, tab, PageType.A4) }; until("two") { tab.note.pages.value.size == 2 }; val p = tab.note.pages.value[0].id; val c = tab.controller; fun height() = tab.note.pages.value[0].rect.height
         fun bounds(tag: String) = test.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val canvas = bounds("canvas").top; fun atEdge() { test.runOnIdle { c.showPage(0); c.panBy(0f, (-20000 * c.view.scale).toFloat()) }; settled() }
         for (zoom in listOf(1f, .4f, 5f, .5f)) {
             test.runOnIdle { c.zoomBy(zoom, c.width / 2f, 10f) }; atEdge(); if (zoom != 1f) test.runOnIdle { c.panBy(0f, (c.height / 2f - screen(0, 0, 29700).y)) }; settled(); picture("endless-plus-${(c.zoom * 100).toInt()}")
             val seen = bounds("longer-seen"); assertEquals(1340 * c.view.scale, seen.width.toDouble(), 1.5, "Zoomed with the page"); assertEquals(525 * c.view.scale, seen.height.toDouble(), 1.5)
-            // Nothing of the paper belongs to it, so the pen cannot press it by accident, and nothing of the next page.
-            val hit = bounds("longer-$p"); val edge = canvas + screen(0, 0, 29700).y; assertTrue(hit.top >= edge && hit.top < edge + 1.5f, "$hit begins at the edge $edge"); assertTrue(hit.bottom <= canvas + screen(1, 0, 0).y, "$hit ends before the next page"); assertTrue(hit.width >= 56)
+            // The edge runs through its middle. On the paper only what is seen can be hit, and nothing of the next page.
+            val hit = bounds("longer-$p"); val edge = canvas + screen(0, 0, 29700).y; assertEquals(edge, seen.center.y, 1.5f, "Half on the page, half below it"); assertEquals(screen(0, 10500, 0).x, seen.center.x - bounds("canvas").left, 1.5f); assertEquals(seen.top, hit.top, 1f); assertEquals(seen.width, hit.width, 1.5f); assertTrue(hit.bottom <= canvas + screen(1, 0, 0).y, "$hit ends before the next page"); assertTrue(hit.bottom >= seen.bottom - 1)
         }
         atEdge()
         val top = screen(0, 0, 0)

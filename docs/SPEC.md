@@ -89,7 +89,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **PAGE-11** A small label shows "Page 3 of 6".
 - **PAGE-12** A new note asks for a name and the first page type. Instead of a page type, it can be a whiteboard (PAGE-15).
 - **PAGE-13** While a page is resized, its width and height snap to those of the other pages in the note and to A4. The label then says what the size is equal to. It only pulls within a small distance, and the "Snap" button turns it off.
-- **PAGE-14** An endless page has a small plus button that hangs on its lower edge like a tab, outside of the paper, so that it is not pressed by accident while writing. It gets larger and smaller with the page when zooming. It makes the page longer by as much as writing near the end does, half an A4 page. Undo takes it back. Growing by itself while writing near the end (PAGE-2) stays.
+- **PAGE-14** An endless page has a small plus button that sits exactly on its lower edge, half on the page and half below it. On the page only the button itself reacts, so that one can write next to it. It gets larger and smaller with the page when zooming. It makes the page longer by as much as writing near the end does, half an A4 page. Undo takes it back. Growing by itself while writing near the end (PAGE-2) stays.
 - **PAGE-15** A whiteboard is a note of its own kind: one surface without edges, with the same grid, pens and tools as pages, but no slides and no other pages.
   - It moves in every direction and can be zoomed out much further than pages. From far away the grid gets wider.
   - It opens with everything on it in view. A bar shows the zoom, and "Show everything" brings everything into view again.

@@ -209,17 +209,17 @@ private fun BoxScope.EmptyNote(m: AppModel, tab: NoteTab, panels: NotePanels) = 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { AppButton("Add a page", { pageTypeDialog(m, tab) }, icon = Icons.Plus, kind = ButtonKind.Primary); AppButton("Choose slides", { openSlides(m, tab) }, icon = Icons.Presentation) }
 }
 
-/** Hangs on the lower edge of an endless page like a tab, outside of the paper, and is zoomed with it: makes the page longer (PAGE-14). */
+/** Sits on the lower edge of an endless page, half on the paper and half below it, and is zoomed with it: makes the page longer (PAGE-14). */
 @Composable
 private fun LongerButton(tab: NoteTab, p: PlacedPage) {
     val c = tab.controller; val r = p.page.rect; val scale = c.view.scale; val density = LocalDensity.current
     fun units(n: Int): Dp = with(density) { (n * scale).toFloat().toDp() }
     val w = units(NoteController.PLUS_WIDTH); val h = units(NoteController.PLUS_HEIGHT); if (w < 8.dp) return
-    val x = c.originX(p) + (r.centerX * scale).toFloat(); val edge = kotlin.math.ceil(c.originY(p) + r.y1 * scale).toInt()
-    // A little more can be hit than is seen, but nothing of this page and nothing of the next one.
-    val wide = max(w, 56.dp); val high = max(h, min(36.dp, units(NoteLayout.GAP) - 1.dp))
-    Pressable({ growPage(tab, p.page) }, Modifier.offset { IntOffset(x.roundToInt() - wide.roundToPx() / 2, edge) }.size(wide, high).testTag("longer-${p.page.id}"), "Make this page longer", hover = Color.Transparent, align = Alignment.TopCenter) {
-        Box(Modifier.size(w, h).background(Color(0xFFD8E3FF), RoundedCornerShape(bottomStart = h / 2, bottomEnd = h / 2)).testTag("longer-seen"), Alignment.Center) { Icon(Icons.Plus, h * .75f, Colors.Handle) }
+    val x = c.originX(p) + (r.centerX * scale).toFloat(); val edge = c.originY(p) + (r.y1 * scale).toFloat()
+    // On the paper only the button itself can be hit, so one can write next to it. Below the paper a little more, but nothing of the next page.
+    val under = max(h / 2, min(24.dp, units(NoteLayout.GAP) - 1.dp)); val top = (edge - with(density) { h.toPx() } / 2).roundToInt()
+    Pressable({ growPage(tab, p.page) }, Modifier.offset { IntOffset(x.roundToInt() - w.roundToPx() / 2, top) }.size(w, h / 2 + under).testTag("longer-${p.page.id}"), "Make this page longer", hover = Color.Transparent, align = Alignment.TopCenter) {
+        Box(Modifier.size(w, h).background(Color(0xFFD8E3FF), RoundedCornerShape(h / 2)).testTag("longer-seen"), Alignment.Center) { Icon(Icons.Plus, h * .75f, Colors.Handle) }
     }
 }
 

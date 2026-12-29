@@ -177,7 +177,7 @@ class NoteController(
     }
 
     /** Where the buttons after the last page begin, below its edge. The plus of an endless page hangs there and grows with it (PAGE-14). */
-    val afterLast: Double get() { val space = 28.0 * density; return if (layout.pages.lastOrNull()?.page?.type == PageType.Endless) max(space, PLUS_HEIGHT * view.scale + 12 * density) else space }
+    val afterLast: Double get() { val space = 28.0 * density; return if (layout.pages.lastOrNull()?.page?.type == PageType.Endless) max(space, PLUS_HEIGHT / 2 * view.scale + 12 * density) else space }
     private val below get() = BOTTOM * density + afterLast - 28.0 * density
 
     private fun clampView() {

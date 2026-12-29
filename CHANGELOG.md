@@ -4,6 +4,7 @@ The text of a version is shown in the app when the update is ready.
 
 ## Next
 
+- The plus button of endless pages sits right on the edge now, half on the page and half below it.
 - A changed setting, such as snapping, counts at once in an open note, also while the device is busy saving.
 
 ## 0.15.2
