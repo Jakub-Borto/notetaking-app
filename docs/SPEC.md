@@ -60,7 +60,7 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 
 - **ORG-1** Folders hold folders, lectures and notes, nested without a limit.
 - **ORG-7** Folders can be put in any order by dragging them in the hierarchy: near the upper or lower edge of another folder a line shows the place between, and on its middle the folder moves inside (NAV-11). It works across folders too. The order syncs and counts everywhere, also on Home. Folders that were never placed come after the placed ones, sorted by name, as do lectures and notes.
-- **ORG-2** A lecture belongs to a folder and holds notes, slide PDFs, recordings and AI notes. All four are on one screen. Below them are disabled "Flashcards (later)" and "Quizzes (later)" areas.
+- **ORG-2** A lecture belongs to a folder and holds notes, slide PDFs, recordings and AI notes, as many of each as the user wants. All four are on one screen. Several files can be chosen at once, and a tip says how. Below them are disabled "Flashcards (later)" and "Quizzes (later)" areas.
 - **ORG-3** Any folder or lecture can have its own prompt, written by the user.
 - **ORG-4** A lecture or folder without a prompt uses the closest one above it. Prompts are never combined. Moving an item changes which prompt applies.
 - **ORG-5** An item with its own prompt shows a speech-bubble icon in the hierarchy and on its card. Only its own prompt counts, not an inherited one. Pressing the icon on a card opens the prompt.

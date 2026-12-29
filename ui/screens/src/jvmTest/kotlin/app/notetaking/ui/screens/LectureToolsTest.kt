@@ -92,6 +92,25 @@ class LectureToolsTest {
 
     @Test fun `REC-6 a recording whose sound cannot be read still plays`() = appTest(tablet = true, audio = audio) { audio.wavesFail = true; recording(); sees("The sound waves of this recording can’t be shown."); press("Play"); until("plays") { audio.player!!.state.value.playing }; press("Forward 10 seconds"); sees("00:10"); picture("player-tablet") }
 
+    @Test fun `ORG-2 a lecture takes several notes, slides, recordings and AI notes, one by one and several at once`() { for (tablet in listOf(false, true)) appTest(tablet = tablet, audio = audio) {
+        val id = runBlocking { services.organizer.lecture("Full", null) }; fun open() { test.runOnIdle { model.go(app.notetaking.application.Place.Inside(id)) }; test.waitForIdle() }; open(); fun count(t: NodeType) = library.children(id, t).size
+        fun pdf(name: String) = PickedFile("$name.pdf", File(folder, "$tablet-$name.pdf").also { f -> org.apache.pdfbox.pdmodel.PDDocument().use { d -> d.addPage(org.apache.pdfbox.pdmodel.PDPage()); d.documentInformation.title = name; d.save(f) } }.path)
+        fun sound(name: String) = PickedFile("$name.m4a", File(folder, "$tablet-$name.m4a").apply { writeText(name) }.path)
+        for (n in 1..3) { press("Note"); type("Name", "Note $n"); press("Create note"); until("note $n") { count(NodeType.Note) == n && model.nav.place is app.notetaking.application.Place.Note }; settled(); open() }
+        for (n in 1..2) { platform.picks = listOf(pdf("Slides $n")); press("PDF", 0); press("Choose a PDF"); until("slides $n") { count(NodeType.Pdf) == n } }
+        platform.picks = listOf(pdf("Slides 3"), pdf("Slides 4")); press("PDF", 0); press("Choose a PDF"); until("two more at once") { count(NodeType.Pdf) == 4 }
+        for (n in 1..2) { platform.picks = listOf(sound("Part $n")); press("Import"); until("recording $n") { count(NodeType.Recording) == n } }
+        platform.picks = listOf(sound("Part 3"), sound("Part 4")); press("Import"); until("two more at once") { count(NodeType.Recording) == 4 }
+        for (n in 1..2) { platform.picks = listOf(pdf("Summary $n")); press("PDF", 1); until("AI notes $n") { count(NodeType.AiNote) == n } }
+        platform.picks = listOf(pdf("Summary 3"), pdf("Summary 4")); press("PDF", 1); until("two more at once") { count(NodeType.AiNote) == 4 }
+        for (x in listOf("Note 3", "Slides 4", "Part 4", "Summary 4")) sees(x); sees("1 slide"); picture("lecture-full-$tablet")
+    } }
+
+    @Test fun `ORG-2 NAV-12 a lecture says once how several files are chosen`() = appTest(tablet = true, tips = true) {
+        val id = runBlocking { services.organizer.lecture("Full", null) }; test.runOnIdle { model.go(app.notetaking.application.Place.Inside(id)) }; sees("To choose several files at once", true); picture("lecture-tip"); press("Got it"); until("gone") { model.tip == null }
+        press("PDF", 0); sees("You can choose several PDFs at once: hold the first one.", true); press("Cancel"); test.runOnIdle { model.go(app.notetaking.application.Place.Home) }; test.waitForIdle(); test.runOnIdle { model.go(app.notetaking.application.Place.Inside(id)) }; test.waitForIdle(); assertEquals(null, model.tip, "Only once")
+    }
+
     private val answer = """
         # Eigenvalues in **simple** words
 

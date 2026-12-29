@@ -39,6 +39,7 @@ val TIPS = mapOf(
     "shapes" to "Pick a shape and drag on the page. You can also draw one by hand and hold the pen still at the end.",
     "slides" to "Press “Add” below a slide to give it its own page. You can write on the slide and around it.",
     "pages" to "Press a page to jump to it. Hold and drag it to another place to change the order.",
+    "lecture" to "Add as many notes, slides, recordings and AI notes as you like. To choose several files at once, hold the first one on the tablet, or hold Ctrl on the laptop.",
     "resize" to "Drag the blue squares to change the size of this page. Undo brings back what was cut off.",
 )
 

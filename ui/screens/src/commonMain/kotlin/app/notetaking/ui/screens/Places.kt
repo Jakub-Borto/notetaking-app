@@ -218,13 +218,15 @@ fun LectureScreen(m: AppModel, n: NodeState) {
     val library by m.store.library.collectAsState()
     Column {
         TopBar(m, { Crumbs(m, library, n) }) { SyncButton(m, "Sync lecture") { syncNow(m, n.id, "lecture") }; MoreButton(m, n) }
+        LaunchedEffect(Unit) { m.showTip("lecture") }; DisposableEffect(Unit) { onDispose { if (m.tip == "lecture") m.tip = null } }
+        TipLine(m)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val two = maxWidth > 720.dp
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
                 PromptBar(m, library, n) { AppButton("Get files for AI", { aiFilesDialog(m, n) }, icon = Icons.Sparkles, kind = ButtonKind.Primary) }
                 val sections = listOf<@Composable (Modifier) -> Unit>(
                     { mod -> Section("My notes", mod, { AppButton("Note", { newNoteDialog(m) }, icon = Icons.Plus) }, "No notes yet", library.children(n.id, NodeType.Note)) { x -> NoteRow(m, x) } },
-                    { mod -> Section("Slides", mod, { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, "${x.file?.pages ?: 0} slides") { m.open(x) } } },
+                    { mod -> Section("Slides", mod, { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, plural(x.file?.pages ?: 0, "slide")) { m.open(x) } } },
                     { mod -> Section("Recordings", mod, { AppButton("Import", { importRecording(m, n) }, icon = Icons.Upload) }, "No recordings yet", library.children(n.id, NodeType.Recording)) { x -> ItemRow(m, x, Icons.Play, duration(x.file?.durationMs ?: 0)) { playDialog(m, x) } } },
                     { mod -> Section("AI notes", mod, { AppButton("PDF", { importAiNotes(m, n) }, icon = Icons.Plus) }, "No AI notes yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, x.file?.let { plural(it.pages, "page") + ", " }.orEmpty() + relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { m.open(x) } } },
                 )

@@ -28,6 +28,7 @@ val HELP = listOf(
     HelpTopic("Lists", "In a text box, type a minus and a space, or press the list button. Enter begins the next point, Tab goes one level deeper and Shift+Tab goes back. Enter in an empty point ends the list."),
     HelpTopic("Snapping", "What you move or resize with the lasso snaps to the edges of other things, also when they are scrolled away or on the page before or after. The size of a page snaps to A4 and to your other pages. Drawing never snaps."),
     HelpTopic("Slides", "Import a PDF into a lecture. Then choose the slides you want in a note. Each slide gets its own page, and you can write on the slide and around it."),
+    HelpTopic("Several files at once", "A lecture takes as many notes, slides, recordings and AI notes as you like. To choose several files at once: on the tablet, hold the first one, press the others and then “Select”. On the laptop, hold Ctrl and click them."),
     HelpTopic("Syncing", "Open a folder, lecture or note and press its sync button. Your own changes are never overwritten."),
     HelpTopic("Quick sync", "Turn it on inside a note to send ink straight to your other device on the same Wi-Fi or hotspot. University Wi-Fi may block it; a phone hotspot works."),
     HelpTopic("Two versions of a text box", "When you changed the same text box on both devices, both versions stay on the page until you choose."),

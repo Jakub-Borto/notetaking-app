@@ -4,6 +4,7 @@ The text of a version is shown in the app when the update is ready.
 
 ## Next
 
+- A lecture takes as many notes, slides, recordings and AI notes as you like, and you can choose several files at once. That worked before, but nothing said how: hold the first file on the tablet, or hold Ctrl on the laptop.
 - Fixed on the tablet: after jumping in a recording that plays, the sound waves often stayed empty. Now they always come, first the place you hear, then the rest, and the player says while it is still reading.
 - The plus button of endless pages hangs below the edge of the page now, not on it, so you don't press it by accident.
 - The plus button and the blue squares get larger and smaller with the page when you zoom.

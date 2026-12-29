@@ -58,7 +58,7 @@ fun importPdf(m: AppModel) {
         }
         AppDialog("Import a PDF", close, buttons = { AppButton("Cancel", close) }) {
             DashedButton("Choose a PDF", Icons.FileUp, ::choose, Modifier.fillMaxWidth().height(130.dp))
-            Quiet(if (lecture == null && note == null) "It opens as a note, so you can write on every page. To choose single slides, import it into a lecture. Your original file is never changed." else "Your original file is never changed.", maxLines = 4)
+            Quiet(if (lecture == null && note == null) "It opens as a note, so you can write on every page. To choose single slides, import it into a lecture. Your original file is never changed." else if (lecture != null) "You can choose several PDFs at once: hold ${if (m.s.platform.isTablet) "the first one" else "Ctrl"}. Your original files are never changed." else "Your original file is never changed.", maxLines = 4)
         }
     }
 }
