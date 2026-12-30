@@ -2,7 +2,9 @@
 
 The text of a version is shown in the app when the update is ready.
 
-## Next
+## 0.15.3
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
 
 - The plus button of endless pages sits right on the edge now, half on the page and half below it.
 - A changed setting, such as snapping, counts at once in an open note, also while the device is busy saving.
