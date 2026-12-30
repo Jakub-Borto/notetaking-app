@@ -2,6 +2,10 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## Next
+
+- Fixed on the tablet: if the file with your notes is ever damaged, the app now keeps it and brings your notes back from the last backup, as it already did on the laptop. Before, Android deleted the damaged file and the app started empty.
+
 ## 0.15.3
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
