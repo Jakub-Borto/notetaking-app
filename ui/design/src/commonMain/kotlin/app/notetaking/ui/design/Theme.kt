@@ -47,6 +47,8 @@ object Colors {
     val Grid = Color(0xFFDCE4EE)
     val Scrim = Color(0x9E05070C)
     val Handle = Color(0xFF2456D6)
+    /** Known and learned: what there was before. What was gained is [OnActive]. */
+    val Before = Color(0xFF5C78B8)
 }
 
 /** The folder colors of UI-6, stored by [key]. */

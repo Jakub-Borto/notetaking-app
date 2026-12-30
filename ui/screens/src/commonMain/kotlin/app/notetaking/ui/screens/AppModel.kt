@@ -3,6 +3,8 @@ package app.notetaking.ui.screens
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Rect
 import app.notetaking.application.*
+import app.notetaking.application.study.*
+import app.notetaking.domain.study.StudyBook
 import app.notetaking.application.errors.ErrorCenter
 import app.notetaking.domain.model.*
 import app.notetaking.ui.canvas.NoteController
@@ -20,11 +22,11 @@ import kotlinx.coroutines.*
 /** Everything the screens use, put together by each app. */
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
-    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, /** The database and its backups. */ val notesFolder: String = "", val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4,
+    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, /** The database and its backups. */ val notesFolder: String = "", val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4, /** Opens question files. */ val unpacker: Unpacker = NoUnpacker,
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
-    val study = app.notetaking.application.study.Study(store, files, nowMs, ::zoneMinutes)
+    val study = Study(store, files, nowMs, ::zoneMinutes)
 }
 
 /** A note with a tab, together with its pages on the screen. Undo lives here, so it survives switching tabs (INK-9). */
@@ -46,6 +48,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     var foldersOpen by mutableStateOf(false)
     var binItems by mutableStateOf<List<BinItem>>(emptyList()); private set
     var ready by mutableStateOf(false); private set
+    /** All numbers of Study. Null until they are calculated for the first time. */
+    var book by mutableStateOf<StudyBook?>(null); private set
     /** A sync that the user started is running, and what it does right now. */
     var syncing by mutableStateOf(false); var syncWork: Toasts.Work? = null
     val tabs = mutableStateMapOf<Id, NoteTab>()
@@ -107,6 +111,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
             // Only after a complete sync is it certain that nothing new is waiting for something in the bin.
             var day = 0L; s.sync.state.collect { val today = s.nowMs() / 86_400_000; if (it is SyncState.UpToDate && today != day && ready) { day = today; if (s.bin.purgeOld() > 0) refreshBin() } }
         }
+        run("The numbers of Study could not be calculated.", "calculating Study") { refreshStudy(); for (x in studyChanged) refreshStudy() }
+        run("Formulas cannot be drawn.", "preparing formulas") { delay(1500); Formulas.prepare() }
         run("The list of folders could not be updated.", "watching for changes") {
             store.library.collect { l ->
                 errors.redactor.setNames(l.all.values.associate { it.name to it.id })
@@ -116,12 +122,16 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         }
         run("Changes from the other device could not be shown.", "merging into an open note") {
             store.commits.collect { c ->
+                if (c.changes.study || c.changes.nodes.isNotEmpty()) studyChanged.trySend(Unit)
                 for (p in c.changes.ops.mapNotNullTo(HashSet()) { it.page.ifEmpty { null } }) previews.changed(p)
                 for (t in tabs.values) t.note.merged(c); if (ready && (c.changes.pages.isNotEmpty() || c.changes.study)) refreshBin() }
         }
     }
 
     private suspend fun refreshBin() { binItems = s.bin.items() }
+    /** Calculated in the background, because it can be thousands of answers (DATA-9). */
+    suspend fun refreshStudy() { book = withContext(Dispatchers.Default) { s.study.book() } }
+    private val studyChanged = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     // ---- getting around
 

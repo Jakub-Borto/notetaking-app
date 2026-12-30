@@ -160,7 +160,7 @@ fun FolderCard(m: AppModel, library: Library, n: NodeState) {
                     Column { Label(n.name, size = 17.sp, weight = FontWeight.Bold, maxLines = 1); Quiet(contents(library, n)) }
                 }
             }
-            if (n.prompt != null) IconButton(Icons.MessageSquareText, "Has its own prompt", { promptDialog(m, n) }, size = 21.dp)
+            if (n.hasPrompt) IconButton(Icons.MessageSquareText, "Has its own prompt", { promptDialog(m, n) }, size = 21.dp)
             MoreButton(m, n, false); Spacer(Modifier.width(6.dp))
         }
     }
@@ -205,12 +205,20 @@ fun PromptBar(m: AppModel, library: Library, n: NodeState, button: @Composable (
         FlowRow(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).widthIn(min = 220.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Icon(Icons.MessageSquareText, 24.dp, Colors.Highlight)
-                Column { Label(if (from == null) "No prompt yet" else if (own) "This $word’s own prompt" else "Prompt from: ${from.name}", weight = FontWeight.Bold, maxLines = 1); Quiet(from?.prompt?.replace('\n', ' ') ?: "Add one here, or in a folder above.") }
+                Column { Label(if (from == null) "No prompt yet" else if (own) "This $word’s own prompt" else "Prompt from: ${from.name}", weight = FontWeight.Bold, maxLines = 1); Quiet(from?.prompt?.replace('\n', ' ') ?: "Add one here, or in a folder above."); others(library, n)?.let { Quiet(it) } }
             }
-            AppButton(if (own) "Edit prompt" else "Add own prompt", { promptDialog(m, n) })
+            AppButton(if (n.hasPrompt) "Edit prompt" else "Add own prompt", { promptDialog(m, n) })
             button()
         }
     }
+}
+
+/** Where the prompts for questions come from. Null while there are none, so that nothing new is in the way. */
+private fun others(library: Library, n: NodeState): String? {
+    fun from(use: PromptUse) = library.promptOf(n, use)?.first
+    val quiz = from(PromptUse.Quiz); val more = from(PromptUse.More)?.takeIf { it.morePrompt != null }; if (quiz == null && more == null) return null
+    fun name(x: NodeState?) = if (x == null) "the simple one" else if (x.id == n.id) "own" else "from ${x.name}"
+    return "Quiz and flashcards: ${name(quiz)}" + if (more != null) ". More questions: ${name(more)}" else ""
 }
 
 @Composable
@@ -222,8 +230,9 @@ fun LectureScreen(m: AppModel, n: NodeState) {
         TipLine(m)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val two = maxWidth > 720.dp
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxSize().dropFiles { files, _ -> files.firstOrNull { it.name.substringAfterLast('.').lowercase() in listOf("zip", "json") }?.let { readQuestions(m, n, it) } ?: m.toasts.show("Only a zip with questions can be dropped here") }.verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
                 PromptBar(m, library, n) { AppButton("Get files for AI", { aiFilesDialog(m, n) }, icon = Icons.Sparkles, kind = ButtonKind.Primary) }
+                StudyBar(m, n)
                 val sections = listOf<@Composable (Modifier) -> Unit>(
                     { mod -> Section("My notes", mod, { AppButton("Note", { newNoteDialog(m) }, icon = Icons.Plus) }, "No notes yet", library.children(n.id, NodeType.Note)) { x -> NoteRow(m, x) } },
                     { mod -> Section("Slides", mod, { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, plural(x.file?.pages ?: 0, "slide")) { m.open(x) } } },
@@ -231,7 +240,8 @@ fun LectureScreen(m: AppModel, n: NodeState) {
                     { mod -> Section("AI notes", mod, { AppButton("PDF", { importAiNotes(m, n) }, icon = Icons.Plus) }, "No AI notes yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, x.file?.let { plural(it.pages, "page") + ", " }.orEmpty() + relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { m.open(x) } } },
                 )
                 for (row in sections.chunked(if (two) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Later("Flashcards (later)", Modifier.weight(1f)); Later("Quizzes (later)", Modifier.weight(1f)) }
+                val decks = listOf<@Composable (Modifier) -> Unit>({ mod -> DeckBox(m, n, Deck.Quiz, mod) }, { mod -> DeckBox(m, n, Deck.Cards, mod) })
+                for (row in decks.chunked(if (two) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
             }
         }
     }

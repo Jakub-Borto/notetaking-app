@@ -63,7 +63,7 @@ class StudyStoreTest {
     }
 
     @Test fun `FILE-6 IMP-2 pages lead to the PDFs that were sent, and what is unclear is asked`() = test { d ->
-        val l = d.lecture(); assertEquals(listOf("slides-1", "ai-note-1"), d.check(l, "good.zip").unclear); d.pdfs(l); val second = d.organizer.file(NodeType.Pdf, "Exercises", l, FileRef("c".repeat(64), 5, "pdf", 40))
+        val l = d.lecture(); d.check(l, "good.zip").let { c -> assertTrue(c.isReady, "Without any PDF there is nothing to ask"); assertEquals(0, c.sources(c.file.items[0]).size); assertEquals(0, c.withoutSlide.size) }; d.pdfs(l); val second = d.organizer.file(NodeType.Pdf, "Exercises", l, FileRef("c".repeat(64), 5, "pdf", 40))
         val c = d.check(l, "good.zip"); assertEquals(listOf("slides-1"), c.unclear); assertFalse(c.isReady); assertEquals(2, c.candidates("slides-1").size); assertTrue(d.study.check(l, "x", d.zips.open(File(given, "good.zip").path), mapOf("slides-1" to second)).isReady)
         // The app remembers what it sent, also after the PDF got another name and on the other device.
         d.study.remember(l, listOf(SourceKey("slides-1", listOf(KeyPart(second, 0, 40))))); d.organizer.rename(second, "Other"); Device().use { o -> exchange(d, o); val x = o.check(l, "good.zip"); assertTrue(x.isReady); assertEquals(second, x.sources(x.file.items[0])[0].file) }
@@ -117,7 +117,7 @@ class StudyStoreTest {
 
     @Test fun `BIN-5 a new answer does not bring back a deleted lecture, but new questions do`() = test { a -> Device().use { b ->
         val l = a.lecture(); a.pdfs(l); a.study.add(a.check(l, "good.zip")); a.study.add(listOf(l)); val m = a.lecture("Lecture 2"); exchange(a, b)
-        a.organizer.delete(l); a.organizer.delete(m); a.bin.deleteForGood(setOf(l, m)); b.study.answer(b.items(l)[0], Outcome.Right); b.study.add(b.check(m, "good.zip").also { assertTrue(it.unclear.isNotEmpty()) }.let { _ -> b.pdfs(m); b.check(m, "good.zip") }); exchange(a, b)
+        a.organizer.delete(l); a.organizer.delete(m); a.bin.deleteForGood(setOf(l, m)); b.study.answer(b.items(l)[0], Outcome.Right); b.study.add(b.check(m, "good.zip")); exchange(a, b)
         for (d in listOf(a, b)) { assertNull(d.store.library.value.all[l]); assertEquals(0, d.items(l).size); assertEquals(true, d.store.library.value.all[m]?.isBinned); assertEquals(10, d.items(m).size) }
         a.organizer.restore(m); exchange(a, b); assertEquals(10, b.study.book().items(m).size); assertEquals(a.numbers(), b.numbers())
     } }

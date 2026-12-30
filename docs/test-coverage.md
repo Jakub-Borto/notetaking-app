@@ -11,7 +11,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | UI-2 Colors: | RequirementsTest: the colors of the SPEC, always dark, with enough contrast |
 | UI-3 Font: Figtree, bundled. Icons: Lucide, bundled. Include both licenses in the app and … | RequirementsTest: font, icons and libraries come with their licenses |
 | UI-4 Text has a contrast of at least 4.5:1. Touch targets are at least 44 dp. | RequirementsTest: the colors of the SPEC, always dark, with enough contrast<br>RequirementsTest: everything that can be pressed is large enough for a finger and has a name |
-| UI-5 Works in landscape and portrait, and in a resized Windows window. When the toolbar … | MenusTest: nothing is cut off in portrait and in small windows |
+| UI-5 Works in landscape and portrait, and in a resized Windows window. When the toolbar … | MenusTest: nothing is cut off in portrait and in small windows<br>StudyImportTest: the lecture page fits on the tablet, upright and across, and in a small window |
 | UI-6 Every folder has its own color, chosen from: blue #8FB0FF, green #6FD6A0, yellow … | MenusTest: pictures of every place<br>MenusTest: creating a folder, a lecture and a note where the user is<br>MenusTest: renaming, coloring, prompts and moving |
 | UI-7 The tab bar and the toolbar are low, together less than 96 dp, so that the page gets … | WritingTest: the tab bar and the toolbar leave most of the height to the page |
 | UI-8 Nothing works silently. Whatever takes longer than a moment says what it does until it … | ProgressUiTest: work that takes longer stays visible until it is over, short work shows nothing<br>ProgressUiTest: importing, files for AI and the big export say what they do and how far they are<br>ProgressUiTest: a picture that has not arrived says so in its place, and a PDF shows what OneDrive does |
@@ -43,8 +43,8 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | ORG-1 Folders hold folders, lectures and notes, nested without a limit. | GraphTest: a new folder reaches the other device although the connection went silent in between<br>MenusTest: creating a folder, a lecture and a note where the user is |
 | ORG-7 Folders can be put in any order by dragging them in the hierarchy: near the upper or … | SqlStoreTest: folders in any order, in one step, and new ones come after them by name<br>SqlStoreTest: what an older version kept without understanding it counts after the update<br>ScenarioTest: both devices change the order of folders, and a folder that moves away loses its place<br>MenusTest: a folder is dragged between two others, and the line shows where it goes |
 | ORG-2 A lecture belongs to a folder and holds notes, slide PDFs, recordings and AI notes, as … | LectureToolsTest: a lecture takes several notes, slides, recordings and AI notes, one by one and several at once<br>LectureToolsTest: a lecture says once how several files are chosen<br>MenusTest: creating a folder, a lecture and a note where the user is |
-| ORG-3 Any folder or lecture can have its own prompt, written by the user. | MenusTest: renaming, coloring, prompts and moving |
-| ORG-4 A lecture or folder without a prompt uses the closest one above it. Prompts are never … | NavigationTest: the closest prompt above applies, and prompts are never combined |
+| ORG-3 Any folder or lecture can have its own prompts, written by the user: for notes, for … | MenusTest: renaming, coloring, prompts and moving |
+| ORG-4 A lecture or folder without a prompt uses the closest one above it, for each of the … | NavigationTest: the closest prompt above applies, and prompts are never combined |
 | ORG-5 An item with its own prompt shows a speech-bubble icon in the hierarchy and on its … | MenusTest: renaming, coloring, prompts and moving |
 | ORG-6 The prompt bar says whose prompt applies ("Prompt from: Algebra") and offers "Edit … | MenusTest: renaming, coloring, prompts and moving |
 
@@ -147,7 +147,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| AI-1 "Get files for AI" in a lecture shows which prompt applies and lets the user choose: … | LectureToolsTest: files for AI with a prompt, without one, and what is missing |
+| AI-1 "Get files for AI" in a lecture asks which of the three prompts is wanted, shows it, … | LectureToolsTest: files for AI with a prompt, without one, and what is missing |
 | AI-2 It copies the prompt to the clipboard and prepares the files, both as a zip and … | AiPlanTest: AI notes are PDFs, split like others and combined under their own name<br>AiPlanTest: two things with the same name do not overwrite each other<br>BoardTest: pictures, PDFs and files show what is on the board<br>LectureToolsTest: files for AI with a prompt, without one, and what is missing |
 | AI-3 The laptop then opens the folder with the files. The tablet opens the share menu. A … | LectureToolsTest: files for AI with a prompt, without one, and what is missing |
 | AI-4 PDFs over 100 pages are split. If there would be more than 20 separate files, notes … | AiPlanTest: long PDFs are split at 100 pages without losing one<br>AiPlanTest: with more than 20 files notes are combined first<br>AiPlanTest: AI notes are PDFs, split like others and combined under their own name<br>PdfTest: joining and splitting keeps every page |
@@ -172,9 +172,9 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | --- | --- |
 | BIN-1 Deleting a page, note, lecture or folder moves it to the bin on both devices. | NavigationTest: when the open place is deleted the app goes to the closest folder that is left<br>ScenarioTest: a note deleted on one device and edited on the other is in the bin on both, with the new work<br>MenusTest: deleting and restoring a lecture with its notes |
 | BIN-2 Restoring puts it back in its original place on both devices. A page returns to its … | NavigationTest: something whose folder is gone for good appears at the top level<br>MenusTest: deleting and restoring a lecture with its notes |
-| BIN-3 After 30 days it is permanently deleted from both devices and from the app's OneDrive … | SyncTest: what was deleted for good also disappears from OneDrive<br>SqlStoreTest: a stroke that arrived before its page is gone too when the note is deleted for good<br>SqlStoreTest: a wrong clock does not empty the bin<br>ScenarioTest: a stroke that arrived before its page is gone too when the note is deleted for good<br>ScenarioTest: a purged note is gone on both devices |
+| BIN-3 After 30 days it is permanently deleted from both devices and from the app's OneDrive … | SyncTest: what was deleted for good also disappears from OneDrive<br>SqlStoreTest: a stroke that arrived before its page is gone too when the note is deleted for good<br>SqlStoreTest: a wrong clock does not empty the bin<br>StudyStoreTest: after 30 days a question is gone, and restoring before brings back its progress<br>ScenarioTest: a stroke that arrived before its page is gone too when the note is deleted for good<br>ScenarioTest: a purged note is gone on both devices |
 | BIN-4 If the other device was still editing the item, that new work goes into the bin with … | SyncTest: this device says so when something it was writing in was deleted on the other one<br>ScenarioTest: a note deleted on one device and edited on the other is in the bin on both, with the new work<br>SyncUiTest: automatic syncs only show a small message |
-| BIN-5 If a device was offline for more than 30 days and has new work in a deleted item, the … | ScenarioTest: new work in something that was permanently deleted brings it back into the bin |
+| BIN-5 If a device was offline for more than 30 days and has new work in a deleted item, the … | StudyStoreTest: a new answer does not bring back a deleted lecture, but new questions do<br>ScenarioTest: new work in something that was permanently deleted brings it back into the bin |
 | BIN-6 Single strokes, images and text boxes do not go to the bin. Undo and version history … | RequirementsTest: a deleted stroke does not go to the bin, and undo brings it back |
 | BIN-7 "Delete permanently" at every item and "Empty bin" delete without waiting for the 30 … | SqlStoreTest: deleting for good without waiting removes only that, and only when it is certain<br>PdfScreenTest: one thing is deleted permanently, after a question, and the rest stays<br>PdfScreenTest: emptying the bin takes exactly what the question was about<br>PdfScreenTest: undo never shows a page again that was deleted permanently |
 
@@ -199,7 +199,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| MERGE-1 The app compares individual changes, not whole notes. A newer note never replaces an … | SyncTest: random work with a network that fails at any moment<br>SqlStoreTest: the database and the simulator always agree<br>MergeTest: two devices always end up identical<br>MergeTest: three devices always end up identical<br>MergeTest: wrong clocks change nothing about it<br>ScenarioTest: the same changes arriving twice, by quick sync and OneDrive, appear once<br>ScenarioTest: wrong clocks lose nothing |
+| MERGE-1 The app compares individual changes, not whole notes. A newer note never replaces an … | SyncTest: random work with a network that fails at any moment<br>SqlStoreTest: the database and the simulator always agree<br>StudyStoreTest: the database and the simulator agree about Study too<br>MergeTest: two devices always end up identical<br>MergeTest: three devices always end up identical<br>MergeTest: wrong clocks change nothing about it<br>ScenarioTest: the same changes arriving twice, by quick sync and OneDrive, appear once<br>ScenarioTest: wrong clocks lose nothing |
 | MERGE-2 New ink, images, text boxes, pages and notes from both devices are all kept. | MergeTest: two devices always end up identical |
 | MERGE-3 Anything erased or deleted on one device also disappears on the other. Syncing never … | InkTest: parts erased on both devices are all gone, in any order<br>ScenarioTest: erased on one device and moved on the other stays erased<br>ScenarioTest: what one device erased never comes back through the other |
 | MERGE-4 If both devices moved or resized the same object, the most recent change wins. | ScenarioTest: the most recent move wins |
@@ -258,7 +258,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| INST-1 Windows: one folder with everything in it, no installer. It contains the app and a … | FoldersTest: only one instance runs, and the second one wakes the first<br>SqlStoreTest: a copied folder becomes a device of its own, and moving it loses nothing |
+| INST-1 Windows: one folder with everything in it, no installer. It contains the app and a … | FoldersTest: only one instance runs, and the second one wakes the first<br>FoldersTest: the library for formulas stays in the app's folder<br>SqlStoreTest: a copied folder becomes a device of its own, and moving it loses nothing |
 | INST-2 If the folder is inside a OneDrive folder, warn and suggest moving it, because syncing … | FoldersTest: a folder that OneDrive syncs is recognized<br>UpdateUiTest: a folder inside OneDrive is pointed out |
 | INST-3 Android: a signed APK. All data is in the app's private storage. | RequirementsTest: private storage, own development builds, and releases only from a tag<br>By hand: Installing on the tablet: HUMAN_TODO.md |
 | INST-4 Both are built by GitHub Actions and published on the Releases page of the public code … | RequirementsTest: private storage, own development builds, and releases only from a tag<br>By hand: The first release on GitHub: HUMAN_TODO.md |

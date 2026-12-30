@@ -148,7 +148,7 @@ class LectureToolsTest {
         assertEquals("def f(x):\n    return x ** 2  # \$not a formula\$", (b[5] as Block.Code).text); assertEquals("python", (b[5] as Block.Code).language); assertEquals(listOf(true, false), (b[8] as Block.Items).items.map { it.done })
         // Strange input never fails and never disappears.
         for (s in listOf("", "$", "$$", "\\(", "**", "```", "|a|", "\\begin{x", "$\\frac{1$", "a\u0000b", "[x](", "\\[ \\unknown{x} \\]")) Markdown.parse(s)
-        for (s in listOf("\\frac", "{", "}", "x^", "_", "\\left(", "\\begin{matrix}", "\\sqrt[", "\\unknown{a}", "^^^", "\\\\", "{".repeat(500))) TexParser.parse(s)
+        for (s in listOf("\\frac", "{", "}", "x^", "_", "\\left(", "\\begin{matrix}", "\\sqrt[", "\\unknown{a}", "^^^", "\\\\", "{".repeat(500))) Formulas.of(s, true)
     }
 
     @Test fun `MERGE-5 AI-6 a version of an AI note that arrives while it is being edited is not replaced`() = appTest(audio = audio) {
@@ -166,11 +166,11 @@ class LectureToolsTest {
 
     @Test fun `AI-1 AI-2 AI-3 AI-5 files for AI with a prompt, without one, and what is missing`() = appTest(audio = audio) {
         lecture(); val id = named("Lecture 3: Eigenvalues").id; val pdf = File(folder, "s.pdf"); runBlocking { model.writePdf(named("To do").id, pdf.path, true, true); model.importInto(id, PickedFile("Slides 3.pdf", pdf.path)); services.organizer.aiNote("Summary", id, "# Text"); services.organizer.file(NodeType.AiNote, "Explained", id, services.files.add(pdf.path, "pdf").copy(pages = 1)); services.organizer.file(NodeType.Recording, "Far away", id, FileRef("a".repeat(64), 5, "m4a", durationMs = 1000)) }
-        press("Get files for AI"); sees("Prompt from: Algebra"); picture("ai-files"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); assertEquals(named("Algebra").prompt, platform.clipboard); sees("Far away", true); picture("ai-ready")
+        press("Get files for AI"); sees("Prompt from: Algebra"); picture("ai-files"); test.onNodeWithContentDescription("AI notes").assertIsOff(); press("AI notes"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); assertEquals(named("Algebra").prompt, platform.clipboard); sees("Far away", true); picture("ai-ready")
         until("handed over") { platform.handedOver.isNotEmpty() }; assertEquals(setOf("Worked examples.pdf", "Eigenvalues.pdf", "Slides 3.pdf", "Summary.md", "Explained.pdf"), platform.handedOver.map { it.name }.toSet()); assertEquals("# Text", File(platform.handedOver.first { it.name == "Summary.md" }.path).readText()); assertContentEquals(pdf.readBytes(), File(platform.handedOver.first { it.name == "Slides 3.pdf" }.path).readBytes())
         val zip = File(platform.handedOver[0].path).parentFile.listFiles()!!.single { it.name.endsWith(".zip") }; ZipFile(zip).use { z -> assertEquals(5, z.size()) }; press("Done")
         // Without any prompt: write one, and choose for what it counts.
-        runBlocking { services.organizer.prompt(named("Math").id, ""); services.organizer.prompt(named("Algebra").id, "") }; press("Get files for AI"); sees("No prompt found"); press("Write one"); sees("Only this lecture"); press("Math"); type("Prompt", "Explain it"); press("Save prompt"); sees("Prompt from: Math"); assertEquals("Explain it", named("Math").prompt); press("Cancel")
+        runBlocking { services.organizer.prompt(named("Math").id, ""); services.organizer.prompt(named("Algebra").id, "") }; press("Get files for AI"); sees("No prompt found"); press("Write one"); sees("Only this lecture"); press("Math"); type("Notes", "Explain it"); press("Save prompts"); sees("Prompt from: Math"); assertEquals("Explain it", named("Math").prompt); press("Cancel")
     }
 }
 

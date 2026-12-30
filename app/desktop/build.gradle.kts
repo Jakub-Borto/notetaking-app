@@ -24,6 +24,13 @@ dependencies {
     implementation(libs.coroutines.swing)
 }
 
+// The library that draws formulas would write its native part into the user's profile. The app brings it along under
+// another name and puts it into its own folder (INST-1, see Folders.kt).
+val formulaLibrary = configurations.create("formulaLibrary") { isTransitive = false }
+dependencies { formulaLibrary(libs.ratex.native.windows) }
+val formulaResources = tasks.register<Sync>("formulaResources") { from({ formulaLibrary.map { zipTree(it) } }) { include("**/ratex_ffi.dll") }; eachFile { path = "native/$name" }; includeEmptyDirs = false; into(layout.buildDirectory.dir("formula-library")) }
+sourceSets["main"].resources.srcDir(formulaResources)
+
 /** Development builds have another name and data folder, so they never touch real notes (INST-8). */
 val release = providers.gradleProperty("release").isPresent
 val appVersion = providers.gradleProperty("appVersion").get()
@@ -64,6 +71,8 @@ val portable = tasks.register<Sync>("portable") {
     from(image) { include("app/**", "runtime/**"); exclude("app/*.cfg", "app/.jpackage.xml"); into(home) }
     into(to); preserve { include("data/**") }
     val name = appName; val v = appVersion; val build = appBuild
+    // The format of the database: one more than there are changes of it.
+    val schema = rootProject.file("data/storage/src/commonMain/sqldelight").walk().count { it.extension == "sqm" } + 1; inputs.property("schema", schema)
     doLast {
         val old = image.get().file("app/$name.cfg").asFile.readText().replace("\r\n", "\n")
         val cfg = old.replace("\$APPDIR", "\$ROOTDIR\\versions\\$v\\app").replace("[Application]\n", "[Application]\napp.runtime=\$ROOTDIR\\versions\\$v\\runtime\n")
@@ -77,7 +86,7 @@ val portable = tasks.register<Sync>("portable") {
             // Java protects these files against writing, and Windows would not let an update delete them later.
             File(out, "$home/runtime/bin/server").listFiles()!!.forEach { it.setWritable(true) }
         }
-        File(out, "$home/info.json").writeText("""{"version":"$v","build":$build,"schema":1}""")
+        File(out, "$home/info.json").writeText("""{"version":"$v","build":$build,"schema":$schema}""")
     }
 }
 tasks.register<Zip>("portableZip") { dependsOn(portable); from(layout.buildDirectory.dir("portable")) { include("$appName/**"); exclude("$appName/data/**") }; archiveFileName.set("notetaking-app-windows-$appVersion.zip"); destinationDirectory.set(layout.buildDirectory.dir("release")) }

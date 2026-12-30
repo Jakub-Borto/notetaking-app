@@ -11,6 +11,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,13 +42,14 @@ import org.intellij.markdown.flavours.gfm.GFMTokenTypes
 import org.intellij.markdown.parser.MarkdownParser
 
 /** Text with one look, or a formula. */
-class Piece(val text: String, val bold: Boolean = false, val italic: Boolean = false, val code: Boolean = false, val strike: Boolean = false, val link: Boolean = false, val formula: Boolean = false)
+class Piece(val text: String, val bold: Boolean = false, val italic: Boolean = false, val code: Boolean = false, val strike: Boolean = false, val link: Boolean = false, val formula: Boolean = false, /** The name of a picture. The text describes it. */ val picture: String? = null)
 
 sealed interface Block {
     class Heading(val level: Int, val text: List<Piece>) : Block
     class Paragraph(val text: List<Piece>) : Block
     class Code(val language: String, val text: String) : Block
     class Formula(val tex: String) : Block
+    class Picture(val name: String, val words: String) : Block
     class Quote(val inside: List<Block>) : Block
     /** [first]: null for bullets. [done]: null without a checkbox. */
     class Items(val first: Int?, val items: List<Item>) : Block { class Item(val done: Boolean?, val inside: List<Block>) }
@@ -75,11 +79,15 @@ object Markdown {
         return out.toString()
     }
 
-    fun parse(text: String): List<Block> {
-        val f = Formulas(); val s = takeOut(text.replace("\r\n", "\n"), f); return Reader(s, f).blocks(MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString(s))
+    /** All formulas in a text, to see whether they can be drawn. */
+    fun formulas(text: String): List<String> { val f = Formulas(); takeOut(text, f); return f.list.map { it.first } }
+
+    /** [breaks]: the end of a line is one in the text too, as in questions (FILE-3). */
+    fun parse(text: String, breaks: Boolean = false): List<Block> {
+        val f = Formulas(); val s = takeOut(text.replace("\r\n", "\n"), f); return Reader(s, f, breaks).blocks(MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString(s))
     }
 
-    private class Reader(val s: String, val f: Formulas) {
+    private class Reader(val s: String, val f: Formulas, val breaks: Boolean) {
         private fun ASTNode.text() = getTextInNode(s).toString()
 
         fun blocks(n: ASTNode): List<Block> = n.children.flatMap(::block)
@@ -106,7 +114,7 @@ object Markdown {
         private fun paragraph(p: List<Piece>): List<Block> {
             val out = ArrayList<Block>(); var now = ArrayList<Piece>()
             fun end() { val t = trim(now); if (t.isNotEmpty()) out += Block.Paragraph(t); now = ArrayList() }
-            for (x in p) if (x.formula && x.strike) { end(); out += Block.Formula(x.text) } else now += x
+            for (x in p) if (x.formula && x.strike) { end(); out += Block.Formula(x.text) } else if (x.picture != null) { end(); out += Block.Picture(x.picture, x.text) } else now += x
             end(); return out
         }
         private fun trim(p: List<Piece>): List<Piece> { val l = p.toMutableList(); while (l.isNotEmpty() && !l[0].formula && !l[0].code && l[0].text.isBlank()) l.removeAt(0); while (l.isNotEmpty() && !l.last().formula && !l.last().code && l.last().text.isBlank()) l.removeAt(l.size - 1); if (l.isNotEmpty() && !l[0].formula && !l[0].code) l[0] = l[0].with(l[0].text.trimStart()); return l }
@@ -133,7 +141,8 @@ object Markdown {
                 MarkdownElementTypes.CODE_SPAN -> out += Piece(back(c.text().trim('`')).let { if (it.length > 2 && it.startsWith(' ') && it.endsWith(' ')) it.substring(1, it.length - 1) else it }, bold, italic, code = true)
                 MarkdownElementTypes.INLINE_LINK, MarkdownElementTypes.FULL_REFERENCE_LINK, MarkdownElementTypes.SHORT_REFERENCE_LINK -> { val t = c.children.firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }; if (t == null) add(c.text()) else out += pieces(t, bold, italic, strike, true).let { l -> l.filterIndexed { i, p -> !(i == 0 && p.text == "[" || i == l.size - 1 && p.text == "]") } } }
                 MarkdownElementTypes.AUTOLINK, GFMTokenTypes.GFM_AUTOLINK -> out += Piece(c.text().trim('<', '>'), bold, italic, false, strike, true)
-                MarkdownTokenTypes.EOL -> add(" "); MarkdownTokenTypes.HARD_LINE_BREAK -> add("\n"); MarkdownTokenTypes.BLOCK_QUOTE -> Unit
+                MarkdownElementTypes.IMAGE -> { val t = back(c.text()); val at = t.lastIndexOf("]("); if (at < 2) add(c.text()) else out += Piece(t.substring(2, at), picture = t.substring(at + 2).removeSuffix(")").trim().removePrefix("<").substringBefore('>').substringBefore(" \"").trim()) }
+                MarkdownTokenTypes.EOL -> add(if (breaks) "\n" else " "); MarkdownTokenTypes.HARD_LINE_BREAK -> add("\n"); MarkdownTokenTypes.BLOCK_QUOTE -> Unit
                 MarkdownTokenTypes.HTML_TAG -> add(if (c.text().lowercase().startsWith("<br")) "\n" else c.text())
                 MarkdownTokenTypes.EMPH -> if (n.type != MarkdownElementTypes.STRONG && n.type != MarkdownElementTypes.EMPH) add(c.text())
                 GFMTokenTypes.TILDE -> if (n.type != GFMElementTypes.STRIKETHROUGH) add(c.text())
@@ -141,7 +150,7 @@ object Markdown {
             } }
             if (n.children.isEmpty()) add(ESCAPED.replace(n.text(), "$1")) else n.children.forEach(::go)
             // The parser gives every word and space alone.
-            val whole = ArrayList<Piece>(); for (p in out) { val l = whole.lastOrNull(); if (l != null && !p.formula && !l.formula && !p.code && !l.code && l.bold == p.bold && l.italic == p.italic && l.strike == p.strike && l.link == p.link) whole[whole.size - 1] = l.with(l.text + p.text) else whole += p }
+            val whole = ArrayList<Piece>(); for (p in out) { val l = whole.lastOrNull(); if (l != null && p.picture == null && l.picture == null && !p.formula && !l.formula && !p.code && !l.code && l.bold == p.bold && l.italic == p.italic && l.strike == p.strike && l.link == p.link) whole[whole.size - 1] = l.with(l.text + p.text) else whole += p }
             return whole
         }
         private companion object { val ESCAPED = Regex("""\\([\\`*_{}\[\]()#+\-.!|~>$])""") }
@@ -149,7 +158,12 @@ object Markdown {
 }
 
 @Composable
-fun MarkdownView(text: String, modifier: Modifier = Modifier) { val blocks = remember(text) { Markdown.parse(text) }; Blocks(blocks, modifier) }
+fun MarkdownView(text: String, modifier: Modifier = Modifier, breaks: Boolean = false, size: TextUnit = 16.sp, weight: FontWeight = FontWeight.Normal, gap: Int = 14) { val blocks = remember(text) { Markdown.parse(text, breaks) }; CompositionLocalProvider(LocalLook provides (size to weight)) { Blocks(blocks, modifier, gap) } }
+
+/** Letters of ordinary paragraphs. */
+private val LocalLook = compositionLocalOf { 16.sp to FontWeight.Normal }
+/** Shows a picture that a text names. Without it, only its words are shown. */
+val LocalTextPictures = compositionLocalOf<(@Composable (name: String, words: String) -> Unit)?> { null }
 
 @Composable
 private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, gap: Int = 14) = Column(modifier, Arrangement.spacedBy(gap.dp)) { for (b in blocks) BlockView(b) }
@@ -157,7 +171,8 @@ private fun Blocks(blocks: List<Block>, modifier: Modifier = Modifier, gap: Int 
 @Composable
 private fun BlockView(b: Block) { when (b) {
     is Block.Heading -> Inline(b.text, when (b.level) { 1 -> 24.sp; 2 -> 21.sp; 3 -> 18.sp; else -> 16.sp }, FontWeight.Bold, Modifier.padding(top = 6.dp))
-    is Block.Paragraph -> Inline(b.text, 16.sp)
+    is Block.Paragraph -> LocalLook.current.let { (size, weight) -> Inline(b.text, size, weight) }
+    is Block.Picture -> LocalTextPictures.current.let { show -> if (show != null) show(b.name, b.words) else Quiet(b.words, maxLines = 5) }
     is Block.Code -> Box(Modifier.fillMaxWidth().background(Colors.Desk, RoundedCornerShape(10.dp)).horizontalScroll(rememberScrollState()).padding(14.dp)) { BasicText(b.text, style = textStyle(14.5.sp, lineHeight = 21.sp).copy(fontFamily = FontFamily.Monospace), softWrap = false) }
     is Block.Formula -> Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Alignment.Center) { FormulaView(b.tex, 19.sp, true) }
     is Block.Quote -> Blocks(b.inside, Modifier.fillMaxWidth().drawBehind { drawRect(Colors.Line, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }.padding(start = 16.dp))
@@ -185,21 +200,13 @@ private fun TableView(t: Block.Table) {
 
 @Composable
 private fun Inline(p: List<Piece>, size: TextUnit, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start) {
-    val measurer = rememberTextMeasurer(); val density = LocalDensity.current; val formulas = HashMap<String, InlineTextContent>()
+    val density = LocalDensity.current; val formulas = HashMap<String, InlineTextContent>(); val ready = Formulas.isReady
+    if (!ready && p.any { it.formula }) LaunchedEffect(Unit) { Formulas.prepare() }
     val text = buildAnnotatedString {
         for (x in p) if (x.formula) {
-            val id = "f${formulas.size}"; val b = remember(x.text, size, density) { TexLayout(measurer, Colors.Text).box(TexParser.parse(x.text), with(density) { size.toPx() * 1.08f }, false) }
-            // Text lines are centered around the middle of small letters; the formula is moved so that both stand on one line.
-            val half = maxOf(b.up - with(density) { size.toPx() } * .3f, b.down + with(density) { size.toPx() } * .3f)
-            formulas[id] = with(density) { InlineTextContent(Placeholder((b.width + 2).toSp(), (half * 2).toSp(), PlaceholderVerticalAlign.TextCenter)) { Canvas(Modifier.fillMaxSize().semantics { contentDescription = x.text }) { b.draw(this, 1f, half + size.toPx() * .3f) } } }
-            appendInlineContent(id, x.text)
+            val id = "f${formulas.size}"; val c = remember(x.text, size, density, ready) { if (ready) inlineFormula(x.text, size * 1.05f, density) else null }
+            if (c != null) { formulas[id] = c; appendInlineContent(id, x.text) } else withStyle(SpanStyle(Colors.Quiet, fontFamily = FontFamily.Monospace)) { append(x.text) }
         } else withStyle(SpanStyle(fontWeight = if (x.bold) FontWeight.Bold else null, fontStyle = if (x.italic) FontStyle.Italic else null, fontFamily = if (x.code) FontFamily.Monospace else null, background = if (x.code) Colors.Desk else androidx.compose.ui.graphics.Color.Unspecified, color = if (x.link) Colors.Highlight else androidx.compose.ui.graphics.Color.Unspecified, textDecoration = if (x.strike) TextDecoration.LineThrough else null)) { append(x.text) }
     }
     BasicText(text, modifier, textStyle(size, weight, lineHeight = if (formulas.isEmpty()) (size.value * 1.56f).sp else TextUnit.Unspecified).copy(textAlign = align), inlineContent = formulas)
-}
-
-@Composable
-fun FormulaView(tex: String, size: TextUnit, big: Boolean) {
-    val measurer = rememberTextMeasurer(); val density = LocalDensity.current; val b = remember(tex, size, density) { TexLayout(measurer, Colors.Text).box(TexParser.parse(tex), with(density) { size.toPx() }, big) }
-    with(density) { Canvas(Modifier.size((b.width + 4).toDp(), (b.height + 6).toDp()).semantics { contentDescription = tex }) { b.draw(this, 2f, b.up + 3f) } }
 }

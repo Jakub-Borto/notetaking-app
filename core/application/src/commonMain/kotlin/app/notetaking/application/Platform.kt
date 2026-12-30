@@ -3,7 +3,8 @@ package app.notetaking.application
 /** A file the user has chosen. It was copied to [path], which the app may delete afterwards. */
 class PickedFile(val name: String, val path: String)
 
-enum class Pick { Pdf, Image, Audio }
+/** [Questions]: a zip or a JSON file from the chat (IMP-1). */
+enum class Pick { Pdf, Image, Audio, Questions }
 
 /** A finished file for the user, for example an exported PDF. */
 class OutFile(val name: String, val path: String)

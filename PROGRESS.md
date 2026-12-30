@@ -35,18 +35,26 @@ A new session continues from here. Read CLAUDE.md first.
 
 Quizzes, flashcards and the Study module are built on the branch `study` only, following [docs/STUDY.md](docs/STUDY.md). It is not merged into `main` until the user says so. Small fixes of the normal app go to `main` first and then into `study`.
 
-**State on 2026-12-31:** step 0 is done, all answers are in STUDY.md. Step 1 (foundation) is built, without screens:
+**State on 2026-12-31:** steps 0, 1 and 2 are done. All answers are in STUDY.md.
+
+**Step 1, foundation:**
 
 - `domain/study`: learning rules (`Learning`), what counts as right (`Checking`), today, progress and queue (`StudyBook`). `domain/model/StudyChange.kt`: the operations. Decision 10 explains the data.
 - `application/study`: reading and checking question files (`QuestionReader`, `SourceMap`), everything that changes something (`Study`). `ZipReader` in `data:files` unpacks them.
 - Database format 2 with a migration. `scripts/try_migration.py` opens a filled database of 0.15.3 in the tablet app.
-- Tests: `LearningRulesTest`, `QuestionFileTest`, `StudyStoreTest`, and Study is part of the random histories in `MergeTest`.
 
-**Formula test (MATH-2):** both libraries were tried on the laptop and on the emulator, also in airplane mode. Pictures: `builds/study-formulas/` (not in the repository). RaTeX is recommended: matrices, spaces and formulas in a sentence look right, and it names what it cannot draw. Compose LaTeX sets matrices too tight. RaTeX brings a native file of about 3 MB per device type, so step 2 must check that it leaves nothing outside the app's folder on Windows (INST-1). Not tried on the real tablet.
+**Step 2, lecture:**
 
-**Waiting for the user:** which library, and whether the tablet shows "Up to date" (then no old text notes exist there either, MATH-6). Only then remove `Formula.kt` and the text notes, but keep lists and tables of `Markdown.kt`. **Next:** step 2 (lecture).
+- Three prompts in one window (`promptDialog`), "Get files for AI" with a choice of the prompt (`aiFilesDialog`), the prompt for questions with keys for every file (`QuizPrompt`).
+- Study bar, both boxes, import with its windows, imports, all questions, deleting (`StudyUi.kt`), texts with pictures (`StudyTexts.kt`).
+- Formulas are drawn by RaTeX (`Formula.kt`, decision 11). The user chose it.
+- The test subject is in `testdata/study/test-subject`. `TestSubject.kt` makes it (`WRITE_SUBJECT=1`) and checks every answer and page.
+- Tests: `StudyImportTest`, `QuizPromptTest`, `TestSubject`. `scripts/try_questions.py` does it in the tablet app on the emulator.
+- Not there on purpose, because they lead to later steps: "Start" and "Reset" in the boxes (step 3), "Add to Study" and "Open queue" (step 4).
 
-**Found on the way, also in 0.15.3 (its own commit, not yet on `main`):** on the tablet, Android deleted a damaged database by itself, so the app started empty instead of repairing it from the backup (SAVE-5). And no copy was made before the format of the database changes. Both are fixed and tried on the emulator (`scripts/try_damage.py`, `scripts/try_migration.py`). The user decides whether the fix goes into the normal app before Study.
+**Waiting for the user:** what they think of the first screens (STUDY.md section 12). And whether the tablet shows "Up to date": then no old text notes exist there either (MATH-6), and `aiNoteDialog`, `Organizer.aiNote` and what belongs to it can go. Lists and tables of `Markdown.kt` stay. **Next:** step 3 (learning).
+
+**The tablet fix** (a damaged database was deleted by Android, and not copied before its format changes) is on `main` since 2026-12-31, for the next version of the normal app. Not published yet.
 
 **Before the release with Study:** store an example database with `WRITE_FORMAT=3` (OldFormatsTest), and remind the user to update both devices before the first import (D19).
 

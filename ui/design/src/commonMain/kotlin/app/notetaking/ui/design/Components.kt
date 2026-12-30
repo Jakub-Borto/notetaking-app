@@ -39,7 +39,9 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -180,7 +182,7 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> U
 fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit, note: String = "", radio: Boolean = false, enabled: Boolean = true) {
     Column(Modifier.alpha(if (enabled) 1f else .5f)) {
         Line()
-        Pressable({ onChange(!checked) }, Modifier.fillMaxWidth().heightIn(min = 46.dp), text, enabled, 6.dp, role = if (radio) Role.RadioButton else Role.Checkbox, align = Alignment.CenterStart) {
+        Pressable({ onChange(!checked) }, Modifier.fillMaxWidth().heightIn(min = 46.dp).semantics { if (radio) selected = checked else toggleableState = androidx.compose.ui.state.ToggleableState(checked) }, text, enabled, 6.dp, role = if (radio) Role.RadioButton else Role.Checkbox, align = Alignment.CenterStart) {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 val shape = RoundedCornerShape(if (radio) 10.dp else 4.dp)
                 Box(Modifier.size(20.dp).clip(shape).background(if (checked) Colors.Highlight else Color.Transparent).border(1.5.dp, if (checked) Colors.Highlight else Colors.Quiet, shape), Alignment.Center) {

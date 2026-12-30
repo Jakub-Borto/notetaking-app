@@ -156,7 +156,7 @@ private fun Tree(m: AppModel, library: app.notetaking.application.Library, paren
             Pressable({ m.open(n) }, Modifier.weight(1f).fillMaxHeight().testTag("tree-${n.name}").semantics { if (on) stateDescription = "Open" }, hover = if (on) Color.Transparent else Colors.SidebarHover, round = 9.dp, align = Alignment.CenterStart) {
                 Row(Modifier.padding(end = 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                     NodeIcon(n); Label(n.shortName, Modifier.weight(1f), weight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-                    if (n.prompt != null) Box(Modifier.hoverLabel("Has its own prompt")) { Icon(Icons.MessageSquareText, 18.dp, Colors.Quiet) }
+                    if (n.hasPrompt) Box(Modifier.hoverLabel("Has its own prompt")) { Icon(Icons.MessageSquareText, 18.dp, Colors.Quiet) }
                 }
             }
         }

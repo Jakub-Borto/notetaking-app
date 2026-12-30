@@ -60,11 +60,11 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 
 - **ORG-1** Folders hold folders, lectures and notes, nested without a limit.
 - **ORG-7** Folders can be put in any order by dragging them in the hierarchy: near the upper or lower edge of another folder a line shows the place between, and on its middle the folder moves inside (NAV-11). It works across folders too. The order syncs and counts everywhere, also on Home. Folders that were never placed come after the placed ones, sorted by name, as do lectures and notes.
-- **ORG-2** A lecture belongs to a folder and holds notes, slide PDFs, recordings and AI notes, as many of each as the user wants. All four are on one screen. Several files can be chosen at once, and a tip says how. Below them are disabled "Flashcards (later)" and "Quizzes (later)" areas.
-- **ORG-3** Any folder or lecture can have its own prompt, written by the user.
-- **ORG-4** A lecture or folder without a prompt uses the closest one above it. Prompts are never combined. Moving an item changes which prompt applies.
+- **ORG-2** A lecture belongs to a folder and holds notes, slide PDFs, recordings and AI notes, as many of each as the user wants. All four are on one screen. Several files can be chosen at once, and a tip says how. Below them are the quiz and the flashcards of the lecture (see `docs/STUDY.md`).
+- **ORG-3** Any folder or lecture can have its own prompts, written by the user: for notes, for quiz and flashcards, and for more questions. One window shows all three.
+- **ORG-4** A lecture or folder without a prompt uses the closest one above it, for each of the three on its own. Prompts are never combined. Moving an item changes which prompt applies.
 - **ORG-5** An item with its own prompt shows a speech-bubble icon in the hierarchy and on its card. Only its own prompt counts, not an inherited one. Pressing the icon on a card opens the prompt.
-- **ORG-6** The prompt bar says whose prompt applies ("Prompt from: Algebra") and offers "Edit prompt" or "Add own prompt". Saving an empty prompt removes it.
+- **ORG-6** The prompt bar says whose prompt applies ("Prompt from: Algebra") and offers "Edit prompt" or "Add own prompt". It speaks of the prompt for notes, and says in one more line where those for questions come from when there are any. Saving an empty prompt removes it.
 
 ## 4. Pages
 
@@ -160,7 +160,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **REC-6** The player shows the real sound waves of 30 seconds, with the time every five seconds. The place that is heard is in the middle, and the waves glide past it while it plays. Dragging moves them like a tape, for exact places, and pressing goes there. Only this part of the file is read, when it is needed, so that long recordings open at once: first the place that is heard, then what is around it, and a message while something visible is still being read. A part that is needed is read to its end, also when the recording goes on meanwhile. The recording also plays when its waves cannot be read.
 - **REC-7** Below is the timeline of the whole recording, a plain line with a dot. What was heard already is blue. Pressing or dragging goes to that place, with its time above the finger or the mouse.
 - **REC-5** Every stroke stores when it was written, for a possible later feature. Do not build that feature.
-- **AI-1** "Get files for AI" in a lecture shows which prompt applies and lets the user choose: notes, slides, recordings, AI notes.
+- **AI-1** "Get files for AI" in a lecture asks which of the three prompts is wanted, shows it, and chooses the files that fit. The user can change them: notes, slides, recordings, AI notes. What belongs to questions is in `docs/STUDY.md`, section 6.
 - **AI-2** It copies the prompt to the clipboard and prepares the files, both as a zip and separately: notes, slides and AI notes as PDF, recordings as audio. AI notes from before they were PDFs are text files.
 - **AI-3** The laptop then opens the folder with the files. The tablet opens the share menu. A dialog lists the next steps.
 - **AI-4** PDFs over 100 pages are split. If there would be more than 20 separate files, notes are combined first. Claude accepts at most 20 files per chat.
@@ -317,6 +317,8 @@ Check every screen against Nielsen's heuristics before calling it done, and reco
 
 ## 17. Not now
 
-Do not build: search, highlighter, ruler, flowing text, handwriting recognition, transcripts, sharing or collaboration, an internet relay, blank, lined or dotted paper, whiteboard, Cornell pages, flashcards, quizzes, light mode, app lock, iPhone, Mac or web versions.
+Do not build: search, highlighter, ruler, flowing text, handwriting recognition, transcripts, sharing or collaboration, an internet relay, blank, lined or dotted paper, Cornell pages, light mode, app lock, iPhone, Mac or web versions.
 
-Design the page and shape code so that paper types, a whiteboard, flashcards and quizzes can be added later without a rewrite, but write no code for them.
+Design the page and shape code so that paper types can be added later without a rewrite, but write no code for them.
+
+Quizzes, flashcards and the Study module are described in `docs/STUDY.md`.

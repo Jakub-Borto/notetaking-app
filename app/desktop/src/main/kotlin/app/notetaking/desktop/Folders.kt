@@ -22,7 +22,17 @@ class Folders(val data: File) {
         System.setProperty("org.sqlite.tmpdir", tmp.path)
         System.setProperty("skiko.data.path", File(data, "native").path)
         System.setProperty("jna.tmpdir", tmp.path)
+        System.setProperty("jna.library.path", formulaLibrary().path)
         System.setProperty("java.util.prefs.userRoot", tmp.path)
+    }
+
+    /** Where the native part of the formulas is. Without this, its library would put it into the user's profile. */
+    private fun formulaLibrary(): File {
+        val folder = File(data, "native/formulas"); val file = File(folder, "ratex_ffi.dll"); val given = Folders::class.java.getResource("/native/ratex_ffi.dll") ?: return folder
+        // Another size: it came with another version.
+        val size = given.openConnection().run { useCaches = false; contentLengthLong.also { getInputStream().close() } }
+        if (file.length() != size) { folder.mkdirs(); val part = File(folder, "ratex_ffi.part"); given.openStream().use { i -> part.outputStream().use { i.copyTo(it) } }; java.nio.file.Files.move(part.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+        return folder
     }
 
     private val root = data.parentFile

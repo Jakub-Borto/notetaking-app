@@ -60,6 +60,8 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
             Pick.Pdf -> documents!!.launch(arrayOf("application/pdf"))
             Pick.Image -> pictures!!.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             Pick.Audio -> documents!!.launch(arrayOf("audio/*"))
+            // Browsers do not agree on what a zip is called.
+            Pick.Questions -> documents!!.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream"))
         }
         return wait.await().take(if (many) 100 else 1).map { copyIn(it, copying) }
     }

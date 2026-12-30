@@ -15,6 +15,8 @@ interface Unpacker {
     suspend fun open(path: String): QuestionZip
 }
 
+object NoUnpacker : Unpacker { override suspend fun open(path: String) = throw UnsupportedOperationException() }
+
 /** One page as the file names it. [page] counts from 1. */
 data class NamedSource(val key: String, val page: Int, val main: Boolean)
 
@@ -112,10 +114,12 @@ object QuestionReader {
 
 /** Pictures in a text, written as in Markdown: ![what it shows](img/name.png) */
 object Pictures {
-    private val PICTURE = Regex("!\\[((?:[^\\[\\]]|\\[[^\\[\\]]*])*)]\\(\\s*<?([^()<>\\s]+)>?(?:\\s+\"[^\"]*\")?\\s*\\)")
+    private val PICTURE = Regex("!\\[((?:[^\\[\\]]|\\[[^\\[\\]]*])*)]\\(\\s*<?([^()<>\"]+?)>?(?:\\s+\"[^\"]*\")?\\s*\\)")
     private val CODE = Regex("(`+)[\\s\\S]*?\\1")
     /** Code that shows how a picture is written is not one. */
-    fun rename(text: String, name: (String) -> String): String { val code = CODE.findAll(text).map { it.range }.toList(); return PICTURE.replace(text) { m -> if (code.any { m.range.first in it }) m.value else "![${m.groupValues[1]}](${name(m.groupValues[2])})" } }
+    fun rename(text: String, name: (String) -> String): String { val code = CODE.findAll(text).map { it.range }.toList(); return PICTURE.replace(text) { m -> if (code.any { m.range.first in it }) m.value else "![${m.groupValues[1]}](${name(m.groupValues[2]).let { if (' ' in it) "<$it>" else it }})" } }
+    /** Only the words that describe a picture. */
+    fun replace(text: String, words: (String) -> String): String = PICTURE.replace(text) { words(it.groupValues[1]) }
     fun plain(name: String) = name.replace('\\', '/').removePrefix("./").replace("%20", " ")
 }
 
@@ -128,10 +132,10 @@ class SourceMap(private val keys: Set<SourceKey>, private val slides: List<NodeS
     private fun only(key: String) = (if (isAi(key)) aiNotes else slides).singleOrNull()
 
     /** The user has to say which PDF is meant: the key is unknown and there are several, or both devices gave it to different ones. */
-    fun isUnclear(key: String) = key !in chosen && parts(key).size != 1 && only(key).let { it == null || parts(key).size > 1 }
-    fun candidates(key: String) = if (isAi(key)) aiNotes.ifEmpty { slides } else slides.ifEmpty { aiNotes }
+    fun isUnclear(key: String) = key !in chosen && candidates(key).isNotEmpty() && parts(key).size != 1 && only(key).let { it == null || parts(key).size > 1 }
+    fun candidates(key: String) = if (isAi(key)) aiNotes else slides
 
-    sealed interface Found { class Page(val file: Id, val page: Int) : Found; class Missing(val why: String) : Found; data object Unclear : Found }
+    sealed interface Found { class Page(val file: Id, val page: Int) : Found; class Missing(val why: String) : Found; data object Unclear : Found; /** The lecture has no such PDF, or the user said that it is none of them. */ data object Nowhere : Found }
 
     fun find(s: NamedSource): Found {
         val known = if (s.key in chosen) null else parts(s.key).singleOrNull()
@@ -139,8 +143,10 @@ class SourceMap(private val keys: Set<SourceKey>, private val slides: List<NodeS
             val p = known.firstOrNull { s.page - 1 in it.at until it.at + it.pages }
             return if (p != null) Found.Page(p.file, p.from + s.page - 1 - p.at) else Found.Missing("\"${s.key}\" has only ${known.maxOf { it.at + it.pages }} pages, not ${s.page}")
         }
-        val file = chosen[s.key]?.let(all::get) ?: if (isUnclear(s.key)) return Found.Unclear else only(s.key) ?: return Found.Unclear
+        if (chosen[s.key] == NONE || s.key !in chosen && candidates(s.key).isEmpty()) return Found.Nowhere
+        val file = chosen[s.key]?.let(all::get) ?: if (isUnclear(s.key)) return Found.Unclear else only(s.key) ?: return Found.Nowhere
         val pages = file.file?.pages ?: 0
         return if (pages in 1 until s.page) Found.Missing("\"${s.key}\" has only $pages pages, not ${s.page}") else Found.Page(file.id, s.page - 1)
     }
+    companion object { /** Said by the user: none of the PDFs. */ const val NONE = "" }
 }

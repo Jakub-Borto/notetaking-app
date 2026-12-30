@@ -23,7 +23,7 @@ class MenusTest {
         assertEquals("green", named("Physics").color)
         pressTag("card-Physics"); press("New lecture"); type("Name", "Lecture 1: Force"); press("Create lecture")
         until("the lecture opens") { model.nav.place == Place.Inside(named("Lecture 1: Force").id) }
-        assertEquals(named("Physics").id, named("Lecture 1: Force").parent); sees("Flashcards (later)"); sees("Quizzes (later)")
+        assertEquals(named("Physics").id, named("Lecture 1: Force").parent); sees("Questions show up here after you import them."); sees("Cards show up here after you import them.")
         press("Note"); type("Name", "Newton"); press("Endless A4"); press("Create note")
         until("the note opens") { model.nav.place == Place.Note(named("Newton").id) }
         until("one page") { tab.note.pages.value.size == 1 }; assertEquals(app.notetaking.domain.model.PageType.Endless, tab.note.pages.value[0].type)
@@ -35,8 +35,8 @@ class MenusTest {
     @Test fun `NAV-11 UI-6 ORG-3 ORG-5 ORG-6 renaming, coloring, prompts and moving`() = appTest {
         samples(); press("More for Projects"); press("Rename"); type("Name", "Work"); press("Rename"); until("renamed") { library.all.values.any { it.name == "Work" } }
         press("More for Work"); press("Change color"); press("Red"); toast("Folder color changed to red"); assertEquals("red", named("Work").color)
-        press("More for Work"); press("Add a prompt"); type("Prompt", "Explain it"); press("Save prompt"); toast("Prompt saved"); assertEquals("Explain it", named("Work").prompt)
-        press("Has its own prompt", 1); type("Prompt", ""); press("Save prompt"); toast("Prompt removed"); assertNull(named("Work").prompt)
+        press("More for Work"); press("Add a prompt"); type("Notes", "Explain it"); press("Save prompts"); toast("Prompts saved"); assertEquals("Explain it", named("Work").prompt)
+        press("Has its own prompt", 1); type("Notes", ""); press("Save prompts"); toast("Prompts saved"); until("removed") { named("Work").prompt == null }; assertNull(named("Work").prompt)
         press("More for Work"); press("Move to…"); press("Personal"); until("moved") { named("Work").parent == named("Personal").id }
     }
 
