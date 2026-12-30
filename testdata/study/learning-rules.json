@@ -1,0 +1,510 @@
+{
+ "about": "Test cases for the learning rules in docs/STUDY.md, section 8. Days follow each other from Mon. A study day starts at 4:00.",
+ "items": [
+  {
+   "name": "New item",
+   "today": "Mon",
+   "answers": [],
+   "expected": {
+    "state": "new",
+    "known": false,
+    "due": null,
+    "inTodaysList": true
+   }
+  },
+  {
+   "name": "Right once comes back in 2 days",
+   "today": "Tue",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": true,
+    "due": "Wed",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Right on two days is learned",
+   "today": "Wed",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Wed",
+     "time": "18:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learned",
+    "known": true,
+    "due": null,
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Wrong comes back tomorrow",
+   "today": "Mon",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "wrong"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": false,
+    "due": "Tue",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Fixing it on the same day does not count",
+   "today": "Mon",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "wrong"
+    },
+    {
+     "day": "Mon",
+     "time": "19:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": false,
+    "due": "Tue",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Wrong starts the count over",
+   "today": "Thu",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Wed",
+     "time": "18:00",
+     "result": "wrong"
+    },
+    {
+     "day": "Thu",
+     "time": "18:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": true,
+    "due": "Sat",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "A skipped day changes nothing",
+   "today": "Fri",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": true,
+    "due": "Wed",
+    "inTodaysList": true
+   }
+  },
+  {
+   "name": "Late but right is learned",
+   "today": "Fri",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Fri",
+     "time": "18:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learned",
+    "known": true,
+    "due": null,
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Practising one day early does not count as the second time",
+   "today": "Tue",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Tue",
+     "time": "18:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": true,
+    "due": "Wed",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Early practice, then right on the due day",
+   "today": "Wed",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Tue",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Wed",
+     "time": "18:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learned",
+    "known": true,
+    "due": null,
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Early practice, but wrong",
+   "today": "Tue",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Tue",
+     "time": "18:00",
+     "result": "wrong"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": false,
+    "due": "Wed",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Easy is learned at once",
+   "today": "Mon",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "easy"
+    }
+   ],
+   "expected": {
+    "state": "learned",
+    "known": true,
+    "due": null,
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Easy after a miss on the same day does not count",
+   "today": "Mon",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "wrong"
+    },
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "easy"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": false,
+    "due": "Tue",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Hard on a new card",
+   "today": "Mon",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "hard"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": false,
+    "due": "Tue",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Hard keeps the first right answer",
+   "today": "Wed",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Wed",
+     "time": "18:00",
+     "result": "hard"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": true,
+    "due": "Thu",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Hard, then right the next day is learned",
+   "today": "Thu",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Wed",
+     "time": "18:00",
+     "result": "hard"
+    },
+    {
+     "day": "Thu",
+     "time": "18:00",
+     "result": "right"
+    }
+   ],
+   "expected": {
+    "state": "learned",
+    "known": true,
+    "due": null,
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Learned, then wrong in practice",
+   "today": "Fri",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Wed",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Fri",
+     "time": "18:00",
+     "result": "wrong"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": false,
+    "due": "Sat",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "After midnight still belongs to the evening",
+   "today": "Tue",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Tue",
+     "time": "01:00",
+     "result": "wrong"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": true,
+    "due": "Wed",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "4:00 starts a new day",
+   "today": "Tue",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Tue",
+     "time": "04:00",
+     "result": "wrong"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": false,
+    "due": "Wed",
+    "inTodaysList": false
+   }
+  },
+  {
+   "name": "Reset makes it new",
+   "today": "Thu",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Wed",
+     "time": "18:00",
+     "result": "right"
+    },
+    {
+     "day": "Thu",
+     "time": "18:00",
+     "result": "reset"
+    }
+   ],
+   "expected": {
+    "state": "new",
+    "known": false,
+    "due": null,
+    "inTodaysList": true
+   }
+  }
+ ],
+ "workedExample": {
+  "items": 25,
+  "days": [
+   {
+    "day": "Mon",
+    "toDo": 25,
+    "knownPercent": 72,
+    "learnedItems": 0
+   },
+   {
+    "day": "Tue",
+    "toDo": 7,
+    "knownPercent": 96,
+    "learnedItems": 0
+   },
+   {
+    "day": "Wed",
+    "toDo": 19,
+    "knownPercent": 96,
+    "learnedItems": 17
+   },
+   {
+    "day": "Thu",
+    "toDo": 7,
+    "knownPercent": 100,
+    "learnedItems": 23
+   },
+   {
+    "day": "Fri",
+    "toDo": 1,
+    "knownPercent": 100,
+    "learnedItems": 24
+   },
+   {
+    "day": "Sat",
+    "toDo": 1,
+    "knownPercent": 100,
+    "learnedItems": 25
+   }
+  ],
+  "answersPerItem": [
+   {
+    "count": 17,
+    "answers": {
+     "Mon": "right",
+     "Wed": "right"
+    }
+   },
+   {
+    "count": 1,
+    "answers": {
+     "Mon": "right",
+     "Wed": "wrong",
+     "Thu": "right",
+     "Sat": "right"
+    }
+   },
+   {
+    "count": 6,
+    "answers": {
+     "Mon": "wrong",
+     "Tue": "right",
+     "Thu": "right"
+    }
+   },
+   {
+    "count": 1,
+    "answers": {
+     "Mon": "wrong",
+     "Tue": "wrong",
+     "Wed": "right",
+     "Fri": "right"
+    }
+   }
+  ]
+ }
+}
