@@ -55,4 +55,6 @@ class JdbcConnections(private val file: File) : Connections {
     }
 
     override fun reader(): SqlDriver = OneConnection(open(true))
+    override fun version(): Long = untouched().run { try { long("PRAGMA user_version") } finally { close() } }
+    override fun untouched(): SqlDriver = reader()
 }

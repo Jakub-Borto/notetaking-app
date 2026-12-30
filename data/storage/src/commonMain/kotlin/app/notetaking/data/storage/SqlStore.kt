@@ -19,6 +19,10 @@ interface Connections {
     fun writer(): SqlDriver
     /** For reading while something is being written. Belongs to one thread. */
     fun reader(): SqlDriver
+    /** The format of a file that exists. Nothing is changed. */
+    fun version(): Long
+    /** The file as it is, also in an older format. Never creates or migrates anything. Close it after use. */
+    fun untouched(): SqlDriver
 }
 
 /**

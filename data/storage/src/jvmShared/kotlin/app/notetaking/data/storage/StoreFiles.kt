@@ -48,7 +48,7 @@ class StoreFiles(
     /** When opening fails, nothing may keep the file open: Windows could not move it away then. */
     private fun newStore(): SqlStore {
         val open = ArrayList<app.cash.sqldelight.db.SqlDriver>(); val c = connect(database)
-        val tracked = object : Connections { override fun writer() = c.writer().also(open::add); override fun reader() = c.reader().also(open::add) }
+        val tracked = object : Connections by c { override fun writer() = c.writer().also(open::add); override fun reader() = c.reader().also(open::add) }
         try { return SqlStore(tracked, writing, reading, nowMs).also { s -> runBlocking { s.checkPlace(place) } } } catch (e: Throwable) { open.forEach { it.close() }; throw e }
     }
 
@@ -73,7 +73,7 @@ class StoreFiles(
         val part = File(folder, "notes.part"); copy.copyTo(part, true); java.nio.file.Files.move(part.toPath(), database.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
     }
 
-    private fun userVersion(file: File): Long = connect(file).reader().run { try { long("PRAGMA user_version") } finally { close() } }
+    private fun userVersion(file: File): Long = connect(file).version()
 
     /**
      * Keeps the damaged file, continues with the newest good backup and adds every operation that can still be read.
@@ -94,11 +94,11 @@ class StoreFiles(
         return OpenedStore(store, Recovery(cause, backup?.name, rescued, kept.name))
     }
 
-    private fun File.isGood() = try { connect(this).reader().run { try { strings("PRAGMA quick_check(1)") == listOf("ok") && long("SELECT count(*) FROM op") >= 0 } finally { close() } } } catch (_: Exception) { false }
+    private fun File.isGood() = try { connect(this).untouched().run { try { strings("PRAGMA quick_check(1)") == listOf("ok") && long("SELECT count(*) FROM op") >= 0 } finally { close() } } } catch (_: Exception) { false }
 
     /** Reads the log row by row and skips what is damaged. The log alone is enough to rebuild everything. */
     private fun rescue(from: File, into: SqlStore): Int {
-        val driver = try { connect(from).reader() } catch (e: Exception) { return 0 }
+        val driver = try { connect(from).untouched() } catch (e: Exception) { return 0 }
         var count = 0
         try {
             val last = try { driver.long("SELECT max(rowid) FROM op") } catch (e: Exception) { return 0 }
@@ -138,11 +138,9 @@ class StoreFiles(
     suspend fun updateBackup(store: SqlStore, reason: String) { copy("update-${nowMs()}-$reason") { store.copyTo(it.path) }; trimUpdates() }
 
     private fun backup(name: String) {
-        copy(name) { target -> connect(database).writer0().run { try { execute(null, "VACUUM INTO ?", 1) { bindString(0, target.path) } } finally { close() } } }
+        copy(name) { target -> connect(database).untouched().run { try { execute(null, "VACUUM INTO ?", 1) { bindString(0, target.path) } } finally { close() } } }
         trimUpdates()
     }
-    /** Without creating or migrating anything. */
-    private fun Connections.writer0() = reader()
 
     private fun trimUpdates() = allBackups().filter { it.name.startsWith("update-") }.drop(3).forEach { it.delete() }
 
