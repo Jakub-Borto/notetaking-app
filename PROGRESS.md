@@ -31,6 +31,12 @@ A new session continues from here. Read CLAUDE.md first.
 
 **Next step:** what the user reports from HUMAN_TODO.md. Pen problems come before everything else.
 
+## Study (branch `study`)
+
+Quizzes, flashcards and the Study module are built on the branch `study` only, following [docs/STUDY.md](docs/STUDY.md). It is not merged into `main` until the user says so. Small fixes of the normal app go to `main` first and then into `study`.
+
+**State on 2026-12-30:** step 0. The plan, the design (`prototype/study/`) and the test files (`testdata/study/`) are added. Plan and app were compared, and the user got one message with all differences, questions and proposals. No app code yet. **Next:** write the answers into STUDY.md with the date, then step 1.
+
 ## Real notes
 
 **From here on the app can be used for real notes.** Stages 2 and 6 pass all their tests, and a backup is made on the device every day. Since 2026-12-27 the real OneDrive is connected on both devices and holds the second copy.
