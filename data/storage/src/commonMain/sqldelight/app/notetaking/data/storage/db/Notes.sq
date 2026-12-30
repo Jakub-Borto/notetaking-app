@@ -32,6 +32,22 @@ CREATE TABLE history (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, note TEXT N
 CREATE INDEX history_note ON history(note);
 CREATE TABLE setting (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL);
 
+-- Study. The columns are what the numbers are calculated from, so that contents are only read when they are shown.
+CREATE TABLE item (
+  id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, batch TEXT NOT NULL, type INTEGER NOT NULL, topic TEXT NOT NULL, place INTEGER NOT NULL,
+  made INTEGER NOT NULL, binned INTEGER AS Boolean NOT NULL, binned_at INTEGER NOT NULL, state BLOB NOT NULL
+);
+CREATE INDEX item_lecture ON item(lecture);
+CREATE TABLE item_batch (id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, binned INTEGER AS Boolean NOT NULL, binned_at INTEGER NOT NULL, state BLOB NOT NULL);
+CREATE TABLE answer (
+  id TEXT NOT NULL PRIMARY KEY, item TEXT NOT NULL, lecture TEXT NOT NULL, at INTEGER NOT NULL, zone INTEGER NOT NULL,
+  outcome INTEGER NOT NULL, done INTEGER AS Boolean NOT NULL, state BLOB NOT NULL
+);
+CREATE INDEX answer_item ON answer(item);
+CREATE INDEX answer_lecture ON answer(lecture);
+CREATE TABLE study_time (id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, from_at INTEGER NOT NULL, to_at INTEGER NOT NULL, zone INTEGER NOT NULL);
+CREATE TABLE study_goal (id TEXT NOT NULL PRIMARY KEY, state BLOB NOT NULL);
+
 insertOp: INSERT INTO op VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 treeOps: SELECT * FROM op WHERE kind IN (1, 3);
 opsIn: SELECT * FROM op WHERE target = :id OR page = :id OR note = :id;
@@ -54,7 +70,7 @@ page: SELECT state FROM page WHERE id = ?;
 pagesOf: SELECT state FROM page WHERE note = ?;
 setPage: INSERT OR REPLACE INTO page VALUES (?, ?, ?, ?);
 binnedPages: SELECT state FROM page WHERE binned = 1;
-fileOps: SELECT payload, kind FROM op WHERE kind IN (1, 20);
+fileOps: SELECT payload, kind FROM op WHERE kind IN (1, 20, 30);
 purges: SELECT device, seq FROM op WHERE kind = 7;
 pageVersion: SELECT max(time) FROM op WHERE page = ?;
 shownCount: SELECT count(*) FROM object WHERE page = ? AND shown = 1;
@@ -74,3 +90,27 @@ deleteHistory: DELETE FROM history WHERE note = ?;
 setting: SELECT value FROM setting WHERE key = ?;
 setSetting: INSERT OR REPLACE INTO setting VALUES (?, ?);
 deleteSetting: DELETE FROM setting WHERE key = ?;
+
+item: SELECT state FROM item WHERE id = ?;
+setItem: INSERT OR REPLACE INTO item VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+itemRows: SELECT id, lecture, batch, type, topic, place, made, binned, binned_at FROM item WHERE type > 0;
+itemsOfLecture: SELECT state FROM item WHERE lecture = ? AND type > 0 ORDER BY made, batch, place;
+binnedItems: SELECT state FROM item WHERE binned = 1 AND type > 0;
+deleteItems: DELETE FROM item WHERE id = :id OR lecture = :id;
+batch: SELECT state FROM item_batch WHERE id = ?;
+batches: SELECT state FROM item_batch;
+setBatch: INSERT OR REPLACE INTO item_batch VALUES (?, ?, ?, ?, ?);
+deleteItem: DELETE FROM item WHERE id = ?;
+deleteBatch: DELETE FROM item_batch WHERE id = ?;
+deleteAnswersOf: DELETE FROM answer WHERE item = ?;
+deleteBatches: DELETE FROM item_batch WHERE id = :id OR lecture = :id;
+answer: SELECT state FROM answer WHERE id = ?;
+setAnswer: INSERT OR REPLACE INTO answer VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+answerRows: SELECT item, at, zone, outcome, done FROM answer WHERE outcome >= 0 ORDER BY at, id;
+answersOfItem: SELECT state FROM answer WHERE item = ? AND outcome >= 0 ORDER BY at, id;
+deleteAnswers: DELETE FROM answer WHERE item = :id OR lecture = :id;
+setTime: INSERT OR REPLACE INTO study_time VALUES (?, ?, ?, ?, ?);
+times: SELECT lecture, from_at, to_at, zone FROM study_time;
+goal: SELECT state FROM study_goal;
+setGoal: INSERT OR REPLACE INTO study_goal VALUES (?, ?);
+deleteGoal: DELETE FROM study_goal WHERE id = ?;

@@ -3,6 +3,7 @@ package app.notetaking.application
 import app.notetaking.domain.model.Id
 import app.notetaking.domain.model.NodeState
 import app.notetaking.domain.model.NodeType
+import app.notetaking.domain.model.PromptOf
 
 /** All folders, lectures, notes and files, ready for the screens. Never changes; every commit makes a new one. */
 class Library(nodes: Collection<NodeState>) {
@@ -32,10 +33,24 @@ class Library(nodes: Collection<NodeState>) {
     /** The prompt that applies here: its own, or the closest one above it (ORG-4). */
     fun promptFor(n: NodeState): NodeState? = path(n).lastOrNull { it.prompt != null }
 
+    /** Where the prompt for [use] comes from, each on its own. Without one for more questions, the one for the quiz counts (PROMPT-1). */
+    fun quizPromptFor(n: NodeState, use: Int): NodeState? = (if (use == PromptOf.MORE) path(n).lastOrNull { it.morePrompt != null } else null) ?: path(n).lastOrNull { it.quizPrompt != null }
+
+    /** The closest marked folder above a lecture (SUB-2). */
+    fun subjectOf(lecture: NodeState): NodeState? = path(lecture).lastOrNull { it.isSubject }
+    val subjects: List<NodeState> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { it.isSubject && !isBinned(it) }.sortedWith(BY_NAME) }
+
+    /** The queue of a subject. A lecture that came from another subject has no place yet and is at the end (Q2). */
+    fun queue(subject: Id): List<NodeState> = lecturesOf(subject).filter { it.isQueued }.sortedWith(compareBy<NodeState, String?>(nullsLast()) { it.placeIn(subject) }.thenBy { it.queueSet?.value?.atMs ?: 0 }.thenBy { it.id })
+    private val lecturesBySubject: Map<Id, List<NodeState>> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { it.type == NodeType.Lecture && !isBinned(it) }.mapNotNull { l -> subjectOf(l)?.let { it.id to l } }.groupBy({ it.first }, { it.second }).mapValues { (_, l) -> l.sortedWith(BY_NAME) } }
+    fun lecturesOf(subject: Id): List<NodeState> = lecturesBySubject[subject].orEmpty()
+
     /** Everything that was deleted by itself. Things inside a deleted folder are listed with it. */
     val bin: List<NodeState> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { it.isBinned }.sortedByDescending { it.bin!!.value.atMs } }
 
     companion object {
+        /** Only a place that was given in this queue counts. */
+        fun NodeState.placeIn(subject: Id) = placeSet?.value?.takeIf { it.subject == subject }?.order
         private val NodeState.place get() = if (type == NodeType.Folder) order else null
         private val PLACED = Comparator<NodeState> { a, b ->
             val x = a.place; val y = b.place

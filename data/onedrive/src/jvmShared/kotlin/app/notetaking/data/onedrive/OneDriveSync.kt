@@ -445,11 +445,13 @@ class OneDriveSync(
     // ---- what was new
 
     private inner class Collected(val place: Id?) {
+        /** Questions and answers belong to a lecture. They are no changes in a note. */
+        private fun Op.isInNote() = note.isNotEmpty() && kind !in Change.STUDY_KINDS
         private val ops = ArrayList<Op>(); private val marked = HashSet<Id>(); private val back = ArrayList<String>()
         var unsent = Ranges.EMPTY
 
         /** A point in the history before anything is added to a note (MERGE-8). */
-        suspend fun before(new: List<Op>) { val library = store.library.value; for (n in new.mapNotNullTo(HashSet()) { it.note.ifEmpty { null } }) if (library.all.containsKey(n) && marked.add(n)) store.addHistory(n, HistoryPoint.Reason.BeforeSync) }
+        suspend fun before(new: List<Op>) { val library = store.library.value; for (n in new.filter { it.isInNote() }.mapTo(HashSet()) { it.note }) if (library.all.containsKey(n) && marked.add(n)) store.addHistory(n, HistoryPoint.Reason.BeforeSync) }
         fun merged(c: app.notetaking.domain.merge.Changes) { ops += c.ops.filter { it.id.device != store.device }; back += c.revivals.map { it.name } }
 
         suspend fun report(state: SyncState, byUser: Boolean): SyncResult {
@@ -458,7 +460,7 @@ class OneDriveSync(
             val here = if (scopeNotes == null) ops else ops.filter { it.note in scopeNotes || it.target in scopeNotes }
             val texts = here.filter { it.change is Change.TextSet && it.note.isNotEmpty() }.groupBy({ it.page }, { it.target })
             val conflicts = texts.flatMap { (page, ids) -> store.objects(page).filter { it.id in ids && it.isShown && it.text.sorted.size > 1 }.map { it.id } }
-            if (!byUser) ops.filter { it.note.isNotEmpty() && library.all.containsKey(it.note) }.groupBy { it.note }.mapValues { (_, l) -> l.distinctBy { it.group }.size }.let { if (it.isNotEmpty()) notices.tryEmit(SyncNotice.Added(it, device)) }
+            if (!byUser) ops.filter { it.isInNote() && library.all.containsKey(it.note) }.groupBy { it.note }.mapValues { (_, l) -> l.distinctBy { it.group }.size }.let { if (it.isNotEmpty()) notices.tryEmit(SyncNotice.Added(it, device)) }
             for (o in ops) if ((o.change as? Change.Bin)?.let { it.binned && !it.quiet } == true && o.note.isEmpty()) {
                 val n = library.all[o.target] ?: continue; val inside = (listOf(n) + library.inside(n)).map { it.id }.toSet()
                 val working = unsent.pairs().any { (a, b) -> store.ownOps(a, (b - a + 1).coerceAtMost(5000).toInt()).any { it.note in inside } }

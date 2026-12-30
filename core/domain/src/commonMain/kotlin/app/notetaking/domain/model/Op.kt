@@ -188,6 +188,10 @@ sealed interface Change {
             Kind(10, PageCreate::class, PageCreate.serializer()), Kind(11, PageOrder::class, PageOrder.serializer()), Kind(12, PageKind::class, PageKind.serializer()), Kind(13, PageRect::class, PageRect.serializer()),
             Kind(20, ObjectAdd::class, ObjectAdd.serializer()), Kind(21, ObjectDelete::class, ObjectDelete.serializer()), Kind(22, ObjectRestore::class, ObjectRestore.serializer()),
             Kind(23, ObjectErase::class, ObjectErase.serializer()), Kind(24, ObjectMove::class, ObjectMove.serializer()), Kind(25, ObjectShape::class, ObjectShape.serializer()), Kind(26, TextSet::class, TextSet.serializer()),
+            Kind(9, SubjectMark::class, SubjectMark.serializer()), Kind(14, SubjectLimit::class, SubjectLimit.serializer()), Kind(15, PromptOf::class, PromptOf.serializer()),
+            Kind(16, QueueIn::class, QueueIn.serializer()), Kind(17, QueuePlace::class, QueuePlace.serializer()), Kind(18, QueueStart::class, QueueStart.serializer()), Kind(19, DeckReset::class, DeckReset.serializer()), Kind(27, SourceKey::class, SourceKey.serializer()),
+            Kind(30, ItemCreate::class, ItemCreate.serializer()), Kind(31, ItemBin::class, ItemBin.serializer()), Kind(32, ImportCreate::class, ImportCreate.serializer()), Kind(33, ImportBin::class, ImportBin.serializer()),
+            Kind(34, AnswerAdd::class, AnswerAdd.serializer()), Kind(35, AnswerUpdate::class, AnswerUpdate.serializer()), Kind(36, StudyTime::class, StudyTime.serializer()), Kind(37, StudyGoal::class, StudyGoal.serializer()),
         )
         private val byNumber = KINDS.associateBy { it.number }
         private val byType = KINDS.associateBy { it.type }
@@ -196,9 +200,13 @@ sealed interface Change {
         fun encode(c: Change) = byType.getValue(c::class).encode(c)
         fun decode(kind: Int, payload: ByteArray): Change? = byNumber[kind]?.let { ProtoBuf.decodeFromByteArray(it.serializer, payload) }
         val TREE_KINDS = setOf(1, 3)
+        /** What belongs to questions, answers and time, not to a folder, lecture or page. */
+        val STUDY_KINDS = 30..37
+        /** Not work that would bring back a lecture that was deleted for good elsewhere (BIN-5): its place in the queue, answers and such, but new questions are. */
+        val QUIET_KINDS = setOf(16, 17, 18, 19, 27) + STUDY_KINDS - 30
         val KNOWN: Set<Int> = byNumber.keys
         /** Kinds that came after version 0.11. An older version keeps such operations without understanding them, so they are looked at again after an update. */
-        val LATER = setOf(8)
+        val LATER = setOf(8, 9, 14, 15, 16, 17, 18, 19, 27) + STUDY_KINDS
     }
 }
 

@@ -8,6 +8,10 @@ import app.notetaking.domain.merge.Changes
 import app.notetaking.domain.merge.Moved
 import app.notetaking.domain.merge.Reducer
 import app.notetaking.domain.model.*
+import app.notetaking.domain.study.Outcome
+import app.notetaking.domain.study.PastAnswer
+import app.notetaking.domain.study.StudyItem
+import app.notetaking.domain.study.StudyPiece
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -173,10 +177,27 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
 
     /** Kept up to date after the first question, because decoding every stroke takes a while. */
     private var files: HashMap<String, FileRef>? = null
-    private fun HashMap<String, FileRef>.note(c: Change?) { when (c) { is Change.NodeCreate -> { c.file?.let { put(it.hash, it) }; c.objects.forEach { o -> o.image?.let { put(it.file.hash, it.file) } } }; is Change.ObjectAdd -> c.content.image?.let { put(it.file.hash, it.file) }; else -> {} } }
+    private fun HashMap<String, FileRef>.note(c: Change?) { when (c) { is Change.NodeCreate -> { c.file?.let { put(it.hash, it) }; c.objects.forEach { o -> o.image?.let { put(it.file.hash, it.file) } } }; is Change.ObjectAdd -> c.content.image?.let { put(it.file.hash, it.file) }; is ItemCreate -> c.pictures.values.forEach { put(it.hash, it) }; else -> {} } }
     override suspend fun usedFiles(): Map<String, FileRef> = withContext(writing) {
         (files ?: HashMap<String, FileRef>().also { m -> for (r in db.notesQueries.fileOps().executeAsList()) m.note(Change.decode(r.kind.toInt(), r.payload)); files = m }).toMap()
     }
+
+    // ---- Study
+
+    override suspend fun study(): StudyData = withContext(reading) {
+        val batches = reads.batches().executeAsList().map(SqlTables::importOf)
+        val gone = batches.filter { it.isBinned }.mapTo(HashSet()) { it.id }; val back = batches.filter { !it.isBinned && it.bin != null }.associate { it.id to it.bin!!.value.atMs }
+        val items = reads.itemRows { id, lecture, batch, type, topic, place, made, binned, at -> StudyItem(id, lecture, Deck.of(type.toInt()), type.toInt(), topic, made, maxOf(made, if (binned) 0 else at, back[batch] ?: 0), !binned && batch !in gone, place.toInt()) }.executeAsList()
+        val answers = HashMap<Id, ArrayList<PastAnswer>>(); val outcomes = Outcome.entries.associateBy { it.code }
+        reads.answerRows { item, at, zone, outcome, done -> answers.getOrPut(item) { ArrayList(4) } += PastAnswer(at, zone.toInt(), outcomes.getValue(outcome.toInt()), done) }.executeAsList()
+        StudyData(items, answers, reads.times { lecture, from, to, zone -> StudyPiece(lecture, from, to, zone.toInt()) }.executeAsList(), reads.goal().executeAsOneOrNull()?.let(SqlTables::goalOf)?.value?.minutes ?: StudyGoal.DEFAULT)
+    }
+    override suspend fun items(lecture: Id) = withContext(reading) { reads.itemsOfLecture(lecture).executeAsList().map(SqlTables::itemOf) }
+    override suspend fun item(id: Id) = withContext(reading) { reads.item(id).executeAsOneOrNull()?.let(SqlTables::itemOf)?.takeIf { it.exists } }
+    override suspend fun answers(item: Id) = withContext(reading) { reads.answersOfItem(item).executeAsList().map(SqlTables::answerOf) }
+    override suspend fun imports() = withContext(reading) { reads.batches().executeAsList().map(SqlTables::importOf).filter { it.exists } }
+    override suspend fun binnedItems() = withContext(reading) { reads.binnedItems().executeAsList().map(SqlTables::itemOf) }
+
     override suspend fun purges() = withContext(reading) { reads.purges { d, s -> OpId(d, s) }.executeAsList() }
 
     /** A quick look at the structure of the file. Returns what is wrong, or null. */

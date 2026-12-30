@@ -24,6 +24,7 @@ class Services(
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
+    val study = app.notetaking.application.study.Study(store, files, nowMs, ::zoneMinutes)
 }
 
 /** A note with a tab, together with its pages on the screen. Undo lives here, so it survives switching tabs (INK-9). */
@@ -116,7 +117,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         run("Changes from the other device could not be shown.", "merging into an open note") {
             store.commits.collect { c ->
                 for (p in c.changes.ops.mapNotNullTo(HashSet()) { it.page.ifEmpty { null } }) previews.changed(p)
-                for (t in tabs.values) t.note.merged(c); if (ready && c.changes.pages.isNotEmpty()) refreshBin() }
+                for (t in tabs.values) t.note.merged(c); if (ready && (c.changes.pages.isNotEmpty() || c.changes.study)) refreshBin() }
         }
     }
 
@@ -197,7 +198,9 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         toasts.show("“${n.name}” is in the bin", "Undo") { restore(n.id, n.name) }
     }
     fun restore(id: Id, name: String) = run("The item could not be restored.", "restoring") { if (library.all[id] == null) return@run toasts.show("“$name” was already deleted permanently"); s.organizer.restore(id); toasts.show("“$name” restored on both devices") }
-    fun restore(item: BinItem) = run("The page could not be restored.", "restoring") {
+    fun restore(item: BinItem) = run("The item could not be restored.", "restoring") {
+        item.item?.let { s.study.restore(it); refreshBin(); return@run toasts.show("The question was restored on both devices") }
+        item.import?.let { s.study.restoreImport(it.id); refreshBin(); return@run toasts.show("The import was restored on both devices") }
         val p = item.page ?: return@run Unit.also { restore(item.id, item.node!!.name) }
         s.organizer.restorePage(p); refreshBin(); toasts.show("“Page ${item.pageNumber}” restored on both devices")
     }

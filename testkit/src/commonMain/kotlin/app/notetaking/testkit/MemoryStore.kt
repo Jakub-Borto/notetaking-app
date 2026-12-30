@@ -4,6 +4,9 @@ import app.notetaking.application.*
 import app.notetaking.domain.merge.Changes
 import app.notetaking.domain.merge.MemoryTables
 import app.notetaking.domain.model.*
+import app.notetaking.domain.study.PastAnswer
+import app.notetaking.domain.study.StudyItem
+import app.notetaking.domain.study.StudyPiece
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -39,7 +42,20 @@ class MemoryStore(val d: SimDevice) : Store {
     override suspend fun noteOps(note: Id, other: Seen) = t.log.values.filter { it.note == note && it.id !in other }
     override suspend fun noteOpsAt(note: Id, at: Seen) = t.log.values.filter { it.note == note && it.id in at }
     override suspend fun allOps(fromRow: Long, limit: Int): Pair<List<Op>, Long> { val l = t.log.values.drop(fromRow.toInt()).take(limit); return l to fromRow + l.size }
-    override suspend fun usedFiles() = t.log.values.mapNotNull { o -> when (val c = o.change) { is Change.NodeCreate -> c.file; is Change.ObjectAdd -> c.content.image?.file; else -> null } }.associateBy { it.hash }
+    override suspend fun usedFiles() = t.log.values.mapNotNull { o -> when (val c = o.change) { is Change.NodeCreate -> c.file; is Change.ObjectAdd -> c.content.image?.file; else -> null } }.plus(t.log.values.flatMap { (it.change as? ItemCreate)?.pictures?.values.orEmpty() }).associateBy { it.hash }
+    override suspend fun study(): StudyData {
+        val gone = t.imports.values.filter { it.isBinned }.map { it.id }.toSet(); val back = t.imports.values.filter { !it.isBinned && it.bin != null }.associate { it.id to it.bin!!.value.atMs }
+        return StudyData(
+            t.items.values.filter { it.exists }.map { i -> val c = i.made!!.value; StudyItem(i.id, i.lecture, i.deck, c.type, c.topic, c.atMs, maxOf(c.atMs, if (i.isBinned) 0 else i.bin?.value?.atMs ?: 0, back[c.import] ?: 0), !i.isBinned && c.import !in gone, c.place) },
+            t.answers.values.filter { it.exists }.sortedWith(compareBy({ it.made!!.value.atMs }, { it.id })).groupBy({ it.item }) { PastAnswer(it.made!!.value.atMs, it.made!!.value.zone, it.outcome, it.isDone) },
+            t.times.values.map { StudyPiece(it.lecture, it.fromMs, it.toMs, it.zone) }, t.goal()?.value?.minutes ?: StudyGoal.DEFAULT,
+        )
+    }
+    override suspend fun items(lecture: Id) = t.items.values.filter { it.lecture == lecture && it.exists }.sortedWith(compareBy({ it.made!!.value.atMs }, { it.made!!.value.import }, { it.made!!.value.place }))
+    override suspend fun item(id: Id) = t.items[id]?.takeIf { it.exists }
+    override suspend fun answers(item: Id) = t.answers.values.filter { it.item == item && it.exists }.sortedBy { it.made!!.value.atMs }
+    override suspend fun imports() = t.imports.values.filter { it.exists }
+    override suspend fun binnedItems() = t.items.values.filter { it.exists && it.isBinned }
     override suspend fun purges() = t.log.values.filter { it.change is Change.Purge }.map { it.id }
 
     override suspend fun addHistory(note: Id, reason: HistoryPoint.Reason, seen: Seen) { points += HistoryPoint(points.size.toLong(), note, 0, reason, seen) }

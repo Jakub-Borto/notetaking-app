@@ -35,7 +35,20 @@ A new session continues from here. Read CLAUDE.md first.
 
 Quizzes, flashcards and the Study module are built on the branch `study` only, following [docs/STUDY.md](docs/STUDY.md). It is not merged into `main` until the user says so. Small fixes of the normal app go to `main` first and then into `study`.
 
-**State on 2026-12-30:** step 0. The plan, the design (`prototype/study/`) and the test files (`testdata/study/`) are added. Plan and app were compared, and the user got one message with all differences, questions and proposals. No app code yet. **Next:** write the answers into STUDY.md with the date, then step 1.
+**State on 2026-12-31:** step 0 is done, all answers are in STUDY.md. Step 1 (foundation) is built, without screens:
+
+- `domain/study`: learning rules (`Learning`), what counts as right (`Checking`), today, progress and queue (`StudyBook`). `domain/model/StudyChange.kt`: the operations. Decision 10 explains the data.
+- `application/study`: reading and checking question files (`QuestionReader`, `SourceMap`), everything that changes something (`Study`). `ZipReader` in `data:files` unpacks them.
+- Database format 2 with a migration. `scripts/try_migration.py` opens a filled database of 0.15.3 in the tablet app.
+- Tests: `LearningRulesTest`, `QuestionFileTest`, `StudyStoreTest`, and Study is part of the random histories in `MergeTest`.
+
+**Formula test (MATH-2):** both libraries were tried on the laptop and on the emulator, also in airplane mode. Pictures: `builds/study-formulas/` (not in the repository). RaTeX is recommended: matrices, spaces and formulas in a sentence look right, and it names what it cannot draw. Compose LaTeX sets matrices too tight. RaTeX brings a native file of about 3 MB per device type, so step 2 must check that it leaves nothing outside the app's folder on Windows (INST-1). Not tried on the real tablet.
+
+**Waiting for the user:** which library, and whether the tablet shows "Up to date" (then no old text notes exist there either, MATH-6). Only then remove `Formula.kt` and the text notes, but keep lists and tables of `Markdown.kt`. **Next:** step 2 (lecture).
+
+**Found on the way, also in 0.15.3 (its own commit, not yet on `main`):** on the tablet, Android deleted a damaged database by itself, so the app started empty instead of repairing it from the backup (SAVE-5). And no copy was made before the format of the database changes. Both are fixed and tried on the emulator (`scripts/try_damage.py`, `scripts/try_migration.py`). The user decides whether the fix goes into the normal app before Study.
+
+**Before the release with Study:** store an example database with `WRITE_FORMAT=3` (OldFormatsTest), and remind the user to update both devices before the first import (D19).
 
 ## Real notes
 

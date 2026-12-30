@@ -83,7 +83,9 @@ class Organizer(private val store: Store, private val nowMs: () -> Long) {
 }
 
 /** One line in the bin. */
-class BinItem(val id: Id, val node: NodeState?, val page: PageState?, val pageNumber: Int, val daysLeft: Int)
+class BinItem(val id: Id, val node: NodeState?, val page: PageState?, val pageNumber: Int, val daysLeft: Int, /** A deleted question or flashcard. */ val item: ItemState? = null, /** An import that was taken back, with everything in it. */ val import: ImportState? = null) {
+    val lecture get() = item?.lecture ?: import?.lecture
+}
 
 /**
  * Knows how long things have been in the bin, and deletes them for good after 30 days (BIN-3).
@@ -103,11 +105,14 @@ class BinKeeper(private val store: Store, private val prefs: Prefs, private val 
     suspend fun items(): List<BinItem> {
         val library = store.library.value; val nodes = library.bin
         val pages = store.binnedPages().filter { p -> library.all[p.note] != null }
-        val since = since(nodes.associate { it.id to HybridClock.ms(it.bin!!.stamp.time) } + pages.associate { it.id to HybridClock.ms(it.bin!!.stamp.time) })
+        // Questions of a lecture that is in the bin itself are listed with it.
+        val imports = store.imports().filter { it.isBinned && library[it.lecture] != null }; val gone = imports.mapTo(HashSet()) { it.id }
+        val items = store.binnedItems().filter { library[it.lecture] != null && it.made!!.value.import !in gone }
+        val since = since(nodes.associate { it.id to HybridClock.ms(it.bin!!.stamp.time) } + pages.associate { it.id to HybridClock.ms(it.bin!!.stamp.time) } + imports.associate { it.id to HybridClock.ms(it.bin!!.stamp.time) } + items.associate { it.id to HybridClock.ms(it.bin!!.stamp.time) })
         fun left(id: Id) = (DAYS - (nowMs() - since.getValue(id)) / DAY_MS).toInt().coerceIn(0, DAYS)
         return (nodes.map { BinItem(it.id, it, null, 0, left(it.id)) to it.bin!!.value.atMs } + pages.map { p ->
             BinItem(p.id, null, p, store.pages(p.note).count { it.isShown && PageState.PAGE_ORDER.compare(it, p) < 0 } + 1, left(p.id)) to p.bin!!.value.atMs
-        }).sortedByDescending { it.second }.map { it.first }
+        } + imports.map { BinItem(it.id, null, null, 0, left(it.id), import = it) to it.bin!!.value.atMs } + items.map { BinItem(it.id, null, null, 0, left(it.id), item = it) to it.bin!!.value.atMs }).sortedByDescending { it.second }.map { it.first }
     }
 
     /**
@@ -136,7 +141,9 @@ class BinKeeper(private val store: Store, private val prefs: Prefs, private val 
         if (old.isEmpty()) return 0
         val seen = store.seen; val library = store.library.value
         val drafts = old.flatMap { i ->
-            if (i.page != null) listOf(pageDraft(i.page, Change.Purge(seen))) else (listOf(i.node!!) + library.inside(i.node)).map { nodeDraft(it.id, Change.Purge(seen)) }
+            if (i.page != null) listOf(pageDraft(i.page, Change.Purge(seen))) else if (i.item != null) listOf(nodeDraft(i.id, Change.Purge(seen)))
+            else if (i.import != null) (listOf(i.id) + store.items(i.import.lecture).filter { it.made!!.value.import == i.id }.map { it.id }).map { nodeDraft(it, Change.Purge(seen)) }
+            else (listOf(i.node!!) + library.inside(i.node)).map { nodeDraft(it.id, Change.Purge(seen)) }
         }.distinctBy { it.target }
         store.commit(drafts)
         return old.size

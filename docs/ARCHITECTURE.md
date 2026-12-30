@@ -65,6 +65,8 @@ A test fails the build when a dependency points the wrong way.
 - At start, run a quick integrity check in the background. If the database is damaged, keep the damaged file, restore from the newest good backup, reapply what can be read, and open the error pop-up.
 - Files are written to a temporary name, flushed, renamed, and only then referenced.
 
+Study (quizzes, flashcards, queue) uses the same log. See decision 10 and `docs/STUDY.md`.
+
 ## Merging
 
 Rules are pure functions in `domain`. Applying the same operations in any order, any number of times, gives the same result.

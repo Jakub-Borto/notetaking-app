@@ -288,7 +288,7 @@ fun BinScreen(m: AppModel) = Column {
     }
 }
 
-private fun nameOf(i: BinItem) = i.node?.name ?: "Page ${i.pageNumber}"
+private fun nameOf(i: BinItem) = i.node?.name ?: i.item?.made?.value?.content?.question?.lineSequence()?.firstOrNull { it.isNotBlank() && !it.startsWith("![") }?.trim() ?: i.import?.made?.value?.name ?: if (i.item != null) "Question" else "Page ${i.pageNumber}"
 
 /** Asks once, because nothing brings it back (BIN-7). [items]: exactly what goes, also when more comes into the bin meanwhile. */
 fun deleteForGoodDialog(m: AppModel, items: List<BinItem>): Unit = m.show { close ->
@@ -301,6 +301,8 @@ fun deleteForGoodDialog(m: AppModel, items: List<BinItem>): Unit = m.show { clos
 /** "Lecture from Algorithms, 2 notes" */
 private fun binText(library: Library, i: BinItem): String {
     if (i.page != null) return "Page from ${library.all[i.page!!.note]?.name}"
+    i.item?.let { return (if (it.deck == Deck.Cards) "Flashcard from " else "Question from ") + library.all[it.lecture]?.name }
+    i.import?.let { return "Import from ${library.all[it.lecture]?.name}, ${plural(it.made!!.value.items, "item")}" }
     val n = i.node!!; val kind = when (n.type) { NodeType.AiNote -> "AI note"; NodeType.Pdf -> "PDF"; else -> n.type.name }
     val notes = library.inside(n).count { it.type == NodeType.Note }
     return kind + (library.parentOf(n)?.let { " from ${it.name}" } ?: "") + if (notes > 0) ", ${plural(notes, "note")}" else ""

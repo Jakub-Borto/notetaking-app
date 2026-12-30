@@ -22,7 +22,7 @@ kotlin {
             implementation(libs.sqlite.jdbc)
         }
         androidMain.dependencies { implementation(libs.sqldelight.android) }
-        jvmTest.dependencies { implementation(project(":testkit")) }
+        jvmTest.dependencies { implementation(project(":testkit")); implementation(project(":data:files")) }
     }
 }
 

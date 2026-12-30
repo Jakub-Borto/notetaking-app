@@ -54,8 +54,15 @@ class SimDevice(val name: String, val clock: () -> Long, val t: Tables = MemoryT
     fun picture(): String = buildString {
         for (n in nodes().sortedBy { it.id }) {
             appendLine("${n.id} ${n.type} '${n.name}' in ${n.parent} ${n.color} prompt=${n.prompt} binned=${n.isBinned} texts=${n.text.sorted.map { it.value.text }}${n.order?.let { " place=$it" }.orEmpty()}")
+            n.studyDrafts().takeIf { it.isNotEmpty() }?.let { l -> appendLine("  study " + l.map { it.change.toString() }.sorted()) }
             if (n.type == NodeType.Note) for (p in t.pagesOf(n.id).filter { it.exists }.sortedWith(PageState.PAGE_ORDER)) appendLine(page(p))
         }
+    }
+
+    /** Questions, answers, time and the goal, as text. The database is compared with it, too. */
+    fun studyPicture(): String {
+        val m = t as MemoryTables
+        return studyPicture(m.items.values, m.imports.values, m.answers.values, m.times.values, m.goal()?.value)
     }
 
     fun page(p: PageState) = buildString {
@@ -68,3 +75,8 @@ class SimDevice(val name: String, val clock: () -> Long, val t: Tables = MemoryT
     /** Exactly what is visible in one note, for undo. */
     fun notePicture(note: Id) = pages(note).joinToString("\n") { page(it) }
 }
+
+fun studyPicture(items: Collection<ItemState>, imports: Collection<ImportState>, answers: Collection<AnswerState>, times: Collection<StudyTime>, goal: StudyGoal?): String = (
+    items.filter { it.exists }.map { "item ${it.id} in ${it.lecture} ${it.made!!.value} binned=${it.isBinned}" } + imports.filter { it.exists }.map { "import ${it.id} in ${it.lecture} ${it.made!!.value} binned=${it.isBinned}" } +
+        answers.filter { it.exists }.map { "answer ${it.id} to ${it.item} ${it.made!!.value} ${it.grade?.value} ${it.scoreSet?.value} ${it.outcome} ${it.isDone}" } + times.map { "time $it" }
+    ).sorted().joinToString("\n") + "\ngoal $goal"

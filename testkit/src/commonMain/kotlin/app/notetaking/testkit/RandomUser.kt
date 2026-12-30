@@ -7,6 +7,7 @@ import app.notetaking.domain.geometry.IntRect
 import app.notetaking.domain.ink.InkCodec
 import app.notetaking.domain.ink.InkCut
 import app.notetaking.domain.ink.InkPoints
+import app.notetaking.domain.merge.MemoryTables
 import app.notetaking.domain.model.*
 import app.notetaking.domain.shape.ShapeLibrary
 import kotlin.math.cos
@@ -30,7 +31,8 @@ class RandomUser(private val d: SimDevice, private val rnd: Random) {
 
     fun outside() {
         val nodes = d.nodes(); val folders = nodes.filter { it.type == NodeType.Folder }
-        when (rnd.nextInt(16)) {
+        when (rnd.nextInt(20)) {
+            in 16..19 -> study()
             0, 1 -> d.act(nodeDraft(d.newId(), Change.NodeCreate(NodeType.Folder, folders.any1()?.id, word(), "blue")))
             2 -> d.act(nodeDraft(d.newId(), Change.NodeCreate(NodeType.Lecture, folders.any1()?.id, word())))
             3, 4 -> { val id = d.newId(); d.act(nodeDraft(id, Change.NodeCreate(NodeType.Note, nodes.filter { it.type != NodeType.Note }.any1()?.id, word())), Draft(id, "p$id", "p$id", if (rnd.nextInt(5) == 0) Change.PageCreate("i", PageType.Custom, Edits.BOARD) else Change.PageCreate("i", PageType.A4, Edits.firstRect(PageType.A4)))) }
@@ -43,6 +45,27 @@ class RandomUser(private val d: SimDevice, private val rnd: Random) {
             13 -> purge()
             14 -> folders.any1()?.let { f -> val beside = folders.filter { it.parent == f.parent }.mapNotNull { it.order }.sorted(); val i = rnd.nextInt(beside.size + 1); val a = beside.getOrNull(i - 1); val b = beside.getOrNull(i); if (a == null || b == null || a < b) d.act(nodeDraft(f.id, Change.NodeOrder(f.parent, Order.between(a, b, d.name)))) }
             else -> inside()
+        }
+    }
+
+    /** What a user can do in Study. */
+    private fun study() {
+        val nodes = d.nodes(); val m = d.t as? MemoryTables ?: return; val now = d.clock(); val lecture = nodes.filter { it.type == NodeType.Lecture }.any1()
+        val items = m.items.values.filter { it.exists }; val item = items.any1(); fun about(i: ItemState, c: StudyChange) = d.act(Draft(i.lecture, "", i.id, c))
+        when (rnd.nextInt(16)) {
+            0 -> nodes.filter { it.type == NodeType.Folder }.any1()?.let { d.act(nodeDraft(it.id, if (rnd.nextInt(3) > 0) SubjectMark(rnd.nextInt(4) > 0) else SubjectLimit(rnd.nextInt(100)))) }
+            1 -> nodes.any1()?.let { d.act(nodeDraft(it.id, PromptOf(rnd.nextInt(1, 3), if (rnd.nextInt(3) > 0) word() else null))) }
+            2 -> lecture?.let { d.act(nodeDraft(it.id, QueueIn(rnd.nextInt(3) > 0, now, rnd.nextBoolean())), nodeDraft(it.id, QueuePlace(nodes.any1()!!.id, word()))) }
+            3 -> lecture?.let { d.act(nodeDraft(it.id, QueueStart(now))) }
+            4 -> lecture?.let { l -> val old = l.resets.values.toList().any1()?.value; d.act(nodeDraft(l.id, if (old != null && rnd.nextBoolean()) old.copy(undone = true) else DeckReset(d.newId(), rnd.nextInt(2), now))) }
+            5 -> lecture?.let { d.act(nodeDraft(it.id, SourceKey("slides-${rnd.nextInt(3)}", listOf(KeyPart(word(), 0, rnd.nextInt(1, 9)))))) }
+            6, 7 -> lecture?.let { l -> val id = d.newId(); d.act(listOf(Draft(l.id, "", id, ImportCreate(word(), now, 2))) + List(2) { k -> Draft(l.id, "", d.newId(), ItemCreate(id, rnd.nextInt(1, 8), word(), ItemContent(word(), word()), now, k, pictures = mapOf("img/a.png" to FileRef("pic${rnd.nextInt(5)}", 1, "png")))) }) }
+            8, 9, 10 -> item?.let { about(it, AnswerAdd(d.newId(), now, 60, rnd.nextInt(5), if (rnd.nextInt(4) == 0) rnd.nextInt(11) else -1, word())) }
+            11 -> m.answers.values.filter { it.exists }.any1()?.let { a -> d.act(Draft(a.lecture, "", a.item, when (rnd.nextInt(3)) { 0 -> AnswerUpdate(a.id, Grade(rnd.nextInt(11), model = word())); 1 -> AnswerUpdate(a.id, score = rnd.nextInt(11)); else -> AnswerUpdate(a.id, waits = true) })) }
+            12 -> item?.let { about(it, ItemBin(rnd.nextInt(3) > 0, now)) }
+            13 -> m.imports.values.filter { it.exists }.any1()?.let { d.act(Draft(it.lecture, "", it.id, ImportBin(rnd.nextInt(3) > 0, now))) }
+            14 -> if (!d.seen.hasGaps) items.filter { it.isBinned }.any1()?.let { d.act(nodeDraft(it.id, Change.Purge(d.seen))) }
+            else -> if (rnd.nextBoolean()) d.act(nodeDraft(d.newId(), StudyTime(lecture?.id ?: "gone", now, now + rnd.nextLong(100_000), 60))) else d.act(nodeDraft(StudyGoal.TARGET, StudyGoal(rnd.nextInt(1, 48) * 5)))
         }
     }
 

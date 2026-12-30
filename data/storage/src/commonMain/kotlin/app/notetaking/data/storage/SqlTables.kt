@@ -48,6 +48,16 @@ internal class SqlTables(private val db: NotesDb) : Tables {
     override fun put(s: NodeState) { q.setNode(s.id, proto.encodeToByteArray(NodeState.serializer(), s)) }
     override fun put(s: PageState) { q.setPage(s.id, s.note, s.exists && s.isBinned, proto.encodeToByteArray(PageState.serializer(), s)) }
     override fun put(s: ObjectState) { q.setObject(s.id, s.page, s.isShown, s.added?.op?.device, s.added?.op?.seq, proto.encodeToByteArray(ObjectState.serializer(), s)) }
+    override fun item(id: Id) = q.item(id).executeAsOneOrNull()?.let(::itemOf)
+    override fun import(id: Id) = q.batch(id).executeAsOneOrNull()?.let(::importOf)
+    override fun answer(id: Id) = q.answer(id).executeAsOneOrNull()?.let(::answerOf)
+    // Type 0: only something about it has arrived, the question itself not yet.
+    override fun put(s: ItemState) { val c = s.made?.value; q.setItem(s.id, s.lecture, c?.import.orEmpty(), (c?.type ?: 0).toLong(), c?.topic.orEmpty(), (c?.place ?: 0).toLong(), c?.atMs ?: 0, s.isBinned, s.bin?.value?.atMs ?: 0, proto.encodeToByteArray(ItemState.serializer(), s)) }
+    override fun put(s: ImportState) { q.setBatch(s.id, s.lecture, s.isBinned, s.bin?.value?.atMs ?: 0, proto.encodeToByteArray(ImportState.serializer(), s)) }
+    override fun put(s: AnswerState) { val c = s.made?.value; q.setAnswer(s.id, s.item, s.lecture, c?.atMs ?: 0, (c?.zone ?: 0).toLong(), if (c == null) -1 else s.outcome.code.toLong(), c != null && s.isDone, proto.encodeToByteArray(AnswerState.serializer(), s)) }
+    override fun putTime(id: Id, t: StudyTime) { q.setTime(id, t.lecture, t.fromMs, t.toMs, t.zone.toLong()) }
+    override fun goal() = q.goal().executeAsOneOrNull()?.let(::goalOf)
+    override fun put(goal: Latest<StudyGoal>) { q.setGoal(StudyGoal.TARGET, proto.encodeToByteArray(GOAL, goal)) }
     override fun nodes() = q.nodes().executeAsList().map { proto.decodeFromByteArray(NodeState.serializer(), it) }
     override fun pagesOf(note: Id) = q.pagesOf(note).executeAsList().map(::pageOf)
     override fun objectsOn(page: Id) = q.objectsOn(page) { state, payload -> objectOf(state, payload) }.executeAsList()
@@ -61,7 +71,7 @@ internal class SqlTables(private val db: NotesDb) : Tables {
         if (target.isEmpty()) return
         // Also pages that are only known from what is on them, because they have not arrived yet.
         for (p in (q.pagesOf(target).executeAsList().map(::pageOf).map { it.id } + target + ops.map { it.page }.filter { it.isNotEmpty() }).toSet()) { q.deleteObjects(p); q.deletePage(p) }
-        q.deleteNode(target); q.deleteHistory(target)
+        q.deleteNode(target); q.deleteHistory(target); q.deleteItems(target); q.deleteBatches(target); q.deleteAnswers(target)
     }
 
     /** Gives the operations of one device to another name, as [m] says, and builds what they had changed again. */
@@ -78,13 +88,18 @@ internal class SqlTables(private val db: NotesDb) : Tables {
         for (h in q.allHistory().executeAsList()) { val s = proto.decodeFromByteArray(Seen.serializer(), h.seen); val n = m.seen(s); if (n !== s) q.setHistory(proto.encodeToByteArray(Seen.serializer(), n), h.id) }
         val times = targets.associateWith { node(it)?.changed ?: 0 }
         val again = targets.flatMap { t -> q.opsOnTarget(t).executeAsList().map { it.toOp() }.filter { it.change !is Change.Purge } }
-        for (t in targets) { q.deleteNode(t); q.deletePage(t); q.deleteObject(t) }
+        for (t in targets) { q.deleteNode(t); q.deletePage(t); q.deleteObject(t); q.deleteItem(t); q.deleteBatch(t); q.deleteAnswersOf(t); q.deleteGoal(t) }
         rebuild(again)
         // "Recent notes" also counts what happened inside.
         for ((id, time) in times) node(id)?.let { if (time > it.changed) put(it.copy(changed = time)) }
     }
 
     companion object {
+        fun itemOf(b: ByteArray) = proto.decodeFromByteArray(ItemState.serializer(), b)
+        fun importOf(b: ByteArray) = proto.decodeFromByteArray(ImportState.serializer(), b)
+        fun answerOf(b: ByteArray) = proto.decodeFromByteArray(AnswerState.serializer(), b)
+        private val GOAL = Latest.serializer(StudyGoal.serializer())
+        fun goalOf(b: ByteArray) = proto.decodeFromByteArray(GOAL, b)
         fun pageOf(state: ByteArray) = proto.decodeFromByteArray(PageState.serializer(), state)
         fun objectOf(state: ByteArray, payload: ByteArray?): ObjectState {
             val s = proto.decodeFromByteArray(ObjectState.serializer(), state)

@@ -2,6 +2,9 @@ package app.notetaking.application
 
 import app.notetaking.domain.merge.Changes
 import app.notetaking.domain.model.*
+import app.notetaking.domain.study.PastAnswer
+import app.notetaking.domain.study.StudyItem
+import app.notetaking.domain.study.StudyPiece
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -72,9 +75,23 @@ interface Store {
     suspend fun mergeSnapshot(ops: List<Op>, seen: Seen?): Changes
     /** Files that any operation still refers to. */
     suspend fun usedFiles(): Map<String, FileRef>
+    // ---- Study
+    /** Everything the numbers in Study are calculated from, without the contents of questions. */
+    suspend fun study(): StudyData
+    /** Questions and flashcards of a lecture with their contents, also those in the bin, in the order they were added. */
+    suspend fun items(lecture: Id): List<ItemState>
+    suspend fun item(id: Id): ItemState?
+    suspend fun answers(item: Id): List<AnswerState>
+    suspend fun imports(): List<ImportState>
+    /** Deleted by themselves, not with their import. */
+    suspend fun binnedItems(): List<ItemState>
+
     /** Everything that was ever deleted for good. A snapshot from before one of these still has the deleted content. */
     suspend fun purges(): List<OpId>
 }
+
+/** [answers]: by item, in the order of their time. */
+class StudyData(val items: List<StudyItem>, val answers: Map<Id, List<PastAnswer>>, val pieces: List<StudyPiece>, val goal: Int)
 
 suspend fun Store.commit(drafts: List<Draft>): List<Op> = prepare(drafts).also { if (it.isNotEmpty()) write(it) }
 

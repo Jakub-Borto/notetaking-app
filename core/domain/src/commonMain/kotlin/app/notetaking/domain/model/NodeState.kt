@@ -43,6 +43,19 @@ data class NodeState(
     /** The newest change to it or, for a note, inside it. */
     @ProtoNumber(9) val changed: Long = 0,
     @ProtoNumber(10) val orderSet: Latest<Change.NodeOrder>? = null,
+    // ---- Study. Of a folder:
+    @ProtoNumber(11) val subjectSet: Latest<SubjectMark>? = null,
+    @ProtoNumber(12) val limitSet: Latest<SubjectLimit>? = null,
+    // Of a folder or lecture:
+    @ProtoNumber(13) val quizPromptSet: Latest<PromptOf>? = null,
+    @ProtoNumber(14) val morePromptSet: Latest<PromptOf>? = null,
+    // Of a lecture:
+    @ProtoNumber(15) val queueSet: Latest<QueueIn>? = null,
+    @ProtoNumber(16) val placeSet: Latest<QueuePlace>? = null,
+    @ProtoNumber(17) val startSet: Latest<QueueStart>? = null,
+    @ProtoNumber(18) val resets: Map<Id, Latest<DeckReset>> = emptyMap(),
+    /** Every meaning that a key ever had. More than one: both devices gave it away without knowing of each other. */
+    @ProtoNumber(19) val keys: Set<SourceKey> = emptySet(),
 ) {
     val exists get() = made != null
     val isBinned get() = bin?.value?.binned == true
@@ -53,6 +66,14 @@ data class NodeState(
     val file get() = made?.value?.file
     /** Null: not placed by hand, so its name decides. */
     val order get() = orderSet?.value?.takeIf { it.parent == parent }?.order
+
+    val isSubject get() = type == NodeType.Folder && subjectSet?.value?.on == true
+    val limit get() = limitSet?.value?.percent ?: DEFAULT_LIMIT
+    val quizPrompt get() = quizPromptSet?.value?.prompt
+    val morePrompt get() = morePromptSet?.value?.prompt
+    val isQueued get() = queueSet?.value?.on == true
+    /** When a deck was reset, without what was undone. */
+    fun resetTimes(deck: Deck): List<Long> = resets.values.map { it.value }.filter { !it.undone && it.deck == deck.ordinal }.map { it.atMs }.sorted()
 
     /** Gives the same result in any order and any number of times. */
     fun apply(op: Op): NodeState {
@@ -69,10 +90,23 @@ data class NodeState(
             is Change.TextSet -> copy(text = text.apply(op.id, c.text, s, c.replaces))
             is Change.Bin -> copy(bin = newer(bin, c, s))
             is Change.NodeOrder -> copy(orderSet = newer(orderSet, c, s))
+            is SubjectMark -> copy(subjectSet = newer(subjectSet, c, s))
+            is SubjectLimit -> copy(limitSet = newer(limitSet, c, s))
+            is PromptOf -> c.copy(prompt = c.prompt?.ifBlank { null }).let { p -> when (p.use) { PromptOf.QUIZ -> copy(quizPromptSet = newer(quizPromptSet, p, s)); PromptOf.MORE -> copy(morePromptSet = newer(morePromptSet, p, s)); else -> this } }
+            is QueueIn -> copy(queueSet = newer(queueSet, c, s))
+            is QueuePlace -> copy(placeSet = newer(placeSet, c, s))
+            is QueueStart -> copy(startSet = newer(startSet, c, s))
+            is DeckReset -> copy(resets = resets + (c.id to newer(resets[c.id], c, s)))
+            is SourceKey -> copy(keys = keys + c)
             else -> this
         }
         return if (op.time > next.changed) next.copy(changed = op.time) else next
     }
+
+    /** What Study knows about it, for bringing it back after it was deleted for good. */
+    fun studyDrafts(): List<Draft> = (listOfNotNull(subjectSet?.value, limitSet?.value, quizPromptSet?.value, morePromptSet?.value, queueSet?.value, placeSet?.value, startSet?.value) + resets.values.map { it.value } + keys).map { nodeDraft(id, it) }
+
+    companion object { const val DEFAULT_LIMIT = 80 }
 }
 
 object Tree {

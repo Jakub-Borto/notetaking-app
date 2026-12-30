@@ -34,6 +34,6 @@ class Moved(val from: String, kept: Ranges, val to: String) {
         is Change.TextSet -> c.copy(replaces = c.replaces.map(::id))
         is Change.PageRect -> seen(c.seen).let { if (it === c.seen) c else c.copy(seen = it) }
         is Change.Purge -> seen(c.seen).let { if (it === c.seen) c else c.copy(seen = it) }
-        is Change.NodeCreate, is Change.NodeName, is Change.NodeOrder, is Change.NodeMove, is Change.NodeColor, is Change.NodePrompt, is Change.Bin, is Change.PageCreate, is Change.PageOrder, is Change.PageKind, is Change.ObjectErase -> c
+        is Change.NodeCreate, is Change.NodeName, is Change.NodeOrder, is Change.NodeMove, is Change.NodeColor, is Change.NodePrompt, is Change.Bin, is Change.PageCreate, is Change.PageOrder, is Change.PageKind, is Change.ObjectErase, is StudyChange -> c
     }
 }

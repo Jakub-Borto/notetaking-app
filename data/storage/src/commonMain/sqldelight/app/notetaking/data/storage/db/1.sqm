@@ -1,0 +1,17 @@
+import kotlin.Boolean;
+
+-- Study. The columns are what the numbers are calculated from, so that contents are only read when they are shown.
+CREATE TABLE item (
+  id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, batch TEXT NOT NULL, type INTEGER NOT NULL, topic TEXT NOT NULL, place INTEGER NOT NULL,
+  made INTEGER NOT NULL, binned INTEGER AS Boolean NOT NULL, binned_at INTEGER NOT NULL, state BLOB NOT NULL
+);
+CREATE INDEX item_lecture ON item(lecture);
+CREATE TABLE item_batch (id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, binned INTEGER AS Boolean NOT NULL, binned_at INTEGER NOT NULL, state BLOB NOT NULL);
+CREATE TABLE answer (
+  id TEXT NOT NULL PRIMARY KEY, item TEXT NOT NULL, lecture TEXT NOT NULL, at INTEGER NOT NULL, zone INTEGER NOT NULL,
+  outcome INTEGER NOT NULL, done INTEGER AS Boolean NOT NULL, state BLOB NOT NULL
+);
+CREATE INDEX answer_item ON answer(item);
+CREATE INDEX answer_lecture ON answer(lecture);
+CREATE TABLE study_time (id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, from_at INTEGER NOT NULL, to_at INTEGER NOT NULL, zone INTEGER NOT NULL);
+CREATE TABLE study_goal (id TEXT NOT NULL PRIMARY KEY, state BLOB NOT NULL);

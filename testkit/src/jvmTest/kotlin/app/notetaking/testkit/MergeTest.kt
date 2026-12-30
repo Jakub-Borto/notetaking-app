@@ -33,7 +33,7 @@ fun exchangeAll(devices: List<SimDevice>, rnd: Random) {
 
 class MergeTest {
     private fun assertSame(devices: List<SimDevice>) = devices.zipWithNext { a, b ->
-        val x = a.picture().lines(); val y = b.picture().lines()
+        val x = a.picture().lines() + a.studyPicture().lines(); val y = b.picture().lines() + b.studyPicture().lines()
         if (x != y) { val i = (0..maxOf(x.size, y.size)).first { x.getOrNull(it) != y.getOrNull(it) }; fail("${a.name} and ${b.name} differ in line $i:\n${x.getOrNull(i)}\n${y.getOrNull(i)}") }
     }
 

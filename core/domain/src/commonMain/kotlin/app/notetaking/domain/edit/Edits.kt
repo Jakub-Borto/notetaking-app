@@ -146,6 +146,7 @@ object Edits {
             add(nodeDraft(node.id, made.copy(parent = node.parent, name = node.name, color = node.color, prompt = node.prompt, text = null)))
             node.text.sorted.firstOrNull()?.let { add(nodeDraft(node.id, Change.TextSet(it.value, node.text.versions.keys.toList()))) }
             node.order?.let { add(nodeDraft(node.id, Change.NodeOrder(node.parent, it))) }
+            addAll(node.studyDrafts())
             add(nodeDraft(node.id, Change.Bin(true, atMs)))
         }
         for ((p, objects) in pages) {

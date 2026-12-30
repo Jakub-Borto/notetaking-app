@@ -14,6 +14,15 @@ interface Tables {
     fun put(s: NodeState)
     fun put(s: PageState)
     fun put(s: ObjectState)
+    fun item(id: Id): ItemState?
+    fun import(id: Id): ImportState?
+    fun answer(id: Id): AnswerState?
+    fun put(s: ItemState)
+    fun put(s: ImportState)
+    fun put(s: AnswerState)
+    fun putTime(id: Id, t: StudyTime)
+    fun goal(): Latest<StudyGoal>?
+    fun put(goal: Latest<StudyGoal>)
     fun nodes(): List<NodeState>
     fun pagesOf(note: Id): List<PageState>
     fun objectsOn(page: Id): List<ObjectState>
@@ -24,7 +33,7 @@ interface Tables {
     fun putVoided(target: Id, seen: Seen)
     /** Everything in the log that belongs to a node, note or page, except purges. */
     fun opsIn(target: Id): List<Op>
-    /** Removes operations from the log (they still count as received) and the states of everything in [target]. */
+    /** Removes operations from the log (they still count as received) and the states of everything in [target], also its questions and their answers. */
     fun drop(target: Id, ops: List<Op>)
 }
 
@@ -37,7 +46,9 @@ class Changes {
     val pages = LinkedHashSet<Id>()
     val objects = LinkedHashSet<Id>()
     val revivals = ArrayList<Revival>()
-    val notes: Set<Id> get() = ops.mapNotNullTo(LinkedHashSet()) { it.note.ifEmpty { null } }
+    /** Questions, answers, study time or the goal. Lectures and folders are in [nodes]. */
+    var study = false
+    val notes: Set<Id> get() = ops.mapNotNullTo(LinkedHashSet()) { o -> o.note.ifEmpty { null }.takeIf { o.kind !in Change.STUDY_KINDS } }
 }
 
 /**
@@ -73,10 +84,11 @@ class Reducer(private val t: Tables, private val device: String, private val now
         // Many operations often belong to one object, so states are written once at the end.
         val nodes = HashMap<Id, NodeState>(); val pages = HashMap<Id, PageState>(); val objects = HashMap<Id, ObjectState>()
         fun node(id: Id) = nodes[id] ?: t.node(id) ?: NodeState(id)
-        var tree = false
+        var tree = false; val study = ArrayList<Op>()
         for (op in ops) {
             when {
                 op.change == null -> {}
+                op.kind in Change.STUDY_KINDS -> { study += op; continue }
                 op.page.isEmpty() -> { nodes[op.target] = node(op.target).apply(op); if (op.kind in Change.TREE_KINDS) tree = true }
                 op.page == op.target -> pages[op.target] = (pages[op.target] ?: t.page(op.target) ?: PageState(op.target)).apply(op)
                 else -> objects[op.target] = (objects[op.target] ?: t.obj(op.target) ?: ObjectState(op.target)).apply(op)
@@ -84,7 +96,7 @@ class Reducer(private val t: Tables, private val device: String, private val now
             // "Recent notes" follows the newest change inside a note.
             if (op.note.isNotEmpty()) node(op.note).let { if (op.time > it.changed) nodes[op.note] = it.copy(changed = op.time) }
         }
-        nodes.values.forEach(t::put); pages.values.forEach(t::put)
+        nodes.values.forEach(t::put); pages.values.forEach(t::put); if (study.isNotEmpty()) { study(study); done.study = true }
         // A page can grow because of writing the other device had not seen, and shrink again when that is moved or erased.
         val rects = pages.keys.toMutableSet()
         for (o in objects.values) if (o.page !in rects) t.page(o.page)?.let { p -> if (p.isUnseen(o) || t.obj(o.id)?.let(p::isUnseen) == true) rects += o.page }
@@ -94,6 +106,20 @@ class Reducer(private val t: Tables, private val device: String, private val now
         done.nodes += nodes.keys; done.pages += pages.keys; done.objects += objects.keys
     }
 
+    private fun study(ops: List<Op>) {
+        val items = HashMap<Id, ItemState>(); val imports = HashMap<Id, ImportState>(); val answers = HashMap<Id, AnswerState>()
+        for (op in ops) when (val c = op.change) {
+            is ItemCreate, is ItemBin -> items[op.target] = (items[op.target] ?: t.item(op.target) ?: ItemState(op.target, op.note)).apply(op)
+            is ImportCreate, is ImportBin -> imports[op.target] = (imports[op.target] ?: t.import(op.target) ?: ImportState(op.target, op.note)).apply(op)
+            is AnswerAdd -> answers[c.id] = (answers[c.id] ?: t.answer(c.id) ?: AnswerState(c.id, op.target, op.note)).apply(op)
+            is AnswerUpdate -> answers[c.answer] = (answers[c.answer] ?: t.answer(c.answer) ?: AnswerState(c.answer, op.target, op.note)).apply(op)
+            is StudyTime -> t.putTime(op.target, c)
+            is StudyGoal -> t.put(newer(t.goal(), c, op.stamp))
+            else -> {}
+        }
+        items.values.forEach(t::put); imports.values.forEach(t::put); answers.values.forEach(t::put)
+    }
+
     private fun replayTree(done: Changes) {
         for ((id, parent) in Tree.parents(t.treeOps())) t.node(id)?.let { if (it.parent != parent) { t.put(it.copy(parent = parent)); done.nodes += id } }
     }
@@ -101,12 +127,13 @@ class Reducer(private val t: Tables, private val device: String, private val now
     private fun purge(purges: List<Op>, done: Changes) {
         // What this device would need to bring something back, collected before anything is removed.
         val before = LinkedHashMap<Id, () -> List<Draft>>()
-        val names = HashMap<Id, String>()
+        val names = HashMap<Id, String>(); val questions = HashSet<Id>()
         for (op in purges) {
             val target = op.target
             t.putVoided(target, (t.voided(target) ?: Seen()).union((op.change as Change.Purge).seen))
             if (target in before) continue
             val node = t.node(target)?.takeIf { it.exists }
+            if (t.item(target) != null || t.import(target) != null) questions += target
             val pages = (if (op.page.isEmpty()) t.pagesOf(target) else listOfNotNull(t.page(target))).filter { it.exists }.map { it to t.objectsOn(it.id) }
             names[target] = node?.name ?: pages.firstOrNull()?.let { t.node(it.first.note)?.name } ?: ""
             before[target] = { Edits.revive(node, pages, nowMs()) }
@@ -116,11 +143,12 @@ class Reducer(private val t: Tables, private val device: String, private val now
             val all = t.opsIn(target)
             val void = all.filter(::isVoid)
             if (void.isEmpty()) continue
-            t.drop(target, void)
+            t.drop(target, void); if (void.any { it.kind in Change.STUDY_KINDS }) done.study = true
             val rest = all.filterNot(::isVoid)
             build(rest, done)
             // Only the author brings it back, so that it does not happen twice.
-            if (rest.any { mine(it.id) }) again += target
+            // A question stays deleted, and only new questions bring back a lecture, not a new answer (DATA-3).
+            if (target !in questions && rest.any { mine(it.id) && it.kind !in Change.QUIET_KINDS }) again += target
             done.nodes += target; done.pages += target
         }
         replayTree(done)
@@ -138,6 +166,7 @@ class MemoryTables : Tables {
     val log = LinkedHashMap<OpId, Op>()
     private val nodes = LinkedHashMap<Id, NodeState>(); private val pages = LinkedHashMap<Id, PageState>(); private val objects = LinkedHashMap<Id, ObjectState>()
     private val onPage = HashMap<Id, LinkedHashSet<Id>>()
+    val items = LinkedHashMap<Id, ItemState>(); val imports = LinkedHashMap<Id, ImportState>(); val answers = LinkedHashMap<Id, AnswerState>(); val times = LinkedHashMap<Id, StudyTime>(); private var goal: Latest<StudyGoal>? = null
     private val received = HashMap<String, Ranges>()
     private val void = HashMap<Id, Seen>()
     val seen get() = Seen(received.toMap())
@@ -155,6 +184,15 @@ class MemoryTables : Tables {
     override fun put(s: NodeState) { nodes[s.id] = s }
     override fun put(s: PageState) { pages[s.id] = s }
     override fun put(s: ObjectState) { objects[s.id] = s; onPage.getOrPut(s.page) { LinkedHashSet() } += s.id }
+    override fun item(id: Id) = items[id]
+    override fun import(id: Id) = imports[id]
+    override fun answer(id: Id) = answers[id]
+    override fun put(s: ItemState) { items[s.id] = s }
+    override fun put(s: ImportState) { imports[s.id] = s }
+    override fun put(s: AnswerState) { answers[s.id] = s }
+    override fun putTime(id: Id, t: StudyTime) { times[id] = t }
+    override fun goal() = goal
+    override fun put(goal: Latest<StudyGoal>) { this.goal = goal }
     override fun nodes() = nodes.values.toList()
     override fun pagesOf(note: Id) = pages.values.filter { it.note == note }
     override fun objectsOn(page: Id) = onPage[page].orEmpty().mapNotNull { objects[it] }
@@ -169,5 +207,6 @@ class MemoryTables : Tables {
         val gone = (pages.values.filter { it.id == target || it.note == target }.map { it.id } + target + ops.map { it.page }.filter { it.isNotEmpty() }).toSet()
         for (p in gone) { onPage.remove(p)?.forEach(objects::remove); pages.remove(p) }
         nodes.remove(target)
+        items.values.removeAll { it.id == target || it.lecture == target }; imports.values.removeAll { it.id == target || it.lecture == target }; answers.values.removeAll { it.item == target || it.lecture == target }
     }
 }

@@ -210,5 +210,15 @@ class OpenNote(val id: Id, private val store: Store, private val scope: Coroutin
         override fun putVoided(target: Id, seen: Seen) = Unit
         override fun opsIn(target: Id) = emptyList<Op>()
         override fun drop(target: Id, ops: List<Op>) = Unit
+        // Questions never belong to a note.
+        override fun item(id: Id): ItemState? = null
+        override fun import(id: Id): ImportState? = null
+        override fun answer(id: Id): AnswerState? = null
+        override fun put(s: ItemState) = Unit
+        override fun put(s: ImportState) = Unit
+        override fun put(s: AnswerState) = Unit
+        override fun putTime(id: Id, t: StudyTime) = Unit
+        override fun goal(): Latest<StudyGoal>? = null
+        override fun put(goal: Latest<StudyGoal>) = Unit
     }
 }
