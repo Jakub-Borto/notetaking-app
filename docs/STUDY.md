@@ -1,6 +1,6 @@
 # Study: plan for quizzes, flashcards and the Study module
 
-Version 1, 30 December 2026. Written for app version 0.15.3.
+Version 2, 30 December 2026. Written for app version 0.15.3. The user's answers are written in, marked with the date. **All questions of step 0 are answered. Do not ask them again.**
 
 **What this adds:** the user makes questions from a lecture in the Claude chat, imports them, and the app decides each day what to repeat. The app shows everything offline. Only the grading of open answers uses the internet.
 
@@ -103,41 +103,53 @@ Technical questions such as libraries and class names are yours to decide. Write
 
 ## 2. Differences I already know
 
-These come from comparing the app description of version 0.15.3 with the design. Include them in your first message.
+All decided by the user on 2026-12-30. Numbers 1 to 12 are from the planning chat, 13 to 25 from comparing the plan with the code.
 
-| # | The app today | This plan | Recommendation |
+| # | Topic | Decision | Where |
 | --- | --- | --- | --- |
-| D1 | "The app never contacts an AI service and needs no key" | Open answers are graded by Haiku with a key | Change the rule: this is the only exception. Making questions stays in the chat |
-| D2 | Settings belong to each device and do not sync | The daily goal and the 80% limit must be the same on both devices | Show them in Settings, but store them as synced Study data |
-| D3 | Only one kind of prompt. Several kinds were put off until quizzes exist | A second prompt, only for quizzes | Add "Quiz prompt" with the same inheritance as the normal prompt |
-| D4 | A lecture takes any number of slide PDFs and AI notes | Early designs said only "slides, page 34" | Every link names the exact file and page (section 7) |
-| D5 | PDFs over 100 pages are split for Claude | A page number in a part is not the page number in the original | The app translates it back (FILE-6) |
-| D6 | Back always goes one level up | A quiz can start from Study or from a lecture | Treat a quiz like the recording player: a large window. Closing it returns to the screen below |
-| D7 | A lecture shows "Flashcards (later)" first, then "Quizzes (later)" | "Quiz" first, then "Flashcards" | Follow the plan |
-| D8 | Home starts with Recent | The Study card is above Recent | Follow the plan, but show the card only when at least one lecture is in Study |
-| D9 | Text in the app has no formulas | Calculus needs formulas in questions and cards | Decided: the app learns to draw LaTeX, only in Study (MATH-1) |
-| D10 | Old AI notes can be text instead of a PDF | Links need pages | Text notes are sent to Claude, but cannot be a source with a page |
-| D11 | Every unexpected error opens the large error window | A broken question file is a normal situation | Use the import window with the exact problem, not the error window |
-| D12 | Deleted things go to the bin for 30 days | An undone import would disappear | Decided: undone imports and deleted questions go to the bin (DEL-1) |
+| D1 | "The app never contacts an AI service" | One exception: Haiku grades open answers | GRADE-1 |
+| D2 | Settings do not sync | The daily goal and the 80% limit are synced Study data, shown in Settings | DATA-2 |
+| D3 | Only one kind of prompt | Three prompts, see Q1 | PROMPT-1 |
+| D4 | Many PDFs in a lecture | Every link names the exact file and page | FILE-6 |
+| D5 | Split PDFs | The app translates the pages back | FILE-6 |
+| D6 | Back goes one level up | A quiz is a large window. Closing it with X shows the screen below | PLACE-3 |
+| D7 | Order of the two boxes | Quiz, then Flashcards | |
+| D8 | Home starts with Recent | The Study card is above it, only when a lecture is in Study | |
+| D9 | Formulas | See 13 | MATH |
+| D10 | Text AI notes | No longer needed: text AI notes are removed, see 13 | MATH-6 |
+| D11 | Large error window | A broken question file uses the import window | IMP-4 |
+| D12 | Bin | Deleted questions and undone imports go to the bin | DEL-1 |
+| 13 | Formulas | A library. Test both, recommend one. Our own drawing goes away | MATH-2, MATH-6 |
+| 14 | Lists and tables in questions | Allowed | FILE-3 |
+| 15 | Blue buttons on the lecture page | Only "Get files for AI". Both "Start" have a border | section 12 |
+| 16 | Sync button in Study | "Sync all" and the normal status, as everywhere | PLACE-2 |
+| 17 | Small things in the pictures | As in the app: no "Home" in the path, the app's icons, "Press", full lecture names, all rows of Settings stay | section 11 |
+| 18 | Slide window | The whole PDF, scrolling, on top of the quiz | SRC-1 |
+| 19 | The other device has an old version | No code. The user updates both devices before importing. **Remind them in the chat with the first version that can import** | DATA-4 |
+| 20 | Unfinished open answers | The text is kept | GRADE-12 |
+| 21 | "Stop" | Always goes to Home | GOAL-5 |
+| 22 | `more.zip` named a missing picture | The strict rule stays, the test file was fixed | PIC-6 |
+| 23 | "No source found" | Only without any source | IMP-2 |
+| 24 | Today's percentage | Never goes down | TODAY-3 |
+| 25 | A wrong answer later on the same day | Always counts | LEARN-1 |
 
 ---
 
 ## 3. Questions for the user
 
-Ask these in the first message, unless the user has already answered them. Each has a recommendation.
+All answered by the user on 2026-12-30.
 
-**Q1. Where is the quiz prompt edited?**
-A) In the "Get files for quiz" window and in the "..." menu of folders and lectures, as "Add quiz prompt" or "Edit quiz prompt". B) In a second prompt bar on every folder and lecture.
-Recommendation: A, because the screens stay calm.
+| # | Question | Answer |
+| --- | --- | --- |
+| Q1 | Where are the prompts edited? | Three prompts in one window. See PROMPT-1 |
+| Q2 | A lecture moves to another subject, or the mark is removed | A moved lecture goes to the end of the new queue and keeps its progress. Removing the mark hides the subject and keeps everything. The same when a folder inside a subject is marked |
+| Q3 | Open answers by hand | No, keyboard only. Build and test nothing for handwriting |
+| Q4 | Practice of a lecture that is not in Study | Counts, for progress and for time |
+| Q5 | Own notes as a source | No, and not later. See SRC-5 |
+| Q6 | The new color `#5C78B8` | Yes |
+| Q7 | Where to test | In a separate test app with its own data and without OneDrive. See TEST-6 |
 
-**Q2. What happens to a queue if a lecture is moved to another subject, or the subject mark is removed?**
-Recommendation: a moved lecture goes to the end of the new subject's queue and keeps its progress. Removing the mark hides the subject from Study and keeps everything, so marking it again brings it back.
-
-**Q3. Should it be possible to write open answers by hand on the tablet?**
-Recommendation: only through the tablet's own handwriting keyboard, if it works in the app's text field. The app gets no handwriting recognition of its own.
-
-**Q4. Do practice answers from a lecture that is not in Study count?**
-Recommendation: yes, they count for known and learned, and the time counts for the goal. Progress belongs to the question, not to the queue.
+The 13 proposals are accepted, except P3 (comparing similar questions, IMP-3) and P6 (asking after a miss, LEARN-4).
 
 ---
 
@@ -155,7 +167,7 @@ Use exactly these words in the app and in the code's names.
 | Queue | The lectures that the user added to Study, in order, per subject |
 | Known | The last answer that counts was right |
 | Learned | Right on two different days in a row |
-| Study day | From 4:00 to 4:00 the next day **(proposal)** |
+| Study day | From 4:00 to 4:00 the next day |
 
 All items have the same weight. There is nothing like "important" or "extra".
 
@@ -165,7 +177,7 @@ All items have the same weight. There is nothing like "important" or "extra".
 
 **PLACE-1** There are two ways in. **From the lecture:** all its questions and cards, at any time. **From Study on Home:** only lectures in the queues and today's work. Other quizzes cannot be found from Study.
 
-**PLACE-2** Study uses the normal frame with sidebar and top bar. The path is *Home > Study > Calculus*. Back goes one level up.
+**PLACE-2** Study uses the normal frame with sidebar and top bar. The path is *Study > Calculus*, without "Home", as in the rest of the app. Back goes one level up. The top bar has the normal status and "Sync all". *(Decided 2026-12-30.)*
 
 **PLACE-3** A quiz or a deck fills the whole window, without the sidebar. An X at the top left closes it.
 
@@ -181,16 +193,39 @@ All items have the same weight. There is nothing like "important" or "extra".
 
 | Lecture | Text | Buttons |
 | --- | --- | --- |
-| No questions, not in Study | "No questions yet. Get the files, paste the prompt in the chat, then import the result." | Get files for quiz, Import questions, Add to Study |
+| No questions, not in Study | "No questions yet. Get the files, paste the prompt in the chat, then import the result." | Import questions, Add to Study |
 | Has questions, not in Study | "20 items. Not in Study." | Add to Study, More questions, Import questions |
 | In Study | "2nd in the Calculus queue. 95% known, 40% learned" | Open queue, More questions, Import questions |
 | Finished | "Learned. 100% known, 100% learned" | More questions, Import questions |
 
-**MAKE-2** "Get files for quiz" works like "Get files for AI" and uses the same code for preparing, splitting, combining, sharing and progress. Its window shows the quiz prompt that applies and lets the user choose My notes, Slides and AI notes, all on. Recordings are not offered, because the AI note already covers them.
+There is no separate "Get files for quiz". The blue "Get files for AI" does it, also in the queue. *(Decided 2026-12-30.)*
+
+**PROMPT-1** There are three prompts. *(Decided 2026-12-30.)*
+
+| Prompt | Used for |
+| --- | --- |
+| Notes | making AI notes. This is the prompt that exists today |
+| Quiz and flashcards | the first set of a lecture |
+| More questions | getting new ones later |
+
+- Each one is inherited from the folders **on its own**. A folder can have its own quiz prompt and still use the notes prompt from the folder above.
+- "Edit prompt" opens one window with all three.
+- Without a prompt for more questions, the app uses the one for quiz and flashcards. Without that, the first quiz prompt (MAKE-5).
+
+**MAKE-2** "Get files for AI" first asks which prompt the user wants, shows it, and then selects the files that fit. The user can still change the files. "More questions" opens the same window with that prompt already chosen, and adds the existing questions. *(Decided 2026-12-30.)*
+
+| Selected at first | Notes | Quiz and flashcards, more questions |
+| --- | --- | --- |
+| My notes | yes | yes |
+| Slides | yes | yes |
+| Recordings | yes | no |
+| AI notes | no | yes |
+
+It uses the same code as today for preparing, splitting, combining, sharing and progress.
 
 **MAKE-3** PDFs are always sent complete with their pictures, never as text only.
 
-**MAKE-4** What the app copies has two parts: the **quiz prompt**, which the user can edit, and the **fixed part**, which the app writes and the user cannot break. The window shows only the quiz prompt.
+**MAKE-4** What the app copies has two parts: the **quiz prompt**, which the user can edit, and the **fixed part**, which the app writes and the user cannot break. The window shows only the user's prompt. The user never has to write or see the file format or "only new questions, no repeats".
 
 **MAKE-5** The first quiz prompt, used until the user writes one:
 
@@ -213,6 +248,8 @@ Rules for the content:
 - Every question and every card needs at least one source page from the
   slides and one from the AI note. Mark the one page that helps most as "main".
   If there really is no such page, leave it out. Never invent a page.
+- If something is only in my own notes, and neither in the slides nor in the AI
+  note, leave "sources" empty and add "onlyInNotes": true.
 - "page" is the page of the PDF file, starting at 1, not a number printed on it.
 - If a drawing, diagram, graph or table helps, make one, or cut it out of the
   files. Save it as PNG in img and put it where it belongs, in the question,
@@ -222,6 +259,8 @@ Rules for the content:
   In JSON every backslash is written twice.
 - Wrong options must be believable. Do not repeat a question in other words.
 - For open questions, write a model answer and a list of points with scores.
+- Texts may use Markdown: bold, code, lists and tables.
+- Every picture that you name must be in the zip.
 - Check every answer again before you finish.
 
 Files:
@@ -239,11 +278,12 @@ pictures as PNG. Follow this format exactly:
 ```
 I already have the questions in existing-questions.json.
 Make only new ones and do not repeat them in other words.
-Return only the new ones.
+Return only the new ones. Pictures of old questions are not in the files, so do
+not name them.
 I often get these topics wrong, so make more about them: {topics}
 ```
 
-`{topics}` holds the topics with the lowest known percentage, at most five. Leave the line out if there are none. **(proposal)**
+`{topics}` holds the topics with the lowest known percentage, at most five. Leave the line out if there are none.
 
 **MAKE-8** After the files are ready, the list of next steps says: paste the prompt into Claude, add the files, download the zip, press "Import questions".
 
@@ -288,9 +328,11 @@ I often get these topics wrong, so make more about them: {topics}
 | `open` | `answer`, `points` with `text` and `score`, `context` with the related text for grading |
 | `card` | `front`, `back` instead of `question` |
 
-Every item has `id`, `type`, `topic` and `sources`. All except `card` have `question` and `explanation`.
+Every item has `id`, `type`, `topic` and `sources`. All except `card` have `question` and `explanation`. The explanation of an open question may be empty.
 
-**FILE-3** Texts may contain `**bold**`, `` `code` ``, code blocks with three backticks, line breaks, pictures (PIC-1) and formulas (MATH-1). Nothing else is interpreted. HTML is shown as plain text.
+`"onlyInNotes": true` says that the answer is only in the user's own notes (SRC-5). `sources` is empty then. *(Decided 2026-12-30.)*
+
+**FILE-3** Texts may contain Markdown as in the app today: bold, italic, code, code blocks, line breaks, lists and tables, and also pictures (PIC-1) and formulas (MATH-1). HTML is shown as plain text. Keep the code that draws lists and tables when the text notes are removed (MATH-6). *(Decided 2026-12-30.)*
 
 **FILE-4** All of this works in every text the user reads: question, options, steps, pairs, explanation, model answer, and the front and back of a card.
 
@@ -332,13 +374,15 @@ So Claude decides whether a picture belongs to the question, to one option or to
 
 **MATH-1** The app draws LaTeX in Study: `$formula$` inside a line and `$$formula$$` on its own line. The user decided this. Formulas use the text color and look sharp at every size. A long one can be scrolled sideways, it is never cut off.
 
-**MATH-2** Use an existing library, do not write one. Two candidates made for Compose Multiplatform on Android and desktop are https://github.com/huarangmeng/latex and https://github.com/darriousliu/RaTeX-CMP. Check license, maintenance, Windows, size and working without internet. In step 1, show the user a test picture from both devices with a fraction, a sum, an integral, a limit, a matrix, a formula inside a sentence and a very long one.
+**MATH-2** Use an existing library. Two candidates made for Compose Multiplatform on Android and desktop are https://github.com/huarangmeng/latex and https://github.com/darriousliu/RaTeX-CMP. Test both with difficult formulas on both devices: a fraction, a sum, an integral, a limit, a matrix, a formula inside a sentence and a very long one. Check license, maintenance, Windows, size and working without internet. Show the user the pictures and recommend the better one. *(Decided 2026-12-30.)*
 
 **MATH-3** If a formula cannot be drawn, show its LaTeX text and go on. Never crash and never show an empty place. The import lists formulas that cannot be drawn, so the user can ask Claude to fix them.
 
 **MATH-4** If no library is good enough, tell the user. The way out is that Claude makes pictures of the formulas, which already works with PIC-1.
 
 **MATH-5** Formulas are only for Study now. Text boxes in notes stay as they are.
+
+**MATH-6** The app's own formula drawing (`Formula.kt`) is removed, and so are AI notes that are text. AI notes are only PDFs. **Before removing anything**, check on both devices whether old text notes still exist, and show the user the list. *(Decided 2026-12-30.)* Checked on the laptop on 2026-12-30: 7 AI notes, all PDFs, none is text, also not in the bin. The tablet is still open.
 
 **FILE-5** The app gives every item its own permanent ID. IDs from the file are only used inside that file, so two files with "q1" never clash.
 
@@ -351,12 +395,11 @@ So Claude decides whether a picture belongs to the question, to one option or to
 **IMP-2** The app checks everything first and changes nothing until the user confirms. A window shows:
 
 - what is ready: "22 items are ready: 7 choice, 1 order, 1 match, 1 typed, 2 open, 10 flashcards, 4 pictures"
-- items without a page in the slides or in the AI note, with "Show". They can be imported and then say "No source found"
-- items that look almost like existing ones, with "Compare": keep the old one, the new one or both **(proposal)**
+- items without a page in the slides or in the AI note, with "Show". They can be imported. Do not list a kind of file that the lecture does not have. "No source found" appears only when an item has no source at all *(Decided 2026-12-30.)*
 - the sentence: "They join this lecture's quiz and flashcards. Your answers and progress stay as they are."
 - "Cancel" and "Add 22 items"
 
-**IMP-3** "Looks almost the same" compares the text without case, spaces and punctuation, and warns from about 85% similarity. It never removes anything by itself.
+**IMP-3** Similar questions are not looked for. All questions of a file are added, and the user deletes duplicates by hand. *(Decided 2026-12-30.)*
 
 **IMP-4** If the file is broken, nothing is imported. The window says "This file can't be imported. Nothing was changed." and lists every problem with the item's number and ID. "Copy error for Claude" copies the list with this first line: "The question file has these problems. Please fix them and give me the whole zip again." `testdata/study/broken.zip` must give exactly the three problems in `expected-import-errors.json`.
 
@@ -364,7 +407,7 @@ So Claude decides whether a picture belongs to the question, to one option or to
 
 **DEL-1** "Delete question" is in the "..." menu of a question, after answering and in the list of DEL-2. It shows "Question deleted" with "Undo" and goes to the bin for 30 days. Undone and removed imports go there too, as one entry. Its pictures go with it (PIC-9). Restoring brings back the pictures, the old answers and the progress. A deleted question does not count anywhere, and "More questions" tells Claude not to make it again.
 
-**DEL-2** "..." on a quiz or a deck has "Show all questions": a simple list with type, known and learned, where questions can be read and deleted. **(proposal)**
+**DEL-2** "..." on a quiz or a deck has "Show all questions": a simple list with type, known and learned, where questions can be read and deleted.
 
 **IMP-6** If the lecture had finished and left the queue, ask "Study the new ones?" with "Yes" and "Not now". Only the new items come back, because the others are learned.
 
@@ -376,7 +419,7 @@ So Claude decides whether a picture belongs to the question, to one option or to
 
 ## 8. The learning rules
 
-`testdata/study/learning-rules.json` contains 20 cases and the example below. All must pass. The planning chat checked them with a small program.
+`testdata/study/learning-rules.json` contains 21 cases and the example below. All must pass. The planning chat checked them with a small program. One case was changed and one added on 2026-12-30 (LEARN-1).
 
 **The idea:** right once can be luck. Right on two different days is learned.
 
@@ -387,18 +430,21 @@ So Claude decides whether a picture belongs to the question, to one option or to
 | Wrong, or card button 1 | Not known. The count starts over. Comes back at the end of this session and tomorrow |
 | Right, or card button 3, for the first time | Known. Comes back in 2 days |
 | Right again, when it was due | Learned |
-| Card button 2, "Hard" | Comes back tomorrow. Known and the count stay as they are **(proposal)** |
+| Card button 2, "Hard" | Comes back tomorrow. Known and the count stay as they are |
 | Card button 4, "Easy" | Known and learned at once |
 
 ### Exact rules
 
-**LEARN-1** For every item, only the **first answer of a study day** changes its state. Later answers on the same day are repeats. They finish today's work, but they do not make the item known, because the answer was just shown.
+**LEARN-1** For every item, the **first answer of a study day** changes its state, and **a wrong answer always does**. Other later answers on the same day are repeats. They finish today's work, but they do not make the item known, because the answer was just shown. *(Decided 2026-12-30.)*
+
+- Right first and wrong later on the same day: not known, not learned, the count starts over, due tomorrow.
+- Wrong first and right later on the same day: still not known.
 
 **LEARN-2** A right answer before the item is due does not count as the second one. Practicing on Tuesday what is due on Wednesday changes nothing. A wrong answer always counts.
 
 **LEARN-3** Days are counted from the real answer. Skipped days are harmless: the item waits, and being late is no disadvantage.
 
-**LEARN-4** A learned item stays learned until a wrong answer in later practice. Then it is due tomorrow. If its lecture has left the queue, ask once at the end of the session: "2 questions are not learned any more. Put Lecture 13 back in Study?" **(proposal)**
+**LEARN-4** A learned item stays learned until a wrong answer in later practice. Then it is due tomorrow. If its lecture has left the queue, nothing is asked: the item is just not known in its lecture, and the user can add the lecture to Study again. *(Decided 2026-12-30.)*
 
 **LEARN-5** What counts as right:
 
@@ -418,7 +464,7 @@ So Claude decides whether a picture belongs to the question, to one option or to
 ```
 for each answer after the last reset, in time order:
     day = study day of the answer
-    if day == day of the previous counted answer: skip
+    if day == day of the previous counted answer and it is not WRONG: skip
     WRONG: count = 0, learned = no, known = no, due = day + 1
     HARD:  if not learned: due = day + 1
     EASY:  learned = yes, known = yes
@@ -443,7 +489,7 @@ for each answer after the last reset, in time order:
 
 **SES-1** First everything that was due earlier or today, oldest first. Then new items, lecture by lecture in the order of the queue. Items inside the same group are shuffled.
 
-**SES-2** Options, pairs and steps are shuffled each time, except with `fixedOrder`. Steps never start in the right order. **(proposal)**
+**SES-2** Options, pairs and steps are shuffled each time, except with `fixedOrder`. Steps never start in the right order.
 
 **SES-3** A wrong item goes to the end of the session and repeats until it is right. After three misses on one day it leaves the session, counts as done for today and returns tomorrow.
 
@@ -463,6 +509,8 @@ for each answer after the last reset, in time order:
 
 **TODAY-3** Today's percentage is done items divided by the list. It never goes down during the day. If the user starts another lecture on a day that already has a list, its items are shown separately: "100% + 12 extra". What is left of them joins the next day's list.
 
+This is the same for everything that is added during the day: imports, items that were reset, and items or lectures that come back from the bin or into the queue. What was done stays done, also when the item is deleted, reset, answered wrong later, or gets a lower score. *(Decided 2026-12-30.)*
+
 **TODAY-4** The Study card on Home says how many quizzes and decks still have something today: "3 quizzes and 2 flashcard decks for today". Count one per subject and kind. When nothing is left: "All done for today".
 
 ### Goal
@@ -477,7 +525,7 @@ for each answer after the last reset, in time order:
 
 **GOAL-5** When the goal is reached, wait until the current item is finished, then show "Goal done: 30 minutes" once per study day. It says what is left per subject and shows the progress table. Buttons:
 
-- **Stop:** back to Home. The rest waits for tomorrow
+- **Stop:** always goes to Home, also when the quiz was started from a lecture. The rest waits for tomorrow. Closing a quiz with X shows the screen below (D6). *(Decided 2026-12-30.)*
 - **Pick a subject:** the Study page
 - **Continue Databases:** goes on in the subject studied last. The button names it. It never changes the subject by itself
 
@@ -485,7 +533,7 @@ If nothing is left, only show the table and "Done".
 
 **GOAL-6** If everything is finished before the goal, the goal counts as done: "All done for today, 18 minutes".
 
-**GOAL-7** When a subject is finished and others are not, ask: "Databases is done for today. Go on with Physics?" with "Stop", "Pick a subject" and "Go on with Physics". Suggest the subject with the lowest percentage today. **(proposal)**
+**GOAL-7** When a subject is finished and others are not, ask: "Databases is done for today. Go on with Physics?" with "Stop", "Pick a subject" and "Go on with Physics". Suggest the subject with the lowest percentage today.
 
 ### Progress
 
@@ -502,7 +550,7 @@ If nothing is left, only show the table and "Done".
 
 **PROG-2** The same numbers appear on three levels: all subjects, the lectures of one subject, and quiz and flashcards of one lecture. The lecture level leaves out the time.
 
-**PROG-3** The percentages of a subject cover all items of lectures that were started, including finished ones. Lectures that were not started show "Not started" and do not count. Lectures removed by hand do not count while they are removed. **(proposal)**
+**PROG-3** The percentages of a subject cover all items of lectures that were started, including finished ones. Lectures that were not started show "Not started" and do not count. Lectures removed by hand do not count while they are removed.
 
 **PROG-4** When a lecture starts, the subject's percentages drop because of unseen items. Mark it in the subject's row for that day: "85 to 64%, Lecture 4 added". The other lectures keep their own numbers.
 
@@ -526,7 +574,7 @@ If nothing is left, only show the table and "Done".
 
 **QUEUE-2** The queue is on the subject's page in Study. Each row has a handle, name, numbers, state, up, down and remove. Dragging follows the rules of the sidebar: at once on the laptop, after holding on the tablet.
 
-**QUEUE-3** States: Learning (started), Up next (the first one not started), Waiting (the others). A row without questions says "No questions yet" with "Get files for quiz".
+**QUEUE-3** States: Learning (started), Up next (the first one not started), Waiting (the others). A row without questions says "No questions yet" with "Get files for AI".
 
 **QUEUE-4** Removing shows "Removed. Progress is kept." with "Undo".
 
@@ -538,7 +586,7 @@ If nothing is left, only show the table and "Done".
 - "Ready for Lecture 4?" with "Later" and "Start Lecture 4"
 - "Later" is quiet until the next study day
 - If the goal is reached at the same moment, show the goal first, then this. Never two windows at once
-- If the next lecture has no questions, offer "Get files for quiz" instead of "Start"
+- If the next lecture has no questions, offer "Get files for AI" instead of "Start"
 
 **QUEUE-7** If two or more lectures wait although the limit is reached, the subject says "2 lectures waiting".
 
@@ -546,13 +594,15 @@ If nothing is left, only show the table and "Done".
 
 **QUEUE-9** A lecture leaves the queue when all its items are **learned**. 100% known is not enough. A message says "Lecture 13 is learned" with "Keep it". Its questions and progress stay in the lecture.
 
-**RESET-1** Every quiz and every deck has "Reset". It asks first, offers to include the other one, and says that questions and study time stay. All items become new. "Undo" brings everything back. If the lecture had left the queue, ask whether to add it again. **(proposal)**
+**RESET-1** Every quiz and every deck has "Reset". It asks first, offers to include the other one, and says that questions and study time stay. All items become new. "Undo" brings everything back. If the lecture had left the queue, ask whether to add it again.
 
 ---
 
 ## 11. Screens
 
 Open `prototype/study/index.html` in a browser and click through it. Pictures of every state are in `prototype/study/screens/`. **The numbers, names and slides in it are examples.** The frame around it (sidebar, top bar, status line, cards, dialogs) must come from the real app, not from the prototype. Pictures, formulas and "Delete question" are not in the prototype yet, so follow PIC, MATH and DEL.
+
+Where the pictures differ from the app, the app is right: its icons, "Press" instead of "Tap", full lecture names in tables, and all rows of Settings. "Get files for quiz" and "Compare" in the pictures no longer exist. *(Decided 2026-12-30.)*
 
 | Screen | Pictures | Important |
 | --- | --- | --- |
@@ -598,7 +648,12 @@ An empty Study explains in two lines how to start: mark a folder as a subject, t
 
 ### Sources
 
-**SRC-1** "Show slide 34" opens the page on top of the quiz, using the existing PDF viewer. Left and right, or swiping, show the pages around it. Buttons at the top switch to the other linked pages. Closing returns to the same question with nothing lost.
+**SRC-1** "Show slide 34" opens a simple viewer in a window on top of the quiz. *(Decided 2026-12-30.)*
+
+- It opens on the linked page. The user can scroll up and down through the **whole PDF**, with zoom, as in the normal viewer. Reuse that viewer if possible.
+- It shows the page, such as "Slide 36 of 42". After scrolling away, a button says "Back to slide 34".
+- Buttons for the other linked pages and the AI note stay at the top.
+- Nothing can be edited. Closing it returns to the same question with nothing lost.
 
 **SRC-2** The source buttons appear only after answering, and for cards only on the back. The main page comes first.
 
@@ -606,12 +661,27 @@ An empty Study explains in two lines how to start: mark a folder as a subject, t
 
 **SRC-4** If the PDF is in the bin, not on this device yet or was deleted, say so in its place. The quiz goes on.
 
+**SRC-5** Own notes are never a source, also not later. If an item is marked `onlyInNotes`, the app shows **"Only in your handwritten notes"** where the source buttons would be, instead of "No source found". *(Decided 2026-12-30.)*
+
 ### Flashcards
 
 - Press the card, or "Show answer", to turn it. A short turn or none, never a slow animation.
-- Four buttons: **1 Didn't know it, 2 Hard, 3 Knew it, 4 Easy**. Each shows when the card comes back, calculated from the real rules: "Tomorrow", "In 2 days" or "Learned". On a repeat on the same day, 2, 3 and 4 say "Tomorrow".
+- Four buttons: **1 Didn't know it, 2 Hard, 3 Knew it, 4 Easy**. Each shows when the card comes back, calculated from the real rules: "Tomorrow", "In 2 days" or "Learned". On a repeat on the same day after a miss, 2, 3 and 4 say "Tomorrow".
 
-### Keyboard on the laptop (proposal)
+**CARD-1** A "?" button next to the four buttons opens a small window. *(Decided 2026-12-30.)*
+
+| Button | Choose it when | What the app does |
+| --- | --- | --- |
+| **1 Didn't know it** | You couldn't say it, or it was wrong | Shows it again in this session and tomorrow. You start over |
+| **2 Hard** | You got it, but slowly, unsure, or a part was missing | Shows it again tomorrow. Counts as neither right nor wrong |
+| **3 Knew it** | You said it correctly without much trouble | First time: back in 2 days. Right again then or later: learned |
+| **4 Easy** | You knew it at once and would know it in the exam | Learned right away. It doesn't come back |
+
+> Say the answer in your head before you turn the card. Not sure between two? Take the lower one.
+
+The text must always match the real rules. Closing the window returns to the same card, on the same side.
+
+### Keyboard on the laptop
 
 | Key | Does |
 | --- | --- |
@@ -619,6 +689,7 @@ An empty Study explains in two lines how to start: mark a folder as a subject, t
 | Enter | check, then next |
 | Space | turn the card |
 | 1 to 4 | rate the card |
+| ? | explain the four buttons |
 | S | show the slide |
 | Escape | close the slide, then leave the quiz |
 
@@ -649,10 +720,10 @@ Always dark. Font, icons, corners and borders as in the app. Colors only from th
 | Wrong | `#FF9B9B` |
 | Subject | its folder color, only on the folder icon |
 
-`#5C78B8` is the only new color. Ask if the user is fine with it.
+`#5C78B8` is the only new color. The user is fine with it. *(Decided 2026-12-30.)*
 
 - **Never color alone.** Right and wrong always have words and a sign as well.
-- Only one blue button per screen or window.
+- Only one blue button per screen or window. On the lecture page this is "Get files for AI"; both "Start" buttons have a border. *(Decided 2026-12-30.)*
 - No confetti, streaks, points, sounds or praise. The messages are calm.
 - The user has seen this module in gray only. **After step 2, show the first real screens and wait for the answer before you style the rest.**
 
@@ -689,9 +760,11 @@ Always dark. Font, icons, corners and borders as in the app. Colors only from th
 
 **GRADE-8** While waiting: "Haiku is reading your answer..." with a turning sign. After 20 seconds, or without internet: "Saved. It will be graded when you're online." The user goes on. When the grade arrives, it counts for the day of the answer. A small line in Study says "2 answers were graded" and opens them.
 
-**GRADE-9** Without a key, an open question still works: the user sees the model answer and the points, and gives the score. A line says where a key can be added. **(proposal)**
+**GRADE-9** Without a key, an open question still works: the user sees the model answer and the points, and gives the score. A line says where a key can be added.
 
 **GRADE-10** Clear messages for a wrong key, no credit left and too many requests. Try again by itself only for temporary problems, a few times and with growing pauses. Never send the same answer twice after a successful grade.
+
+**GRADE-12** The text of an open answer that was not checked yet is kept on the device, as quickly as other typed text. It is there when the question comes again. *(Decided 2026-12-30.)*
 
 **GRADE-11** An answer costs about $0.0005 by estimate. Settings shows how many answers were graded this month and the cost calculated from the token numbers in the replies.
 
@@ -725,7 +798,7 @@ Always dark. Font, icons, corners and borders as in the app. Colors only from th
 | Reset on one, older answers from the other | the older answers stay cleared |
 | Removed import, new answers from the other | the items stay removed, nothing crashes |
 
-**DATA-4** A question file with its pictures syncs like other files. A quiz without its pictures yet works and says so in their place.
+**DATA-4** A question file with its pictures syncs like other files. A quiz without its pictures yet works and says so in their place. Version 0.15.3 removes files from OneDrive that it does not know, so both devices must be updated before the first import. No code for this. *(Decided 2026-12-30.)*
 
 **DATA-5** Nothing in Study needs the internet, except grading.
 
@@ -777,7 +850,7 @@ When to make updates for the tablet and the laptop is your decision.
 
 **TEST-5** Have the files ready in step 2, in `testdata/study/test-subject/`. Tell the user step by step how to add them. The user makes the folder and imports the files by hand, because that tests the real way. The test subject is never part of the finished app, and it can be deleted like any other folder.
 
-**TEST-6** Waiting for days makes testing slow. Give the user a way to try the learning rules quickly, only in test builds: a "Next day" button that moves the study day forward. It must not exist in the normal app, and it must not touch real notes or real progress. Ask how the user wants to separate test data from real data. **(proposal)**
+**TEST-6** Waiting for days makes testing slow. Give the user a way to try the learning rules quickly, only in test builds: a "Next day" button that moves the study day forward. It must not exist in the normal app, and it must not touch real notes or real progress. The user tests in the development app, which has its own name and data folder, and does not connect it to OneDrive. Answers from it do not move to the real app. *(Decided 2026-12-30.)*
 
 **Tests that matter most**
 
@@ -785,7 +858,7 @@ When to make updates for the tablet and the laptop is your decision.
 - An import never changes an answer (IMP-7)
 - Two devices offline, then synced in both orders, give exactly the same numbers
 - Midnight, 4:00, a changed time zone and the change to summer time
-- Closing the app in the middle of a question loses at most the answer that was not checked
+- Closing the app in the middle of a question loses nothing that was typed (GRADE-12)
 - Today's percentage never goes down
 - The key is in no log, error report, backup, export, OneDrive file or quick sync message
 

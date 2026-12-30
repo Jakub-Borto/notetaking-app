@@ -376,8 +376,30 @@
    ],
    "expected": {
     "state": "learning",
-    "known": true,
-    "due": "Wed",
+    "known": false,
+    "due": "Tue",
+    "inTodaysList": true
+   }
+  },
+  {
+   "name": "Right, then wrong on the same day",
+   "today": "Mon",
+   "answers": [
+    {
+     "day": "Mon",
+     "time": "10:00",
+     "result": "right"
+    },
+    {
+     "day": "Mon",
+     "time": "18:00",
+     "result": "wrong"
+    }
+   ],
+   "expected": {
+    "state": "learning",
+    "known": false,
+    "due": "Tue",
     "inTodaysList": false
    }
   },
