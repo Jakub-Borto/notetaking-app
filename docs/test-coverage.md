@@ -197,6 +197,12 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | SYNC-11 What was deleted or damaged in the OneDrive folder from outside is sent again by any … | ChaosTest: an old copy is noticed, also when its changes are gone from OneDrive<br>ChaosTest: an old copy is noticed, also when OneDrive was emptied<br>ChaosTest: an old copy that was never synced is noticed in another folder<br>ChaosTest: an old copy is noticed, also when its changes are damaged and its report is gone<br>ChaosTest: old copies, twins, an emptied or damaged OneDrive and lost devices lose nothing<br>SyncTest: damaged or deleted changes are never called up to date, and come back with the next sync of their device |
 | SYNC-12 Sending and getting show how far they are, in the status line, in the message of a … | GraphTest: an upload tells how far it is, also within a part and for smaller files<br>ProgressTest: sending many changes counts up, and a single stroke stays a short word<br>ProgressTest: pictures and recordings show how many and how many megabytes, in both directions<br>ProgressTest: tidying up in OneDrive is not silent either<br>ProgressUiTest: the status line, the message and the details show how far sending is<br>ProgressUiTest: closing in the middle of a large upload asks first, a small one does not |
 
+## SYNC3
+
+| Requirement | Tests |
+| --- | --- |
+| SYNC3-2 A device that is off for days or weeks does not slow down the others, and does not … | SyncTest: while a device is away, the others do not send a full copy with every sync<br>SyncTest: a device that is away for more than 14 days does not hold up tidying, and loses nothing<br>SyncTest: many small files are not kept for a device that is away, however much the others write |
+
 ## MERGE
 
 | Requirement | Tests |
@@ -246,7 +252,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | SET-1 OneDrive (connect, status, sign out), Keys and IDs, Paired devices, Pens and S Pen … | PdfScreenTest: a changed setting counts at once in an open note, also while the disk is busy<br>SyncUiTest: entering the client ID, connecting, and signing out |
 | SET-2 Keys and IDs: a field for the Microsoft application (client) ID, with "Test … | GraphTest: the client ID is checked, kept encrypted, and only its end is shown<br>SecretsTest: secrets are encrypted on the disk and can be read back<br>SecretsTest: only the last four characters are shown again<br>SyncUiTest: entering the client ID, connecting, and signing out<br>By hand: The real sign-in: HUMAN_TODO.md |
 | SET-3 Storage shows how much notes, slides and recordings use. | WelcomeTest: storage shows notes, slides, recordings and images |
-| SET-4 Drawing detail: Sharpest, Balanced (default), Fastest. | RequirementsTest: drawing detail simplifies only while something moves |
+| SET-4 Drawing detail: Sharpest (default), Balanced, Fastest. Each device has its own. (The … | RequirementsTest: drawing detail simplifies only while something moves<br>RequirementsTest: a device with the old standard gets Sharpest once, keeps everything else, and its own choice from then on<br>RequirementsTest: after a flick the writing is sharp as soon as it is slow, not only when it stands |
 | SET-5 If notes have not synced for 3 days, a message says so and warns that uninstalling the … | SyncUiTest: after three days without a sync there is a warning |
 
 ## HELP
@@ -278,7 +284,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | PERF-2 Only the current page, the one above and the one below are kept in RAM at full … | RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview<br>StudyPageTest: the numbers shown are always those of the last change<br>StudyRulesTest: writing in a note does not calculate Study again, and a new day does |
 | PERF-3 Pages are drawn in tiles. Large pages keep only the visible tiles and a ring around … | EditLogicTest: the table of squares finds the same as looking at everything |
 | PERF-4 Every page has a small preview stored on the device. A page or tile that is not ready … | ProgressUiTest: the small picture of a page has its images in it, also when one arrives later<br>RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview<br>SpeedUiTest: a note with 100 pages opens at once, and a page gets sharp quickly |
-| PERF-5 Level of detail: when zoomed out or scrolling fast, strokes and images are simplified … | BoardTest: the board looks the same far from the middle, and the grid gets wider from far away<br>RequirementsTest: drawing detail simplifies only while something moves |
+| PERF-5 Level of detail: when zoomed out or scrolling fast, strokes and images are simplified … | BoardTest: the board looks the same far from the middle, and the grid gets wider from far away<br>RequirementsTest: drawing detail simplifies only while something moves<br>RequirementsTest: after a flick the writing is sharp as soon as it is slow, not only when it stands |
 | PERF-6 Leaving a note saves it, then removes it from RAM. If saving fails, it stays in RAM … | SpeedUiTest: a note with 100 pages opens at once, and a page gets sharp quickly<br>WritingTest: when saving fails the note stays in memory, the error opens, and trying again saves it |
 
 # Study (docs/STUDY.md)

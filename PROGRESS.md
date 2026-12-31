@@ -38,9 +38,9 @@ The plan is `docs/PHONE.md`. The user has answered everything: section 9 has the
 
 **Next step:** what the user reports from HUMAN_TODO.md. Pen problems come before everything else.
 
-## Study (branch `study`)
+## Study
 
-Quizzes, flashcards and the Study module are built on the branch `study` only, following [docs/STUDY.md](docs/STUDY.md). It is not merged into `main` until the user says so. Small fixes of the normal app go to `main` first and then into `study`.
+Quizzes, flashcards and the Study module follow [docs/STUDY.md](docs/STUDY.md). They were built on the branch `study`, which was merged into `main` on 2026-12-31, at the wish of the user. New versions come from `main` now. The branch `study` still exists and is not used any more.
 
 **State on 2026-12-31:** steps 0 to 5 are done, and step 6 up to what only the user can check. All answers are in STUDY.md.
 
@@ -77,6 +77,8 @@ Quizzes, flashcards and the Study module are built on the branch `study` only, f
 **2.0.1 (2026-12-31), published from `study` too:** after trying 2.0.0 the user wanted that quiz and flashcards are imported on their own, from two files that one prompt makes, that each box has "Delete all" (DEL-3), and that the Study card is always on Home (STUDY.md, decisions 26 and 27, IMP-1, TODAY-4). Also fixed: two calculations of Study at the same time could leave old numbers on the screen (`AppModel.refreshStudy`). The test subject has one zip per box now.
 
 **2.0.2 (2026-12-31), published from `study` too:** the progress tables show the quiz, the flashcards or both (PROG-8), study time is saved for each kind (database format 3: `2.sqm`, `StudyTime.deck`, -1 for older time; the note about catching up is deleted, so what an updated device sent earlier is read again), and "Practice" when today's work is done (SES-6). `python scripts/try_migration.py study` tries the change of the format on the emulator. Example files: format-4 (OldFormatsTest) and format-3 (OldOpFilesTest).
+
+**3.0.0 (prepared on 2026-12-31, on `main`; published only when the user says so):** while a device was away, every sync made a full copy of all notes (SYNC3-2, decision 4). Also checked with 1,500 random histories in which some devices still had the sync of 2.0.3. Two tests that failed only on a very busy computer are sound now: `KillTest` waits for a real save, `UpdateTest` no longer calls a second of silence a dead connection. `ui:screens` tests with three processes, so all tests take about 3.5 minutes instead of 7.5.
 
 **2.0.3 (2026-12-31), published from `study` too; everything except Study is on `main` as well:** an open text box is moved and resized with its frame (TXT-5: `TextFrame`, `TextFrameUi.kt`, `scripts/try_textbox.py`), and lines snap to every 45 degrees while they are drawn when "Snap" is on (OBJ-7, `Snap.drawn`). "Duplicate" for a selection (OBJ-10). Snapping prefers what is on the screen (`Targets.away`): on a long page, things lined up with others far above. Study: a quick second press on plus or minus no longer starts at the number drawn last. Sharpest is the standard for drawing detail (stored as `drawingDetail`), and a page that hardly moves is drawn in full. **Found, and the user does not want it fixed for now (2026-12-31):** slides and PDFs get blurry when zoomed in far (`Pictures`: at most about 4,400 pixels per page), and tall images are read too small, because their width is passed as the longest side (`ObjectPainter`, `Loaded`).
 

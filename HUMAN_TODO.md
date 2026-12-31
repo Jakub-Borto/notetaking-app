@@ -2,18 +2,18 @@
 
 Claude Code keeps this list up to date, adds exact steps when an item becomes relevant, and never waits for it if other work is possible.
 
-## Study: what to try and decide (branch `study`)
+## Study: what to try and decide
 
-Version 2.0.0 has Study and is published from the branch `study`. It is merged into `main` only after the user has tested it. This list says what only the user can check.
+Study is part of `main` since 2026-12-31. This list says what only the user can check.
 
-**First: update both devices to 2.0.1** (on the tablet, turn Samsung's Auto Blocker off before and on again afterwards). Import questions only after both have it, because older versions remove files from OneDrive that they do not know.
+**First: update both devices to the newest version** (on the tablet, turn Samsung's Auto Blocker off before and on again afterwards). Import questions only after both have it, because older versions remove files from OneDrive that they do not know.
 
 **Decide**
 
 - [ ] Do the first real screens look right (STUDY.md, section 12)?
 - [ ] Does the tablet show "Up to date"? Then no old text notes exist there, and their code can go (MATH-6).
-- [ ] After testing: merge `study` into `main`?
-- [ ] On the upright tablet the name of a lecture disappears from the top bar when there is little room. Fix it in the normal app?
+- [x] Merge `study` into `main`? Done on 2026-12-31, at the wish of the user.
+- [ ] On the upright tablet the name of a lecture disappears from the top bar when there is little room. It is fixed together with the phone (PHONE.md, LAY-4).
 
 **Try**
 

@@ -72,6 +72,36 @@ class SyncTest {
         b.sync(); assertEquals(a.d.picture(), b.d.picture())
     }
 
+    /** Counts the full copies that are written. */
+    private class Copies(val cloud: MemoryRemote) : Remote by cloud { var full = 0; override suspend fun write(path: String, bytes: ByteArray, replace: Boolean): Boolean { if (path.startsWith("v1/snapshots/") && path.endsWith(".json")) full++; return cloud.write(path, bytes, replace) } }
+    private fun ops(c: MemoryRemote, device: String) = c.files.keys.count { it.startsWith("v1/ops/$device/") }
+
+    @Test fun `SYNC3-2 while a device is away, the others do not send a full copy with every sync`() = test {
+        val cloud = Copies(MemoryRemote()); val limits = OneDriveSync.Limits(filesBeforeSnapshot = 10, quietMs = 100_000_000, latestMs = 200_000_000, retryMs = 100_000_000)
+        val a = device("tablet", cloud, limits); val b = device("laptop", cloud, limits); val c = device("phone", cloud, limits); note(a); a.sync(); b.sync(); c.sync()
+        repeat(100) { line(a, 100 + it); now += 60_000; a.sync(); if (it % 5 == 0) b.sync() }
+        assertTrue(cloud.full in 1..11, "${cloud.full} full copies for 100 small changes")
+        // It is back, with work of its own.
+        val own = line(c, 9000); c.sync(); a.sync(); b.sync(); assertTrue(own in shown(a)); assertEquals(a.d.picture(), c.d.picture()); assertEquals(a.d.picture(), b.d.picture())
+    }
+
+    @Test fun `SYNC3-2 a device that is away for more than 14 days does not hold up tidying, and loses nothing`() = test {
+        val cloud = MemoryRemote(); val limits = OneDriveSync.Limits(opsPerFile = 5, filesBeforeSnapshot = 4, quietMs = 100_000_000, latestMs = 200_000_000, retryMs = 100_000_000); val day = 86_400_000L
+        val a = device("tablet", cloud, limits); val b = device("laptop", cloud, limits); val c = device("phone", cloud, limits); note(a); a.sync(); b.sync(); c.sync(); val gone = line(a, 50); a.sync(); c.sync()
+        val offline = line(c, 9000); a.d.act(Edits.delete(a.d.objects("pn").first { it.id == gone }))
+        repeat(13) { line(a, 100 + it); now += day; a.sync(); b.sync() }; assertTrue(ops(cloud, "tablet") >= 13, "Its files are kept for a while, so that it needs no full copy")
+        repeat(30) { line(a, 200 + it); now += day; a.sync(); b.sync() }; assertTrue(ops(cloud, "tablet") < 10, "${ops(cloud, "tablet")} files are left")
+        c.sync(); a.sync(); b.sync(); assertTrue(offline in shown(a) && offline in shown(b)); assertFalse(gone in shown(c)); assertFalse(c.store.seen.hasGaps)
+        assertEquals(a.d.picture(), c.d.picture()); assertEquals(a.d.picture(), b.d.picture())
+    }
+
+    @Test fun `SYNC3-2 many small files are not kept for a device that is away, however much the others write`() = test {
+        val cloud = MemoryRemote(); val limits = OneDriveSync.Limits(filesBeforeSnapshot = 5, filesKept = 20, quietMs = 100_000_000, latestMs = 200_000_000, retryMs = 100_000_000)
+        val a = device("tablet", cloud, limits); val c = device("phone", cloud, limits); note(a); a.sync(); c.sync()
+        repeat(80) { line(a, 100 + it); now += 60_000; a.sync(); assertTrue(ops(cloud, "tablet") <= 26, "${ops(cloud, "tablet")} files") }
+        c.sync(); assertEquals(a.d.picture(), c.d.picture())
+    }
+
     @Test fun `SYNC-11 SYNC-9 damaged or deleted changes are never called up to date, and come back with the next sync of their device`() = test {
         for (cut in listOf(true, false)) {
             val cloud = MemoryRemote(); val a = device("a", cloud); note(a); val l = line(a, 10); a.sync(); val b = device("b", cloud)
@@ -115,18 +145,19 @@ class SyncTest {
     @Test fun `SYNC-6 MERGE-1 random work with a network that fails at any moment`() {
         val runs = 400 * System.getProperty("stress", "1").toInt(); val failed = java.util.concurrent.ConcurrentSkipListMap<Int, Throwable>()
         val seeds = System.getenv("SEED")?.toInt()?.let { it..it } ?: (0 until runs)
-        IntStream.rangeClosed(seeds.first, seeds.last).parallel().forEach { seed -> try { random(Random(seed)) } catch (e: Throwable) { failed[seed] = e } }
+        IntStream.rangeClosed(seeds.first, seeds.last).parallel().forEach { seed -> try { random(Random(seed)); random(Random(seed), true) } catch (e: Throwable) { failed[seed] = e } }
         if (failed.isNotEmpty()) throw AssertionError("${failed.size} of $runs runs failed, for example seed ${failed.firstKey()}: ${failed.firstEntry().value}", failed.firstEntry().value)
     }
 
-    private fun random(rnd: Random) = runBlocking {
+    /** [breaks]: three devices, and weeks without one of them. */
+    private fun random(rnd: Random, breaks: Boolean = false) = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default + Job()); var time = 1_800_000_000_000; var trouble = 0
         try {
             val cloud = MemoryRemote(fail = { trouble > 0 && rnd.nextInt(trouble) == 0 })
-            val limits = OneDriveSync.Limits(opsPerFile = rnd.nextInt(2, 30), filesBeforeSnapshot = rnd.nextInt(2, 12), quietMs = 1_000_000_000, latestMs = 1_000_000_000, retryMs = 1_000_000_000)
-            var devices = List(rnd.nextInt(2, 4)) { SyncDevice("d$it", cloud, scope, { time }, limits) }; val users = devices.map { RandomUser(it.d, rnd) }
+            val limits = OneDriveSync.Limits(opsPerFile = rnd.nextInt(2, 30), filesBeforeSnapshot = rnd.nextInt(2, 12), filesKept = if (breaks) rnd.nextInt(1, 20) else 500, quietMs = 1_000_000_000, latestMs = 1_000_000_000, retryMs = 1_000_000_000)
+            var devices = List(if (breaks) 3 else rnd.nextInt(2, 4)) { SyncDevice("d$it", cloud, scope, { time }, limits) }; val users = devices.map { RandomUser(it.d, rnd) }
             repeat(rnd.nextInt(5, 25)) {
-                trouble = listOf(0, 3, 15, 60).random(rnd); time += rnd.nextLong(1, 40_000_000); val i = rnd.nextInt(devices.size)
+                trouble = listOf(0, 3, 15, 60).random(rnd); time += if (breaks && rnd.nextInt(3) == 0) rnd.nextLong(1, 40 * 86_400_000L) else rnd.nextLong(1, 40_000_000); val i = rnd.nextInt(devices.size)
                 repeat(rnd.nextInt(12)) { time += 700; if (rnd.nextInt(4) == 0) users[i].outside() else users[i].inside() }
                 // Sometimes the app is closed and opened again.
                 if (rnd.nextInt(5) == 0) devices = devices.map { if (it === devices[i]) SyncDevice(it.d.name, cloud, scope, { time }, limits, d = it.d) else it }

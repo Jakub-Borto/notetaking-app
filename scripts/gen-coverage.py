@@ -3,18 +3,18 @@ import glob, os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..")); os.chdir(ROOT)
 spec = []
 for l in open("docs/SPEC.md", encoding="utf8"):
-    m = re.match(r"- \*\*([A-Z]+-\d+)\*\* (.*)", l)
+    m = re.match(r"- \*\*([A-Z]+\d*-\d+)\*\* (.*)", l)
     if m: spec.append((m[1], re.sub(r"[*`]", "", m[2])))
 study = []
 for l in open("docs/STUDY.md", encoding="utf8"):
-    m = re.match(r"\*\*([A-Z]+-\d+)\*\* (.*)", l)
+    m = re.match(r"\*\*([A-Z]+\d*-\d+)\*\* (.*)", l)
     # How to work together and what to ask are not things that the app does.
     if m and m[1].split("-")[0] not in ("ASK", "START"): study.append((m[1], re.sub(r"[*`]", "", m[2])))
 tests = {}
 for f in sorted(glob.glob("*/**/*.kt", recursive=True)):
     if "Test" not in f or os.sep + "build" + os.sep in f: continue
     for n in re.findall(r"@Test fun `([^`]*)`", open(f, encoding="utf8").read()):
-        for i in re.findall(r"\b[A-Z]+-\d+\b", n): tests.setdefault(i, []).append((os.path.basename(f)[:-3], re.sub(r"^([A-Z]+-\d+ )+", "", n)))
+        for i in re.findall(r"\b[A-Z]+\d*-\d+\b", n): tests.setdefault(i, []).append((os.path.basename(f)[:-3], re.sub(r"^([A-Z]+\d*-\d+ )+", "", n)))
 # What only a person or a device can check. It is also in HUMAN_TODO.md or was done by hand with the script named here.
 HAND = {
     "INK-1": "Smoothness on the 120 Hz screen: the user, pen tests 1 to 4 on the tablet",
