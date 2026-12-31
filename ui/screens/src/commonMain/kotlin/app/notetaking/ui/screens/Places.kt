@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -32,20 +34,24 @@ import app.notetaking.ui.design.*
 
 /** Back, where the user is, the status and the sync button (NAV-1). */
 @Composable
-fun TopBar(m: AppModel, title: @Composable RowScope.() -> Unit, buttons: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 28.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun TopBar(m: AppModel, title: @Composable RowScope.() -> Unit, buttons: @Composable RowScope.() -> Unit = {}) = BoxWithConstraints { val room = LocalRoom.current; val tight = maxWidth < 600.dp; val short = maxWidth < 800.dp
+  // The name of the place always has room. First the status gets shorter, then the folders above are left out (LAY-4).
+  CompositionLocalProvider(LocalCrumbs provides !short) { Row(Modifier.fillMaxWidth().heightIn(min = if (room.low) 52.dp else if (room.tight) 60.dp else 72.dp).padding(horizontal = if (room.tight) 8.dp else 28.dp), Arrangement.spacedBy(if (tight) 4.dp else 12.dp), Alignment.CenterVertically) {
     if (LocalNarrow.current) IconButton(Icons.PanelLeft, "Folders", { m.foldersOpen = true }, color = Colors.Text, size = 24.dp)
-    if (m.nav.place != Place.Home) IconButton(Icons.ArrowLeft, m.backLabel, m::back, Modifier.offset(x = (-10).dp), 24.dp, Colors.Text)
+    if (m.nav.place != Place.Home) IconButton(Icons.ArrowLeft, m.backLabel, m::back, Modifier.offset(x = if (room.tight) 0.dp else (-10).dp), 24.dp, Colors.Text)
     Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { title() }
-    StatusView(m)
+    StatusView(m, short, room.tight)
     buttons()
+  } }
 }
+private val LocalCrumbs = compositionLocalOf { true }
 
-@Composable fun Title(text: String, modifier: Modifier = Modifier) = Label(text, modifier, 28.sp, FontWeight.Bold, maxLines = 1)
+@Composable fun Title(text: String, modifier: Modifier = Modifier) { val room = LocalRoom.current; if (room.tight) Label(text, modifier, 20.sp, FontWeight.Bold, maxLines = 2, lineHeight = 23.sp) else Label(text, modifier, if (room.low) 22.sp else 28.sp, FontWeight.Bold, maxLines = 1) }
 
 @Composable
 private fun RowScope.Crumbs(m: AppModel, library: Library, n: NodeState) {
     val path = library.path(n)
-    if (!LocalNarrow.current) for (p in path.dropLast(1).takeLast(2)) {
+    if (!LocalNarrow.current && LocalCrumbs.current) for (p in path.dropLast(1).takeLast(2)) {
         Pressable({ m.open(p) }, Modifier.weight(1f, fill = false).heightIn(min = MinTouch), hover = Color.Transparent) { Label(p.name, Modifier.padding(vertical = 8.dp), 20.sp, FontWeight.SemiBold, Colors.Quiet, 1) }
         Icon(Icons.ChevronRight, 18.dp, Colors.Quiet)
     }
@@ -53,17 +59,17 @@ private fun RowScope.Crumbs(m: AppModel, library: Library, n: NodeState) {
 }
 
 @Composable
-fun StatusView(m: AppModel, compact: Boolean = false) {
+fun StatusView(m: AppModel, compact: Boolean = false, /** Pressing it says the rest. */ iconOnly: Boolean = false) {
     val sync by m.s.sync.state.collectAsState()
     // Short states must not flicker while writing: "Saving" only appears when it takes longer (SAVE-3).
     var slow by remember { mutableStateOf(false) }
     LaunchedEffect(m.saving) { slow = false; if (m.saving == SaveState.Saving) { kotlinx.coroutines.delay(500); slow = true } }
     val saving = if (m.saving == SaveState.Saving && !slow) SaveState.Saved else m.saving
     val line = StatusLine.of(saving, sync, ::clock)
-    Pressable({ statusDialog(m) }, Modifier.testTag("status").heightIn(min = MinTouch).widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
+    Pressable({ if (sync is SyncState.WaitingForWifi) wifiDialog(m) else statusDialog(m) }, Modifier.testTag("status").heightIn(min = MinTouch).widthIn(min = if (iconOnly) MinTouch else 0.dp).semantics { if (iconOnly) contentDescription = line.short }.widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(if (compact) 7.dp else 10.dp), Alignment.CenterVertically) {
             Icon(when (line.kind) { StatusLine.Kind.Done -> Icons.CircleCheck; StatusLine.Kind.Busy -> Icons.RefreshCw; StatusLine.Kind.Problem -> Icons.TriangleAlert }, if (compact) 19.dp else 20.dp, when (line.kind) { StatusLine.Kind.Done -> Colors.Ok; StatusLine.Kind.Busy -> Colors.Quiet; StatusLine.Kind.Problem -> Colors.Bad })
-            Column(if (line.fraction != null) Modifier.width(IntrinsicSize.Max) else Modifier, Arrangement.spacedBy(4.dp)) {
+            if (!iconOnly) Column(if (line.fraction != null) Modifier.width(IntrinsicSize.Max) else Modifier, Arrangement.spacedBy(4.dp)) {
                 Label(if (compact) line.short else line.text, size = if (compact) 14.sp else 16.sp, color = Colors.Quiet, maxLines = if (compact && line.fraction != null) 1 else 2)
                 line.fraction?.let { ProgressBar(it, Modifier.fillMaxWidth().height(4.dp)) }
             }
@@ -72,6 +78,11 @@ fun StatusView(m: AppModel, compact: Boolean = false) {
     if (line.canRetry && !compact) AppButton("Try again", { if (m.saving == SaveState.Failed) m.tabs.values.forEach { it.note.saveNow() } else syncNow(m, null, "all") })
 }
 
+/** How much room there is. It decides the layout, and never which device it is (LAY-1). */
+class Room(val narrow: Boolean, /** As on an upright phone. */ val tight: Boolean, /** As on a phone that is held sideways. */ val low: Boolean)
+val LocalRoom = compositionLocalOf { Room(false, false, false) }
+/** The space at the left and right of every place. */
+@Composable fun edge() = if (LocalRoom.current.tight) 16.dp else 28.dp
 /** True when the window is too narrow for the hierarchy next to the content (UI-5). */
 val LocalNarrow = compositionLocalOf { false }
 
@@ -82,7 +93,7 @@ private fun Cards(content: LazyGridScope.(notes: Int, folders: Int) -> Unit) = B
     val state = rememberLazyGridState()
     // Something new above the first item, such as "Recent", must be visible when the user is at the top.
     SideEffect { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0) }
-    LazyVerticalGrid(GridCells.Fixed(12), Modifier.fillMaxSize().testTag("content"), state, contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content(notes, folders) }
+    LazyVerticalGrid(GridCells.Fixed(12), Modifier.fillMaxSize().testTag("content"), state, contentPadding = PaddingValues(start = edge(), end = edge(), top = 4.dp, bottom = 32.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content(notes, folders) }
 }
 private fun LazyGridScope.whole(key: Any? = null, content: @Composable () -> Unit) = item(key, { GridItemSpan(12) }) { content() }
 private fun LazyGridScope.heading(text: String) = whole("h-$text") { Label(text, Modifier.padding(top = 12.dp), 18.sp, FontWeight.Bold) }
@@ -92,13 +103,16 @@ private fun LazyGridScope.add(key: String, span: Int, content: @Composable () ->
 
 @Composable
 fun HomeScreen(m: AppModel) {
-    val library by m.store.library.collectAsState()
+    val library by m.store.library.collectAsState(); val tight = LocalRoom.current.tight
     Column {
         TopBar(m, { Title("Home") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
         Cards { notes, folders ->
             if (m.book != null) { heading("Study"); whole("study") { StudyCard(m, library) } }
             val recent = library.recentNotes.take(if (notes == 3) 4 else if (notes == 4) 3 else 4)
-            if (recent.isNotEmpty()) { heading("Recent"); cards("recent", recent, notes) { NoteCard(m, library, it) } }
+            if (recent.isNotEmpty()) { heading("Recent")
+                // On a phone they are next to each other and can be scrolled sideways.
+                if (tight) whole("recent") { androidx.compose.foundation.lazy.LazyRow(Modifier.testTag("recent"), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(library.recentNotes.take(10).size, { "recent" + library.recentNotes[it].id }) { i -> Box(Modifier.width(168.dp)) { NoteCard(m, library, library.recentNotes[i]) } } } }
+                else cards("recent", recent, notes) { NoteCard(m, library, it) } }
             heading("Folders"); cards("f", library.children(null, NodeType.Folder), folders) { FolderCard(m, library, it) }
             add("new", folders) { DashedButton("New folder", Icons.FolderPlus, { newFolderDialog(m) }, Modifier.fillMaxWidth().height(82.dp)) }
             // Lectures and notes usually are in folders. Whatever is not must still be visible.
@@ -233,7 +247,7 @@ fun LectureScreen(m: AppModel, n: NodeState) {
         TipLine(m)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val two = maxWidth > 720.dp; /* Their buttons need more room. */ val twoDecks = two && maxWidth / 2 > 470.dp; val wide = twoDecks || maxWidth > 470.dp
-            Column(Modifier.fillMaxSize().dropFiles { files, _ -> files.firstOrNull { it.name.substringAfterLast('.').lowercase() in listOf("zip", "json") }?.let { readQuestions(m, n, it, null) } ?: m.toasts.show("Only a zip with questions can be dropped here") }.verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxSize().dropFiles { files, _ -> files.firstOrNull { it.name.substringAfterLast('.').lowercase() in listOf("zip", "json") }?.let { readQuestions(m, n, it, null) } ?: m.toasts.show("Only a zip with questions can be dropped here") }.verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
                 PromptBar(m, library, n) { AppButton("Get files for AI", { aiFilesDialog(m, n) }, icon = Icons.Sparkles, kind = ButtonKind.Primary) }
                 StudyBar(m, n)
                 val sections = listOf<@Composable (Modifier) -> Unit>(
@@ -280,7 +294,7 @@ private fun ItemRow(m: AppModel, n: NodeState, icon: ImageVector, note: String, 
 fun BinScreen(m: AppModel) = Column {
     val library by m.store.library.collectAsState()
     TopBar(m, { Title("Bin") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), bottom = 32.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("Deleted items stay here for 30 days on all devices, then they’re gone for good.", Modifier.weight(1f), color = Colors.Quiet)
             if (m.binItems.isNotEmpty()) AppButton("Empty bin", { deleteForGoodDialog(m, m.binItems) }, icon = Icons.Trash2, kind = ButtonKind.Destructive)

@@ -15,6 +15,8 @@ interface Platform {
     val isTablet: Boolean
     /** What this device is called in texts, and with a capital letter for the other devices. */
     val word: String get() = if (isTablet) "tablet" else "laptop"
+    /** Not on a phone: there it would only be one more thing to understand (SYNC3-8). */
+    val hasQuickSync: Boolean get() = true
     fun copyText(text: String)
     /** Returns after the picture is on the clipboard. */
     fun copyPicture(png: ByteArray)

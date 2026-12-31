@@ -29,9 +29,9 @@ fun SlidesWindow(m: AppModel, w: SlidesOver, close: () -> Unit) {
     LaunchedEffect(w.at, m.arrivals) { if (tab.pages != null || hash == null || library[p.file] == null) return@LaunchedEffect; val path = m.s.files.path(hash); waiting = path == null; if (path != null) m.launchReporting("The PDF could not be opened.", "opening a linked page") { tab.pages = m.read { m.s.pdf.pages(path) } } }
     // The page can only be shown when it is known how large everything is.
     LaunchedEffect(w.at, tab.pages, tab.view) { if (!moved && tab.pages != null && tab.view.width > 0) { tab.show(p.page); moved = true } }
-    val narrow = LocalNarrow.current
-    Box(Modifier.fillMaxSize().background(Colors.Scrim).pointerInput(w) { detectTapGestures { close() } }.windowInsetsPadding(WindowInsets.safeDrawing).padding(if (narrow) 6.dp else 24.dp), Alignment.Center) {
-        Column(Modifier.widthIn(max = 1200.dp).fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Colors.Card).border(1.dp, Colors.LineStrong, RoundedCornerShape(16.dp)).pointerInput(w) { detectTapGestures { } }.testTag("slides-window")) {
+    val narrow = LocalNarrow.current; val room = LocalRoom.current; /* On a phone every bit of room counts. */ val full = room.tight || room.low; val round = RoundedCornerShape(if (full) 0.dp else 16.dp)
+    Box(Modifier.fillMaxSize().background(Colors.Scrim).pointerInput(w) { detectTapGestures { close() } }.windowInsetsPadding(WindowInsets.safeDrawing).padding(if (full) 0.dp else if (narrow) 6.dp else 24.dp), Alignment.Center) {
+        Column(Modifier.widthIn(max = 1200.dp).fillMaxSize().clip(round).background(Colors.Card).border(1.dp, Colors.LineStrong, round).pointerInput(w) { detectTapGestures { } }.testTag("slides-window")) {
             FlowRow(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).widthIn(min = 150.dp)) {
                     val pages = tab.pages?.size; val word = if (ai) "Page" else "Slide"; Label(if (pages == null) sourceName(m, p) else "$word ${tab.current + 1} of $pages", Modifier.testTag("slide-place"), 19.sp, FontWeight.Bold, maxLines = 1)

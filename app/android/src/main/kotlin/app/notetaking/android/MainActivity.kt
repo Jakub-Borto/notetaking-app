@@ -18,6 +18,7 @@ import app.notetaking.ui.design.ErrorPopUp
 import app.notetaking.ui.design.Toasts
 import app.notetaking.ui.screens.App
 import app.notetaking.ui.screens.AppModel
+import app.notetaking.ui.screens.shared
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         // The fastest mode of the screen, for the pen (INK-1).
         window.attributes = window.attributes.apply { preferredDisplayModeId = display.supportedModes.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }.maxByOrNull { it.refreshRate }?.modeId ?: 0; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        if (savedInstanceState == null) takeShared(intent)
         setContent {
             var model by remember { mutableStateOf<AppModel?>(null) }
             LaunchedEffect(Unit) { model = app.model() }
@@ -41,6 +43,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    /** Another app shares files with this one. Each intent counts once, also when the screen is turned. */
+    private fun takeShared(i: android.content.Intent?) {
+        if (i == null || i.action != android.content.Intent.ACTION_SEND && i.action != android.content.Intent.ACTION_SEND_MULTIPLE || i.getBooleanExtra(TAKEN, false)) return
+        i.putExtra(TAKEN, true)
+        val uris = if (i.action == android.content.Intent.ACTION_SEND) listOfNotNull(i.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)) else i.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
+        app.scope.launch { app.model()?.let { m -> m.run("The shared files could not be read.", "copying shared files") { m.shared(m.toasts.during("Copying what was shared…") { w -> app.platform.take(uris.take(50)) { name, part -> w.set("Copying “$name”…", part) } }) } } }
+    }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); takeShared(i) }
+    private companion object { const val TAKEN = "app.notetaking.taken" }
 
     override fun onStart() { super.onStart(); app.scope.launch { app.model()?.let { it.s.quick.inUse(true); it.cameBack() } } }
     /** Leaving the app always saves (TXT-3). The process can be ended by the system at any time after this. */

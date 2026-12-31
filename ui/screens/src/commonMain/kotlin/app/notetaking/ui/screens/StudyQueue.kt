@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,9 +45,15 @@ fun QueueBox(m: AppModel, b: StudyBook, s: NodeState, queue: List<NodeState>) = 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.background(if (state == QueueState.Learning) Colors.Active else Colors.Card, RoundedCornerShape(8.dp)).border(1.dp, if (state == QueueState.Learning) Colors.Active else Colors.Line, RoundedCornerShape(8.dp)).padding(12.dp, 7.dp)) { Label(when (state) { QueueState.Learning -> "Learning"; QueueState.UpNext -> "Up next"; QueueState.Waiting -> "Waiting" }, size = 15.sp, color = if (state == QueueState.Learning) Colors.OnActive else Colors.Text, maxLines = 1) }
             if (items.isEmpty()) AppButton("Get files for AI", { m.go(Place.Inside(n.id)); aiFilesDialog(m, n, PromptUse.Quiz) }) else if (state != QueueState.Learning) AppButton("Start now", { startNow(m, s, n) })
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                IconButton(Icons.ArrowUp, "Move ${n.shortName} up", { place(n.id, queue[i - 1].id) }, enabled = i > 0 && queue.size == order.size, size = 19.dp); IconButton(Icons.ArrowDown, "Move ${n.shortName} down", { place(n.id, queue.getOrNull(i + 2)?.id) }, enabled = i < order.size - 1, size = 19.dp)
-                IconButton(Icons.X, "Remove ${n.shortName} from the queue", { m.run("The lecture could not be removed.", "removing a lecture from the queue") { m.s.study.remove(n.id); m.toasts.show("Removed. Progress is kept.", "Undo") { m.run("The lecture could not be put back.", "putting a lecture back") { m.s.study.putBack(n.id) } } } }, size = 19.dp)
+            val up = { place(n.id, queue[i - 1].id) }; val down = { place(n.id, queue.getOrNull(i + 2)?.id) }
+            fun remove() { m.run("The lecture could not be removed.", "removing a lecture from the queue") { m.s.study.remove(n.id); m.toasts.show("Removed. Progress is kept.", "Undo") { m.run("The lecture could not be put back.", "putting a lecture back") { m.s.study.putBack(n.id) } } } }
+            if (LocalRoom.current.tight) {
+                // Three more buttons do not fit on an upright phone.
+                var at by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }; val same = queue.size == order.size
+                IconButton(Icons.Ellipsis, "More for ${n.shortName}", { m.menu = AppModel.Menu(at, listOfNotNull(MenuItem(Icons.ArrowUp, "Move up") { up() }.takeIf { i > 0 && same }, MenuItem(Icons.ArrowDown, "Move down") { down() }.takeIf { i < order.size - 1 && same }, MenuItem(Icons.X, "Remove from the queue") { remove() })) }, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, 20.dp)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(Icons.ArrowUp, "Move ${n.shortName} up", up, enabled = i > 0 && queue.size == order.size, size = 19.dp); IconButton(Icons.ArrowDown, "Move ${n.shortName} down", down, enabled = i < order.size - 1, size = 19.dp)
+                IconButton(Icons.X, "Remove ${n.shortName} from the queue", ::remove, size = 19.dp)
             } }
         } }
     }

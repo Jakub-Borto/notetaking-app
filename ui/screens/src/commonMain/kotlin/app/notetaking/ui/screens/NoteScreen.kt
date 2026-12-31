@@ -1,6 +1,7 @@
 package app.notetaking.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -56,17 +57,28 @@ fun NoteScreen(m: AppModel, id: Id) {
         Tabs(m, id)
         Toolbar(m, tab, panels, settings)
         TipLine(m)
+        val room = LocalRoom.current
         Row(Modifier.weight(1f).fillMaxWidth().background(Colors.Desk)) {
-            if (panels.pages && !c.isBoard) PageOverview(m, tab)
+            if (panels.pages && !c.isBoard && !room.tight) PageOverview(m, tab)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 key(id) { NoteCanvas(c, Modifier.fillMaxSize().testTag("canvas").dropFiles { files, at -> files.forEach { addPicture(m, tab, it, at) } }) { NoteOverlay(m, tab, panels) } }
-                if (c.isBoard) BoardBar(c) else PageLabel(c)
+                if (c.isBoard) BoardBar(c) else if (tab.text == null || !LocalRoom.current.tight) PageLabel(c)
             }
             if (!m.s.platform.isTablet && !c.isBoard) ScrollBar({ c.scrolled }, { c.shownPart }, c::scrollTo)
-            when (panels.side) { "shapes" -> ShapesPanel(m, tab) { panels.side = null }; "slides" -> if (!c.isBoard) SlidesPanel(m, tab) { panels.side = null } }
+            if (!room.tight) SidePanel(m, tab, panels)
+        }
+        // On an upright phone there is no room beside the page: the panels come up from the bottom (NOTE-4).
+        if (room.tight) {
+            val open = !c.isBoard && panels.pages || panels.side == "shapes" || panels.side == "slides" && !c.isBoard
+            if (open) Box(Modifier.fillMaxWidth().fillMaxHeight(.48f).testTag("bottom-panel")) {
+                if (panels.side != null) SidePanel(m, tab, panels) else Panel("Pages", { panels.pages = false }) { PageOverview(m, tab, Modifier.fillMaxWidth().weight(1f)) }
+            }
         }
     }
 }
+
+@Composable
+private fun SidePanel(m: AppModel, tab: NoteTab, panels: NotePanels) { when (panels.side) { "shapes" -> ShapesPanel(m, tab) { panels.side = null }; "slides" -> if (!tab.controller.isBoard) SlidesPanel(m, tab) { panels.side = null } } }
 
 /** Windows shortcuts inside a note (NAV-13). */
 private fun shortcut(m: AppModel, tab: NoteTab, e: KeyEvent): Boolean {
@@ -111,6 +123,13 @@ internal fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(
     IconButton(Icons.House, "Home", { m.go(Place.Home) }, low, 23.dp, Colors.Text)
     IconButton(Icons.PanelLeft, "Folders", { m.foldersOpen = !m.foldersOpen }, low, 24.dp, Colors.Text)
     Spacer(Modifier.width(4.dp))
+    // Tabs need too much room on an upright phone: the name of what is open, and the others behind one button (NOTE-2).
+    if (LocalRoom.current.tight) {
+        Label(library[active]?.name.orEmpty(), Modifier.weight(1f).align(Alignment.CenterVertically).testTag("open-name"), 16.sp, FontWeight.Bold, maxLines = 1)
+        val n = m.nav.tabs.count { library[it] != null }
+        Pressable({ tabsDialog(m) }, Modifier.size(MinTouch), "Open tabs: $n") { Box(Modifier.size(24.dp).border(2.dp, Colors.Text, RoundedCornerShape(6.dp)), Alignment.Center) { Label("$n", size = 13.sp, weight = FontWeight.Bold, maxLines = 1) } }
+        return@Row
+    }
     for (id in m.nav.tabs) {
         val n = library[id] ?: continue; val on = id == active
         key(id) {
@@ -123,6 +142,29 @@ internal fun Tabs(m: AppModel, active: Id) = Row(Modifier.fillMaxWidth().height(
         }
     }
     IconButton(Icons.Plus, "Open another note", { pickNoteDialog(m) }, low)
+}
+
+/** All open notes and PDFs, to change and to close them (NOTE-2). */
+fun tabsDialog(m: AppModel): Unit = m.show { close ->
+    val library by m.store.library.collectAsState(); val now = (m.nav.place as? Place.Tab)?.id
+    AppDialog("Open notes and PDFs", close, buttons = { AppButton("Open another", { pickNoteDialog(m) }, icon = Icons.Plus); AppButton("Done", close, kind = ButtonKind.Primary) }) {
+        Column { for (id in m.nav.tabs) { val n = library[id] ?: continue; key(id) { Line(); Row(verticalAlignment = Alignment.CenterVertically) {
+            Pressable({ close(); m.go(Place.tab(id, library)) }, Modifier.weight(1f).heightIn(min = 54.dp).testTag("tab-${n.name}").semantics { selected = id == now }, round = 6.dp, align = Alignment.CenterStart) { Column(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+                Label(n.name, weight = if (id == now) FontWeight.Bold else FontWeight.Normal, maxLines = 1); val place = library.path(n).dropLast(1).takeLast(2).joinToString(", ") { it.shortName }; if (place.isNotEmpty()) Quiet(place)
+            } }
+            IconButton(Icons.X, "Close tab ${n.name}", { m.closeTab(id); if (m.nav.tabs.isEmpty()) close() }, size = 20.dp)
+        } } } }
+    }
+}
+
+/** The saved pens, where they do not fit into the toolbar (NOTE-3). */
+fun pensChoice(m: AppModel, tab: NoteTab): Unit = m.show { close ->
+    val s by m.s.prefs.settings.collectAsState()
+    AppDialog("Pens", close, buttons = { AppButton("Change this pen", { penDialog(m, s.activePen) }); AppButton("Done", close, kind = ButtonKind.Primary) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { s.pens.forEachIndexed { i, p -> Pressable({ close(); tab.controller.tool = Tool.Pen(p); m.scope.launchUpdate(m) { it.copy(activePen = i) } }, Modifier.fillMaxWidth().height(52.dp).semantics { selected = i == s.activePen }, p.name, background = if (i == s.activePen) Colors.Active else Colors.Screen, align = Alignment.CenterStart) {
+            Row(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { PenLine(p, Modifier.width(44.dp)); Label(p.name, color = if (i == s.activePen) Colors.OnActive else Colors.Text, maxLines = 1) }
+        } } }
+    }
 }
 
 fun pickNoteDialog(m: AppModel): Unit = m.show { close ->
@@ -151,21 +193,27 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
         ToolItem(Icons.Magnet, if (settings.snap) "Snapping is on" else "Snapping is off", "Snap", settings.snap) { m.scope.launchUpdate(m) { it.copy(snap = !it.snap) }; m.toasts.show("Snapping is ${if (settings.snap) "off" else "on"}") },
         ToolItem(Icons.Files, "Show all pages", "Pages", panels.pages) { panels.pages = !panels.pages }.takeIf { !c.isBoard },
     )
-    val right = listOf(
+    val right = listOfNotNull(
         ToolItem(Icons.Save, "Save", shortcut = "Ctrl+S") { saveNow(m, tab) },
         ToolItem(Icons.RefreshCw, "Sync only this note", if (m.syncing) "Syncing…" else "Sync note") { syncNow(m, tab.note.id, "note") },
-        ToolItem(Icons.Zap, if (settings.quickSync) "Quick sync is on" else "Quick sync is off", "Quick sync", settings.quickSync, width = 78) { toggleQuickSync(m) },
+        ToolItem(Icons.Zap, if (settings.quickSync) "Quick sync is on" else "Quick sync is off", "Quick sync", settings.quickSync, width = 78) { toggleQuickSync(m) }.takeIf { m.s.platform.hasQuickSync },
         ToolItem(Icons.FileDown, "Export as PDF", "PDF") { exportDialog(m, tab) },
     )
     BoxWithConstraints(Modifier.fillMaxWidth().height(50.dp).background(Colors.Toolbar).testTag("toolbar")) {
-        val fixed = 2 * 46 + 21 + settings.pens.size * 46 + 3 * 46 + 21 + 46 + 24
+        val all = 2 * 46 + 21 + settings.pens.size * 46 + 3 * 46 + 21 + 46 + 24
+        // Not even the tools that always stay fit: then the pens are behind one button, and nothing is wasted between them (NOTE-3).
+        val small = maxWidth.value < all; val fixed = if (small) 7 * 46 + 8 else all
         var room = maxWidth.value.toInt() - fixed
         val status = room > 560; if (status) room -= 150
         val shown = (middle + right).takeWhile { room -= it.width; room >= 0 }.toSet(); val hidden = (middle + right).filter { it !in shown }
-        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(0.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(horizontal = if (small) 4.dp else 12.dp), Arrangement.spacedBy(0.dp), Alignment.CenterVertically) {
             ToolButton(ToolItem(Icons.Undo2, "Undo", shortcut = "Ctrl+Z") { undo(m, tab) }, undo.first); ToolButton(ToolItem(Icons.Redo2, "Redo", shortcut = "Ctrl+Y") { redo(m, tab) }, undo.second)
-            Divider()
-            settings.pens.forEachIndexed { i, p ->
+            if (!small) Divider()
+            if (small) settings.pens.getOrNull(settings.activePen)?.let { p ->
+                Pressable({ if (penOn) pensChoice(m, tab) else c.tool = Tool.Pen(p) }, Modifier.size(46.dp, MinTouch).semantics { selected = penOn }, if (penOn) "${p.name}, press again for the other pens" else p.name, background = if (penOn) Colors.Active else Color.Transparent) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Icons.Pen, 20.dp, if (penOn) Colors.OnActive else Colors.Text); PenLine(p, Modifier.width(26.dp)) }
+                }
+            } else settings.pens.forEachIndexed { i, p ->
                 val on = penOn && settings.activePen == i
                 Pressable({ if (on) penDialog(m, i) else { c.tool = Tool.Pen(p); m.scope.launchUpdate(m) { it.copy(activePen = i) } } }, Modifier.size(46.dp, MinTouch).semantics { selected = on }, if (on) "${p.name}, press again to change it" else p.name, background = if (on) Colors.Active else Color.Transparent, hover = if (on) Colors.Active else Color(0xFF343B4B)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) { Icon(Icons.Pen, 20.dp, if (on) Colors.OnActive else Colors.Text); PenLine(p, Modifier.width(26.dp)) }
@@ -174,7 +222,7 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
             ToolButton(ToolItem(Icons.Eraser, "Eraser: removes only what you touch", on = c.tool == Tool.Eraser || c.isErasing) { if (c.tool == Tool.Eraser) eraserDialog(m) else c.tool = Tool.Eraser })
             ToolButton(ToolItem(Icons.Lasso, "Lasso: select, move, resize or copy", on = c.tool == Tool.Lasso) { c.tool = Tool.Lasso })
             ToolButton(ToolItem(Icons.Wand, "Laser pointer: disappears by itself", on = c.tool == Tool.Laser) { c.tool = Tool.Laser })
-            Divider()
+            if (!small) Divider()
             for (t in middle) if (t in shown) ToolButton(t)
             Spacer(Modifier.weight(1f))
             if (status) StatusView(m, true)

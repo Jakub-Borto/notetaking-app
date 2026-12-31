@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
@@ -45,6 +46,8 @@ import kotlin.math.roundToInt
  * the middle, the widest one as wide as there is room. Everything here is in pixels. It stays while another tab is open.
  */
 class PdfTab(val id: Id) {
+    /** On a phone held sideways, the bars are hidden until the page is pressed. */
+    var bars by mutableStateOf(false)
     var pages by mutableStateOf<List<PdfPageSize>?>(null)
     /** 1 is as wide as there is room. */
     var zoom by mutableFloatStateOf(1f); private set
@@ -111,19 +114,21 @@ fun PdfScreen(m: AppModel, id: Id) {
     val focus = remember { FocusRequester() }; var focused by remember { mutableStateOf(false) }
     LaunchedEffect(focused, m.dialog, m.menu) { if (!focused && m.dialog == null && m.menu == null) { withFrameNanos {}; focus.requestFocus() } }
     Column(Modifier.fillMaxSize().onFocusChanged { focused = it.hasFocus }.focusRequester(focus).focusable().background(Colors.Sidebar).windowInsetsPadding(WindowInsets.safeDrawing).onPreviewKeyEvent { pdfKey(m, tab, it) }) {
-        Tabs(m, id)
-        Row(Modifier.fillMaxWidth().height(50.dp).background(Colors.Toolbar).padding(horizontal = 12.dp).testTag("toolbar"), verticalAlignment = Alignment.CenterVertically) {
+        // Held sideways, the page gets the whole height. Pressing it brings the bars back (LAY, PDF).
+        val low = LocalRoom.current.low; val bars = !low || tab.bars || tab.pages == null
+        if (bars) Tabs(m, id)
+        if (bars) Row(Modifier.fillMaxWidth().height(50.dp).background(Colors.Toolbar).padding(horizontal = 12.dp).testTag("toolbar"), verticalAlignment = Alignment.CenterVertically) {
             fun middle() = Offset(tab.view.width / 2, tab.view.height / 2)
             IconButton(Icons.Minus, "Smaller", { tab.zoomBy(1 / STEP, middle()) }, color = Colors.Text, shortcut = "Ctrl+Mouse wheel")
             Pressable(tab::fit, Modifier.size(64.dp, MinTouch), "Fit to the width") { Label("${(tab.zoom * 100).roundToInt()}%", size = 15.sp, weight = FontWeight.SemiBold, maxLines = 1) }
             IconButton(Icons.Plus, "Larger", { tab.zoomBy(STEP, middle()) }, color = Colors.Text, shortcut = "Ctrl+Mouse wheel")
             Spacer(Modifier.weight(1f)); StatusView(m, true); MoreButton(m, n, false)
         }
-        Line()
+        if (bars) Line()
         Row(Modifier.weight(1f).fillMaxWidth()) {
-        Box(Modifier.weight(1f).fillMaxHeight().background(Colors.Desk)) {
-            if (tab.pages != null) { PdfPages(m, tab, hash); PdfPageLabel(tab) }
-            else if (waiting) FileOnItsWay(m, "This PDF is still waiting for OneDrive. It opens here as soon as it has arrived.")
+        Box(Modifier.weight(1f).fillMaxHeight().background(Colors.Desk).then(if (low) Modifier.pointerInput(tab) { detectTapGestures { tab.bars = !tab.bars } } else Modifier)) {
+            if (tab.pages != null) { PdfPages(m, tab, hash); if (bars) PdfPageLabel(tab) }
+            else if (waiting) FileOnItsWay(m, "This PDF is still waiting for OneDrive. It opens here as soon as it has arrived.", n.file)
             else Later { Label("Opening…", Modifier.align(Alignment.Center), color = Colors.Quiet) }
         }
         if (!m.s.platform.isTablet && tab.pages != null) ScrollBar({ tab.scrolled }, { tab.progress.second }, tab::scrollTo)

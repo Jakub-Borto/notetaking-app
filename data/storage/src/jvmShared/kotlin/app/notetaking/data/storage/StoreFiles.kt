@@ -33,6 +33,12 @@ class StoreFiles(
     /** Its content says what is wrong with the database. The next start repairs it. */
     private val broken = File(folder, "repair.txt")
 
+    /** An empty store that exists only for a moment, for looking into a backup from OneDrive. */
+    suspend fun temporary(use: suspend (app.notetaking.application.Store) -> Unit) {
+        val place = File(folder, "looking").apply { deleteRecursively() }; val s = StoreFiles(place, connect, writing, reading, nowMs).open().store
+        try { use(s) } finally { s.close(); place.deleteRecursively() }
+    }
+
     /** Call on a background thread. */
     fun open(): OpenedStore {
         // Found by the check while the app was running.
@@ -125,12 +131,12 @@ class StoreFiles(
 
     private fun allBackups() = backups.listFiles { f -> f.name.endsWith(".db") }.orEmpty().sortedByDescending { it.lastModified() }
 
-    /** Once a day. Keeps the last 7. Returns true when a new one was made. */
+    /** Once a day. Only the newest is kept: it repairs a damaged database, also without internet. The older ones are in OneDrive (BACK-5). Returns true when a new one was made. */
     suspend fun dailyBackup(store: SqlStore): Boolean {
         val name = "daily-${LocalDate.ofInstant(Instant.ofEpochMilli(nowMs()), ZoneId.systemDefault())}"
         if (File(backups, "$name.db").exists()) return false
         copy(name) { store.copyTo(it.path) }
-        allBackups().filter { it.name.startsWith("daily-") }.sortedByDescending { it.name }.drop(7).forEach { it.delete() }
+        allBackups().filter { it.name.startsWith("daily-") }.sortedByDescending { it.name }.drop(1).forEach { it.delete() }
         return true
     }
 

@@ -97,7 +97,7 @@ private fun StudyFrame(m: AppModel, title: @Composable RowScope.() -> Unit, tip:
     // The day may have changed since the numbers were calculated.
     LaunchedEffect(Unit) { m.refreshStudy(); m.showTip(tip) }; DisposableEffect(Unit) { onDispose { if (m.tip == tip) m.tip = null } }
     Column { TopBar(m, title) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }; TipLine(m)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(18.dp), content = content) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(18.dp), content = content) }
 }
 
 @Composable
@@ -170,7 +170,7 @@ fun ProgressTable(first: String, week: Boolean, rows: List<ProgressRow>, last: P
     val names = listOfNotNull(first, if (showTime) "Time" else null, if (week) null else "Today’s work", if (week) "Known since Monday" else "Known", if (week) "Learned since Monday" else "Learned")
     if (!narrow) Row(Modifier.padding(16.dp, 10.dp), Arrangement.spacedBy(20.dp)) { for (t in names) Quiet(t, Modifier.weight(1f)) }
     for (r in rows + listOfNotNull(last)) { if (!narrow || r !== rows.first()) Line(); val isLast = r === last
-        val name: @Composable (Modifier) -> Unit = { mod -> Column(mod) { val open = r.open; if (open != null) Pressable(open, Modifier.heightIn(min = 30.dp), "Open ${r.name}", round = 6.dp, align = Alignment.CenterStart) { androidx.compose.foundation.text.BasicText(r.name, style = textStyle(16.sp, FontWeight.Bold).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) } else Label(r.name, weight = FontWeight.Bold, lineHeight = 22.sp); r.note?.let { Quiet(it, maxLines = 2) } } }
+        val name: @Composable (Modifier) -> Unit = { mod -> Column(mod) { val open = r.open; if (open != null) Pressable(open, Modifier.heightIn(min = if (LocalNarrow.current) MinTouch else 30.dp), "Open ${r.name}", round = 6.dp, align = Alignment.CenterStart) { androidx.compose.foundation.text.BasicText(r.name, style = textStyle(16.sp, FontWeight.Bold).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) } else Label(r.name, weight = FontWeight.Bold, lineHeight = 22.sp); r.note?.let { Quiet(it, maxLines = 2) } } }
         val time: (@Composable () -> Unit)? = if (!showTime) null else { { Label(r.ms?.let { if (isLast && !week && goal != null) "${minutes(it)} of $goal min" else hours(it) }.orEmpty(), weight = if (isLast) FontWeight.Bold else FontWeight.Normal) } }
         val work: (@Composable () -> Unit)? = if (week) null else { { r.today?.let { TodayShare(it, isLast) } } }
         val known: @Composable () -> Unit = { r.standing?.let { StandingCell(it.known, it.knownBefore, r.dropped) } ?: r.none?.let { Quiet(it) } ?: Unit }; val learned: @Composable () -> Unit = { r.standing?.let { StandingCell(it.learned, it.learnedBefore, r.dropped) } ?: r.none?.let { Quiet(it) } ?: Unit }

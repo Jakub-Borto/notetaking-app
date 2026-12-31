@@ -29,10 +29,11 @@ class FilesTrackTest {
         override suspend fun download(path: String, file: String, progress: (Long) -> Unit): Boolean { pass(path); if (offline) throw RemoteProblem.Offline(); return cloud.download(path, file, progress) }
         suspend fun until(what: String) = withTimeout(20_000) { while (synchronized(log) { log.none { what in it } }) delay(5) }
     }
-    private inner class Dev(name: String, val remote: Slow, scope: CoroutineScope) : AutoCloseable {
+    private inner class Dev(name: String, val remote: Slow, scope: CoroutineScope, limits: OneDriveSync.Limits = SyncDevice.QUIET) : AutoCloseable {
+        val metered = kotlinx.coroutines.flow.MutableStateFlow(false)
         private val one = Executors.newSingleThreadExecutor().asCoroutineDispatcher(); private val two = Executors.newSingleThreadExecutor().asCoroutineDispatcher(); private val home = File(folder, name)
         val store = StoreFiles(File(home, "notes"), ::JdbcConnections, one, two) { now }.open().store; val files = HashedFiles(File(home, "files"), Dispatchers.IO); val errors = ArrayList<Throwable>(); val notices = ArrayList<SyncNotice>()
-        val sync = OneDriveSync(store, files, remote, { true }, scope, File(home, "tmp").path, { name }, "1", { now }, { e, _ -> errors += e }, limits = SyncDevice.QUIET)
+        val sync = OneDriveSync(store, files, remote, { true }, scope, File(home, "tmp").path, { name }, "1", { now }, { e, _ -> errors += e }, limits = limits, metered = metered)
         init { open += this; scope.launch(start = CoroutineStart.UNDISPATCHED) { sync.notices.collect { notices += it } } }
         override fun close() { store.close(); one.close(); two.close() }
         suspend fun note(id: Id) = store.commit(listOf(nodeDraft(id, Change.NodeCreate(NodeType.Note, null, id)), Draft(id, "p$id", "p$id", Change.PageCreate("i", PageType.A4, Edits.firstRect(PageType.A4)))))
@@ -99,4 +100,40 @@ class FilesTrackTest {
         b.sync.sync(null); assertIs<SyncState.UpToDate>(b.sync.state.value)
     }
     private fun hashes(c: MemoryRemote) = c.files.keys.filter { it.startsWith("v1/files/") }.map { it.removePrefix("v1/files/") }.toSet()
+
+    // ---- without Wi-Fi
+
+    @Test fun `DATA3-1 without Wi-Fi nothing large moves before the user agrees, and notes and small pictures go at once`() = test {
+        val cloud = MemoryRemote(); val a = Dev("phone", Slow(cloud), this); val b = Dev("laptop", Slow(cloud), this); a.note("n"); a.sync.sync(null); b.sync.sync(null); a.metered.value = true
+        val small = a.file("small", 300_000); val rec = a.file("rec", 3_000_000, NodeType.Recording, 60_000); a.line("n", "x")
+        val r = a.sync.sync(null); assertEquals(SyncState.WaitingForWifi(3_000_000), r.state); assertEquals(r.state, a.sync.state.value); assertEquals(setOf(small.hash), hashes(cloud))
+        val h = a.sync.held.value!!; assertEquals(setOf(rec.hash), h.keys); assertEquals(listOf(Held.Recording), h.up); assertEquals(emptyList(), h.down); assertFalse(h.asked)
+        b.sync.sync(null); assertEquals(setOf("x"), b.lines("n"), "Notes do not wait")
+        // "Wait for Wi-Fi": it does not ask again, also after a restart, until something new comes.
+        a.sync.waitForWifi(h.keys); assertTrue(a.sync.held.value!!.asked); a.sync.sync(null); assertTrue(a.sync.held.value!!.asked); val pdf = a.file("pdf", 2_500_000); a.sync.sync(null); assertFalse(a.sync.held.value!!.asked); assertEquals(5_500_000, a.sync.held.value!!.bytes)
+        // Small things still go, although a lot is waiting already.
+        val second = a.file("second", 200_000); a.sync.sync(null); assertEquals(setOf(small.hash, second.hash), hashes(cloud))
+        // "Now" for one of them.
+        a.sync.useMobileData(setOf(pdf.hash)); a.sync.sync(null); assertEquals(setOf(small.hash, second.hash, pdf.hash), hashes(cloud))
+        // Wi-Fi is back: the rest follows by itself.
+        a.sync.start(); a.metered.value = false; withTimeout(20_000) { while (a.sync.state.value !is SyncState.UpToDate) delay(5) }; assertTrue(rec.hash in hashes(cloud)); assertNull(a.sync.held.value)
+    }
+
+    @Test fun `DATA3-1 when the Wi-Fi is lost in the middle of a file, it stops and asks, in both directions`() = test {
+        val cloud = MemoryRemote(); val a = Dev("phone", Slow(cloud), this); a.note("n"); val f = a.file("f", 3_000_000); a.remote.gates[f.hash] = CompletableDeferred(); val job = async { a.sync.sync(null) }; a.remote.until("begin ${f.hash}")
+        a.metered.value = true; assertEquals(SyncState.WaitingForWifi(3_000_000), job.await().state); assertEquals(emptySet(), hashes(cloud)); assertFalse(a.sync.held.value!!.asked); a.remote.gates.clear(); a.metered.value = false; a.sync.sync(null); assertEquals(setOf(f.hash), hashes(cloud))
+        val b = Dev("tablet", Slow(cloud), this); b.remote.gates[f.hash] = CompletableDeferred(); val got = async { b.sync.sync(null) }; b.remote.until("begin ${f.hash}"); b.metered.value = true; got.await(); assertNull(b.files.path(f.hash)); assertEquals(listOf(Held.Pdf), b.sync.held.value!!.down)
+        // Agreed: then it goes on, although there is still no Wi-Fi.
+        b.remote.gates.clear(); b.sync.useMobileData(b.sync.held.value!!.keys); assertIs<SyncState.UpToDate>(b.sync.sync(null).state); assertNotNull(b.files.path(f.hash)); assertEquals(emptyList(), a.errors + b.errors)
+    }
+
+    @Test fun `DATA3-1 SYNC3-6 the first day without Wi-Fi asks before it gets all notes at once`() = test {
+        val cloud = MemoryRemote(); val a = Dev("laptop", Slow(cloud), this); a.note("n"); repeat(60) { a.line("n", "l$it") }; a.sync.sync(null)
+        val b = Dev("phone", Slow(cloud), this, OneDriveSync.Limits(smallTogether = 500, quietMs = 100_000_000, latestMs = 200_000_000, retryMs = 100_000_000)); b.metered.value = true; assertIs<SyncState.WaitingForWifi>(b.sync.sync(null).state); assertEquals(listOf(Held.Notes), b.sync.held.value!!.down); assertTrue(b.store.library.value.all.isEmpty()); assertEquals(0, b.sync.lastSyncMs.value)
+        b.sync.useMobileData(setOf(HeldFiles.NOTES)); assertIs<SyncState.UpToDate>(b.sync.sync(null).state); assertEquals(60, b.lines("n").size)
+    }
+
+    @Test fun `DATA3-1 many small files together ask too`() = test {
+        val cloud = MemoryRemote(); val a = Dev("phone", Slow(cloud), this); a.note("n"); a.metered.value = true; repeat(6) { a.file("p$it", 1_900_000) }; assertIs<SyncState.WaitingForWifi>(a.sync.sync(null).state); assertEquals(emptySet(), hashes(cloud)); assertEquals(6, a.sync.held.value!!.up.size)
+    }
 }

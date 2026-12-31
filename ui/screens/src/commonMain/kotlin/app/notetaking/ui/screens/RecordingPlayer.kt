@@ -109,7 +109,7 @@ private const val PART = 30_000L
 
 fun playDialog(m: AppModel, n: NodeState) = m.run("The recording could not be opened.", "opening a recording") {
     val audio = m.s.audio ?: return@run; val f = n.file ?: return@run
-    val path = m.s.files.path(f.hash) ?: throw ExpectedProblem("This recording is still waiting for OneDrive.")
+    val path = m.s.files.path(f.hash) ?: if (m.askForFile(f.hash, f.size, "recording")) return@run else throw ExpectedProblem("This recording is still waiting for OneDrive.")
     val p = audio.player(path, f.extension); val sound = m.waves.getOrPut(f.hash) { SoundWaves(m, f, path) }
     // Until version 0.14 whole recordings were calculated and kept.
     m.s.cache.remove("waves")
@@ -137,7 +137,7 @@ fun playDialog(m: AppModel, n: NodeState) = m.run("The recording could not be op
         LaunchedEffect(sound, length) { m.launchReporting("The sound waves could not be read.", "reading a recording") { sound.follow(length) { (dragged ?: place.value) / 500 * 500 } } }
         fun go(ms: Long) { val to = ms.coerceIn(0, length); wanted = to; p.seek(to) }
         fun toggle() { if (s.playing) p.pause() else p.play() }
-        AppDialog(n.name, close, 1160.dp, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
+        AppDialog(n.name, close, 1160.dp, true, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
             Column(Modifier.onPreviewKeyEvent { e ->
                 val run = when (e.key) { Key.Spacebar -> ::toggle; Key.DirectionLeft -> ({ go(at - JUMP) }); Key.DirectionRight -> ({ go(at + JUMP) }); else -> return@onPreviewKeyEvent false }
                 if (e.type == KeyEventType.KeyDown) run(); true

@@ -10,11 +10,13 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Puts account, storage and sync together. */
-fun oneDrive(store: Store, files: FileStore, account: OneDriveAccount, scope: kotlinx.coroutines.CoroutineScope, tmp: String, deviceName: () -> String, version: String, nowMs: () -> Long, onError: (Throwable, String) -> Unit, onFile: (String) -> Unit): OneDriveSync {
-    val sync = OneDriveSync(store, files, account.remote, { account.isConnected.value }, scope, tmp, deviceName, version, nowMs, onError, onFile)
+fun oneDrive(store: Store, files: FileStore, account: OneDriveAccount, scope: kotlinx.coroutines.CoroutineScope, tmp: String, deviceName: () -> String, version: String, nowMs: () -> Long, onError: (Throwable, String) -> Unit, metered: kotlinx.coroutines.flow.StateFlow<Boolean> = MutableStateFlow(false), day: () -> Int = { 0 }, temporary: (suspend (suspend (Store) -> Unit) -> Unit)? = null, onFile: (String) -> Unit): OneDriveSync {
+    val sync = OneDriveSync(store, files, account.remote, { account.isConnected.value }, scope, tmp, deviceName, version, nowMs, onError, onFile, metered = metered)
+    if (temporary != null) sync.backups = BackupKeeper(store, account.remote, deviceName, version, nowMs, day, temporary, { sync.sync(null).state.let { it is SyncState.UpToDate || it is SyncState.WaitingForWifi } }).also { b -> scope.launch { store.commits.collect { b.restorer.check(it) } } }
     sync.account = account; account.onChange = { if (it) sync.connected() else sync.disconnected() }
     return sync
 }

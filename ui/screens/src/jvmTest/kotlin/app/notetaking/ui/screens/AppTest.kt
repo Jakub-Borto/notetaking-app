@@ -1,5 +1,6 @@
 package app.notetaking.ui.screens
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,7 +29,8 @@ import java.util.concurrent.Executors
 import kotlin.test.assertNull
 
 /** What the platform was asked to do. */
-class FakePlatform(override val isTablet: Boolean) : Platform, ReportActions {
+class FakePlatform(override val isTablet: Boolean, phone: Boolean = false) : Platform, ReportActions {
+    override val word = if (phone) "phone" else if (isTablet) "tablet" else "laptop"; override val hasQuickSync = !phone
     var clipboard = ""; var picture: ByteArray? = null; val delivered = ArrayList<OutFile>(); val handedOver = ArrayList<OutFile>()
     var picks: List<PickedFile> = emptyList(); var paste: PickedFile? = null
     override fun copyText(text: String) { clipboard = text }
@@ -58,7 +60,7 @@ class FakeGrader : app.notetaking.application.study.Grader {
 }
 
 /** The whole app without a window: real database, real screens, real logic. */
-class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, private val tips: Boolean = false) {
+class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, private val tips: Boolean = false, phone: Boolean = false) {
     /** Lets the clock of the app run ahead. */
     var ahead = 0L
     /** What the next question for the time waits for, when it comes from a calculation in the background. */
@@ -67,9 +69,9 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: 
     val writing = Executors.newSingleThreadExecutor().asCoroutineDispatcher(); private val reading = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     val errors = ErrorCenter(AppInfo("1.0.0", "1", "Test", "Test"), FileReportStore(File(folder, "errors")), nowMs = System::currentTimeMillis, formatTime = ::formatLocalTime, newId = { newId().take(8) }, lock = JvmLock())
     val store = StoreFiles(File(folder, "notes"), ::JdbcConnections, writing, reading, System::currentTimeMillis).open().store
-    val platform = FakePlatform(tablet)
+    val platform = FakePlatform(tablet, phone)
     val grader = FakeGrader(); val secrets = app.notetaking.application.MemorySecrets()
-    val services = Services(store, Prefs(store), errors, platform, platform, ::now, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, app.notetaking.data.files.FolderCache(File(folder, "cache"), Dispatchers.IO), workers = Dispatchers.Default, workerCount = 4, sync = sync, updates = updates, placeWarning = warning, audio = audio, packer = app.notetaking.data.files.FilePacker(folder, Dispatchers.IO), quick = quick, notesFolder = File(folder, "notes").path, unpacker = app.notetaking.data.files.ZipReader(File(folder, "zips"), Dispatchers.IO), grader = grader, secrets = secrets)
+    val services = Services(store, Prefs(store), errors, platform, platform, ::now, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, app.notetaking.data.files.FolderCache(File(folder, "cache"), Dispatchers.IO), workers = Dispatchers.Default, workerCount = 4, sync = sync, backups = sync as? app.notetaking.application.CloudBackups, updates = updates, placeWarning = warning, audio = audio, packer = app.notetaking.data.files.FilePacker(folder, Dispatchers.IO), quick = quick, notesFolder = File(folder, "notes").path, unpacker = app.notetaking.data.files.ZipReader(File(folder, "zips"), Dispatchers.IO), grader = grader, secrets = secrets)
     lateinit var model: AppModel
     val cache get() = services.cache
     val library get() = store.library.value
@@ -120,13 +122,13 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: 
     fun close() { if (!failed) { var saved = false; test.runOnIdle { model.scope.launch { model.saveEverything(); model.finish(); saved = true } }; until("saved before closing") { saved } }; store.close(); writing.close(); reading.close() }
 }
 
-fun appTest(tablet: Boolean = false, lastVersion: String? = null, width: Int = 1280, height: Int = 800, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, tips: Boolean = false, run: TestApp.() -> Unit) {
+fun appTest(tablet: Boolean = false, lastVersion: String? = null, width: Int = 1280, height: Int = 800, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, tips: Boolean = false, phone: Boolean = tablet && minOf(width, height) < 600, /** How much of the height a keyboard takes. */ keyboard: androidx.compose.runtime.State<Int> = androidx.compose.runtime.mutableStateOf(0), run: TestApp.() -> Unit) {
     val folder = Files.createTempDirectory("app").toFile()
     try {
         runSkikoComposeUiTest(size = androidx.compose.ui.geometry.Size(width.toFloat(), height.toFloat()), density = Density(1f), testTimeout = kotlin.time.Duration.parse("300s")) {
-            val app = TestApp(this, tablet, folder, sync, updates, warning, audio, quick, tips)
+            val app = TestApp(this, tablet, folder, sync, updates, warning, audio, quick, tips, phone = phone)
             val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob() + app.errors.handler("Something failed.", "test"))
-            setContent { CompositionLocalProvider(LocalDensity provides Density(1f)) { Box(Modifier.requiredSize(width.dp, height.dp).testTag("window")) { 
+            setContent { CompositionLocalProvider(LocalDensity provides Density(1f)) { Box(Modifier.requiredSize(width.dp, height.dp).testTag("window").padding(bottom = keyboard.value.dp)) { 
                 val frames = androidx.compose.runtime.rememberCoroutineScope()
                 androidx.compose.runtime.remember { app.model = AppModel(app.services, CoroutineScope(frames.coroutineContext + SupervisorJob() + app.errors.handler("Something failed.", "test")))
                     // Before the start: afterwards the app writes its settings itself, and a test that blocks this thread would wait for it forever. The welcome and the tips have their own test.

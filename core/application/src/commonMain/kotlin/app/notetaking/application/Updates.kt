@@ -13,6 +13,10 @@ sealed interface UpdateState {
 interface UpdateControl {
     val version: String
     val state: StateFlow<UpdateState>
+    /** The size of a new version that waits for Wi-Fi, in bytes (DATA3-1). */
+    val held: StateFlow<Long?> get() = NO_HELD
+    /** Gets it now, with mobile data. Returns a message for the user. */
+    suspend fun downloadAnyway(): String = checkNow()
     /** Looks for a new version now. Returns a message for the user. */
     suspend fun checkNow(): String
     /** Everything has to be saved before. The app ends or restarts. Throws an ExpectedProblem when it cannot be installed. */
@@ -21,6 +25,8 @@ interface UpdateControl {
     val previous: String?
     suspend fun goBack()
 }
+
+private val NO_HELD = MutableStateFlow<Long?>(null)
 
 object NoUpdates : UpdateControl {
     override val version = "dev"; override val state = MutableStateFlow<UpdateState>(UpdateState.None); override val previous: String? = null

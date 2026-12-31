@@ -19,6 +19,8 @@ sealed interface SyncState {
     data class Downloading(override val done: Int, override val total: Int, override val what: Moved = Moved.Notes, override val bytes: Long = 0, override val allBytes: Long = 0) : Moving
     data class UpToDate(val atMs: Long) : SyncState
     data object Offline : SyncState
+    /** Notes and answers are the same everywhere. Files of that size wait, because there is only mobile data (DATA3-1). */
+    data class WaitingForWifi(val bytes: Long) : SyncState
     /** Expected problems. [needsSignIn]: only the user can solve it. */
     data class Failed(val needsSignIn: Boolean = false, /** In plain words, such as that OneDrive is full. */ val reason: String = "") : SyncState
 }
@@ -52,6 +54,12 @@ sealed interface SyncNotice {
     /** [notes]: how many changes each note got. */
     class Added(val notes: Map<Id, Int>, val device: String) : SyncNotice
 }
+
+/** What waits for Wi-Fi, for the question whether to go on without it (DATA3-1). [keys]: what the answer is about. */
+class HeldFiles(val keys: Set<String>, val up: List<Held>, val down: List<Held>, val bytes: Long, /** The user has already said that all of it should wait. */ val asked: Boolean) {
+    companion object { /** Not a file: many notes at once, as on the first day. */ const val NOTES = "notes" }
+}
+enum class Held(val word: String) { Recording("recording"), Pdf("PDF"), Picture("picture"), Notes("notes") }
 
 /** The sign-in, for Settings (SET-1, SET-2). */
 interface CloudAccount {
@@ -89,11 +97,19 @@ interface SyncControl {
     suspend fun leaving()
     /** Null as soon as a sync has worked again. */
     val problem: StateFlow<SyncProblem?>
+    /** Null when nothing waits for Wi-Fi. */
+    val held: StateFlow<HeldFiles?> get() = NOTHING_HELD
+    /** Sends or gets these although there is only mobile data. */
+    suspend fun useMobileData(keys: Set<String>) = Unit
+    /** Does not ask again for these. They follow as soon as there is Wi-Fi. */
+    suspend fun waitForWifi(keys: Set<String>) = Unit
     /** How long OneDrive has not said anything although it was asked. 0 when nothing was asked. */
     fun silentMs(): Long = 0
     /** Null where there is no OneDrive, as in tests. */
     val account: CloudAccount?
 }
+
+private val NOTHING_HELD = MutableStateFlow<HeldFiles?>(null)
 
 object NoSync : SyncControl {
     override val state = MutableStateFlow<SyncState>(SyncState.NotConnected)
@@ -124,9 +140,13 @@ class StatusLine(val text: String, val kind: Kind, val canRetry: Boolean = false
                 is SyncState.Uploaded -> StatusLine("Saved to OneDrive at ${clock(sync.atMs)}", Kind.Done)
                 is SyncState.UpToDate -> StatusLine("Up to date", Kind.Done)
                 SyncState.Offline -> StatusLine("Offline, saved on this device", Kind.Done)
+                is SyncState.WaitingForWifi -> StatusLine("Waiting for Wi-Fi, ${megabytes(sync.bytes)}", Kind.Done)
                 is SyncState.Failed -> if (sync.needsSignIn) StatusLine("Please sign in to OneDrive again. Your notes are safe on this device.", Kind.Problem, true)
                     else StatusLine("${sync.reason.ifEmpty { "Couldn't reach OneDrive." }} Your notes are safe on this device.", Kind.Problem, true)
             }
         }
     }
 }
+
+/** "84 MB", never less than 1. */
+fun megabytes(bytes: Long) = "${maxOf(1, (bytes + 999_999) / 1_000_000)} MB"

@@ -187,7 +187,7 @@ fun saveShape(m: AppModel, s: Selection) = m.run("The shape could not be saved."
 // ---- the panel with the shapes (OBJ-4)
 
 @Composable
-fun Panel(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.width(if (LocalNarrow.current) 280.dp else 340.dp).fillMaxHeight().background(Colors.Screen).padding(14.dp).testTag("side-panel"), Arrangement.spacedBy(12.dp)) {
+fun Panel(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column((if (LocalRoom.current.tight) Modifier.fillMaxWidth() else Modifier.width(if (LocalNarrow.current) 280.dp else 340.dp)).fillMaxHeight().background(Colors.Screen).padding(14.dp).testTag("side-panel"), Arrangement.spacedBy(12.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) { Label(title, Modifier.weight(1f), 18.sp, FontWeight.Bold, maxLines = 1); IconButton(Icons.X, "Close", close, size = 20.dp) }
     content()
 }
@@ -251,6 +251,8 @@ class TextEditing(val page: Id, val id: Id, x: Int, y: Int, width: Int, text: Ri
     var tall by mutableStateOf(0)
     /** How tall the box is on the screen right now. While typing, it is ahead of what is saved. */
     var shown by mutableStateOf(1000)
+    /** Where the letters are, for finding the cursor. */
+    var letters: () -> androidx.compose.ui.text.TextLayoutResult? = { null }
 }
 
 /** Pressing a text box edits it, pressing anywhere else makes a new one (TXT-2). While it is open, its frame moves it and changes its size (TXT-5). */
@@ -309,13 +311,18 @@ fun TextEditor(m: AppModel, tab: NoteTab) {
     val x = c.originX(p) + (e.transform.x(e.box.x0.toDouble(), e.box.y0.toDouble()) * scale).toFloat(); val y = c.originY(p) + (e.transform.y(e.box.x0.toDouble(), e.box.y0.toDouble()) * scale).toFloat()
     val k = scale * e.transform.scale.toFloat(); val angle = atan2(e.transform.b, e.transform.a) * 180 / PI
     // Inside, one pixel is one unit of the page, so that lines break as they do on the page.
+    // The line with the cursor stays above the keyboard, also when the box is far down on the page (NOTE-5).
+    LaunchedEffect(c.height, e.field.selection, e.shown) {
+        withFrameNanos {}; val l = e.letters() ?: return@LaunchedEffect; val at = e.field.selection.max.coerceIn(0, l.layoutInput.text.length); val r = l.getCursorRect(at); val top = e.box.y0 + TextBox.PAD_Y
+        c.reveal(e.page, e.transform.y(e.box.x0.toDouble(), top + r.top.toDouble()), e.transform.y(e.box.x0.toDouble(), top + r.bottom.toDouble() + TextBox.PAD_Y))
+    }
     CompositionLocalProvider(LocalDensity provides Density(real / k, k / real)) {
         Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; rotationZ = angle.toFloat() }.wrapContentSize(Alignment.TopStart, unbounded = true)) {
             TextFrameBox(m, tab, e) { BasicTextField(
                 e.field, Modifier.onSizeChanged { e.shown = it.height }.layoutWidth(e.box.width, e.tall).focusRequester(focus).onPreviewKeyEvent { textKey(e, look, it) }.testTag("text-editor"),
                 // Within the same step as the key, so that nothing is lost however fast the keys come.
                 inputTransformation = { typed(e) },
-                textStyle = texts.style(e.text), cursorBrush = SolidColor(Colors.Handle),
+                onTextLayout = { e.letters = it }, textStyle = texts.style(e.text), cursorBrush = SolidColor(Colors.Handle),
                 outputTransformation = { show(texts.shown(e.text, e.box.width), e.text.text) },
                 decorator = { field -> Box(Modifier.drawBox().paddingUnits(TextBox.PAD_X, TextBox.PAD_Y)) { field() } },
             ) }

@@ -22,7 +22,7 @@ fun welcomeDialog(m: AppModel) {
     m.show { close ->
         AppDialog("Welcome", { done(); close() }, buttons = { AppButton("Use it offline", { done(); close() }); AppButton("Connect OneDrive", { done(); close(); connectOneDrive(m, a) }, kind = ButtonKind.Primary) }) {
             Label("OneDrive keeps your notes the same on all your devices, and it is the second copy of everything you write.", lineHeight = 24.sp)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Paste the client ID of your Microsoft app", "Sign in on the page that opens in your browser", "Do the same on your other devices").forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Paste the client ID of your Microsoft app", "Sign in on the page that opens in your browser", if (m.s.platform.word == "phone") "Wait until your notes are here. Large files come last, and you can use the app meanwhile" else "Do the same on your other devices").forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
             Quiet("You can also do this later in Settings. Until then, your notes are only on this device.", maxLines = 3)
         }
     }

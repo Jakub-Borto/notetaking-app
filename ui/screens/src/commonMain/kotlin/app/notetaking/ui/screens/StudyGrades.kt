@@ -23,7 +23,7 @@ fun checkOpen(s: SessionModel, a: Ask) { if (s.m.s.grading.key.value.isEmpty()) 
 /** What is at the place of "Check answer" until there is a score. */
 @Composable
 fun OpenButton(s: SessionModel, a: Ask) {
-    if (a.reading == Reading.Later) AppButton("Next", s::goOn, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary)
+    if (a.reading == Reading.Later) AppButton("Next", s::goOn, mainSize(), kind = ButtonKind.Primary)
     else if (a.isTurned) Quiet("Give your answer a score to go on.", maxLines = 2)
 }
 

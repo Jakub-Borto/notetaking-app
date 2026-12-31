@@ -12,6 +12,8 @@ import io.ktor.http.*
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -32,7 +34,7 @@ interface Installer {
 /** Looks for a new version at the start and once a day, and downloads it in the background (INST-5). */
 class Updater(
     override val version: String, private val build: Int, /** The releases page. */ private val releases: String, private val newClient: () -> HttpClient, private val folder: File, private val installer: Installer,
-    private val verifier: UpdateVerifier, private val io: CoroutineDispatcher, private val scope: CoroutineScope, private val onError: (Throwable) -> Unit, private val everyMs: Long = 86_400_000, private val silenceMs: Long = 40_000,
+    private val verifier: UpdateVerifier, private val io: CoroutineDispatcher, private val scope: CoroutineScope, private val onError: (Throwable) -> Unit, private val everyMs: Long = 86_400_000, private val silenceMs: Long = 40_000, /** Only mobile data: a new version waits (DATA3-1). */ private val metered: StateFlow<Boolean> = MutableStateFlow(false),
 ) : UpdateControl {
     override val state = MutableStateFlow<UpdateState>(UpdateState.None)
     private var http = client()
@@ -40,17 +42,25 @@ class Updater(
     private val busy = Mutex()
     private var ready: Pair<UpdateInfo, File>? = null
 
-    fun start() { scope.launch { delay(5000); while (true) { check(); delay(everyMs) } } }
+    fun start() {
+        scope.launch { delay(5000); while (true) { check(); delay(everyMs) } }
+        scope.launch { metered.drop(1).collect { if (!it && held.value != null) check() } }
+    }
+    override val held = MutableStateFlow<Long?>(null)
 
-    override suspend fun checkNow(): String = check().let { r -> when {
+    override suspend fun checkNow(): String = said(check())
+    override suspend fun downloadAnyway(): String = said(check(true))
+    private fun said(r: UpdateState?) = when {
+        held.value != null -> "There is a new version. It waits for Wi-Fi."
         r == null -> "No connection to the releases page. The app tries again later."
         r is UpdateState.Ready -> "Version ${r.version} is ready to install."
         else -> "This is the newest version."
-    } }
+    }
 
     /** Null without a connection. */
-    private suspend fun check(): UpdateState? = busy.withLock { withContext(io) {
+    private suspend fun check(anyway: Boolean = false): UpdateState? = busy.withLock { withContext(io) {
         try {
+            held.value = null
             val info = get("$releases/latest/download/update.json") ?: return@withContext UpdateState.None
             val signature = get("$releases/latest/download/update.json.sig") ?: return@withContext UpdateState.None
             // A new release may be appearing right now, so one mismatch is not reported. Nothing unsigned is ever used.
@@ -58,6 +68,7 @@ class Updater(
             val item = installer.item(u)
             if (u.build <= build || item == null || installer.failedBefore(u)) { folder.deleteRecursively(); return@withContext UpdateState.None }
             if (ready?.first?.build != u.build) {
+                if (metered.value && !anyway && !have(item)) { held.value = item.size; return@withContext UpdateState.None }
                 val file = download(u, item); installer.prepare(u, file); ready = u to file
                 folder.listFiles()?.forEach { if (it != file) it.delete() }
             }
@@ -67,6 +78,8 @@ class Updater(
     }.also { state.value = it ?: ready?.let { (u) -> UpdateState.Ready(u.version, u.notes) } ?: UpdateState.None } }
 
     private suspend fun get(url: String): ByteArray? { val r = whileMoving(silenceMs) { moved -> http.get(url) { onDownload { _, _ -> moved() } } }; if (r.status == HttpStatusCode.NotFound) return null; if (!r.status.isSuccess()) throw java.io.IOException("The releases page answered ${r.status}"); return r.readRawBytes() }
+
+    private fun have(item: UpdateInfo.Item) = File(folder, item.file).let { it.exists() && UpdateVerifier.sha256(it) == item.sha256 }
 
     private suspend fun download(u: UpdateInfo, item: UpdateInfo.Item): File {
         val done = File(folder, item.file); val part = File(folder, item.file + ".part"); folder.mkdirs()

@@ -33,6 +33,7 @@ fun syncNow(m: AppModel, scope: Id?, what: String): kotlinx.coroutines.Job = m.r
         SyncState.Offline -> details().let { (t, open) -> m.toasts.show("${problem?.text ?: "No internet connection."} Everything is saved here and is sent as soon as it works again.", t, open) }
         is SyncState.Failed -> if (state.needsSignIn) m.toasts.show("Microsoft wants you to sign in again. Your notes are safe on this device.", "Sign in") { m.s.sync.account?.let { connectOneDrive(m, it) } }
             else details().let { (t, open) -> m.toasts.show("${state.reason.ifEmpty { "Couldn't reach OneDrive." }} Your notes are safe on this device.", t, open) }
+        is SyncState.WaitingForWifi -> m.toasts.show("Notes and answers are synced. ${megabytes(state.bytes)} of files wait for Wi-Fi.", "Show") { wifiDialog(m) }
         else -> if (what == "note" && scope != null && r.changes > 0) syncResultDialog(m, scope, r) else m.toasts.show(syncText(m, what, r))
     }
 }

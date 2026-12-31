@@ -27,12 +27,16 @@ import kotlinx.coroutines.delay
 suspend fun rescueRecordings(m: AppModel) { val r = m.s.audio?.left ?: return; val left = r.unfinished(); for (x in left) saveRecording(x, r, m.s.files, m.s.organizer); if (left.isNotEmpty()) m.toasts.show("A recording that was interrupted was saved in its lecture.") }
 
 fun importRecording(m: AppModel, n: NodeState) = m.run("The recording could not be imported.", "importing a recording") {
-    val audio = m.s.audio ?: return@run; val picked = m.choose(Pick.Audio, true); if (picked.isEmpty()) return@run
+    val picked = m.choose(Pick.Audio, true); if (picked.isEmpty()) return@run
+    m.addRecordings(n.id, picked)
+    m.toasts.show(if (picked.size == 1) "Recording imported" else "${picked.size} recordings imported")
+}
+
+suspend fun AppModel.addRecordings(lecture: Id, picked: List<PickedFile>) { val m = this; val audio = s.audio ?: return
     m.importing(picked) { f, at ->
         val ext = f.name.substringAfterLast('.', "").lowercase().ifEmpty { "m4a" }; val ms = audio.duration(f.path, ext)
-        m.s.organizer.file(NodeType.Recording, f.name.substringBeforeLast('.').ifBlank { "Recording" }, n.id, m.s.files.add(f.path, ext, at).copy(durationMs = ms))
+        m.s.organizer.file(NodeType.Recording, f.name.substringBeforeLast('.').ifBlank { "Recording" }, lecture, m.s.files.add(f.path, ext, at).copy(durationMs = ms))
     }
-    m.toasts.show(if (picked.size == 1) "Recording imported" else "${picked.size} recordings imported")
 }
 
 // ---- AI notes (AI-6)
@@ -40,9 +44,11 @@ fun importRecording(m: AppModel, n: NodeState) = m.run("The recording could not 
 /** What the AI made is a PDF. It is stored as it is and opens in a tab. */
 fun importAiNotes(m: AppModel, n: NodeState) = m.run("The PDF could not be imported.", "importing AI notes") {
     val picked = m.choose(Pick.Pdf, true); if (picked.isEmpty()) return@run
-    m.importing(picked) { f, at -> val pages = m.s.pdf.pages(f.path).size; m.s.organizer.file(NodeType.AiNote, pdfName(f.name), n.id, m.s.files.add(f.path, "pdf", at).copy(pages = pages)) }
+    m.addAiNotes(n.id, picked)
     m.toasts.show(if (picked.size == 1) "AI notes added" else "${picked.size} PDFs added")
 }
+
+suspend fun AppModel.addAiNotes(lecture: Id, picked: List<PickedFile>) = importing(picked) { f, at -> val pages = s.pdf.pages(f.path).size; s.organizer.file(NodeType.AiNote, pdfName(f.name), lecture, s.files.add(f.path, "pdf", at).copy(pages = pages)) }
 
 /** AI notes from before they were PDFs. They stay readable and can be changed. */
 fun aiNoteDialog(m: AppModel, n: NodeState): Unit = m.show { close ->

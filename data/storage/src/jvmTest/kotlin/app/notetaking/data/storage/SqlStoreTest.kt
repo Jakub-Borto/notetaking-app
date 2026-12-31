@@ -111,12 +111,12 @@ class SqlStoreTest {
         t.store.commit(listOf(line("after", 1))); t.reopen(); assertTrue(t.store.objects("p").any { it.id == "after" }); assertNull(t.store.findDamage())
     }
 
-    @Test fun `SAVE-5 daily backups keep the last seven and are complete`() = test { t ->
+    @Test fun `SAVE-5 BACK-5 only the newest daily backup is kept, and it is complete`() = test { t ->
         t.store.commit(note)
         repeat(10) { assertTrue(t.files.dailyBackup(t.store)); assertFalse(t.files.dailyBackup(t.store)); t.now += 86_400_000 }
         repeat(5) { t.files.updateBackup(t.store, "1.$it"); t.now += 1000 }
         val names = File(t.folder, "backups").list()!!.sorted()
-        assertEquals(7, names.count { it.startsWith("daily") }); assertEquals(3, names.count { it.startsWith("update") }); assertTrue(names.none { it.endsWith(".part") })
+        assertEquals(1, names.count { it.startsWith("daily") }); assertEquals(3, names.count { it.startsWith("update") }); assertTrue(names.none { it.endsWith(".part") })
         val copy = JdbcConnections(File(t.folder, "backups/${names.first()}")).reader(); assertEquals(2, copy.long("SELECT count(*) FROM op")); copy.close()
     }
 

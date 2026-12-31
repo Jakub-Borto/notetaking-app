@@ -54,11 +54,13 @@ fun DeckBox(m: AppModel, n: NodeState, deck: Deck, wide: Boolean, modifier: Modi
             Label(if (quiz) "Quiz" else "Flashcards", Modifier.weight(1f), 17.sp, FontWeight.Bold, maxLines = 1)
             if (wide || items.isEmpty()) AppButton("Import", { importQuestions(m, n, deck) }, Modifier.testTag("import-${deck.name}"), icon = Icons.Upload)
             else IconButton(Icons.Upload, if (quiz) "Import questions" else "Import flashcards", { importQuestions(m, n, deck) }, Modifier.testTag("import-${deck.name}"))
-            if (items.isNotEmpty()) StartButton(m, n, deck, items.size)
+            if (items.isNotEmpty() && !LocalRoom.current.tight) StartButton(m, n, deck, items.size)
             if (items.isNotEmpty()) IconButton(Icons.Ellipsis, if (quiz) "More for the quiz" else "More for the flashcards", { m.menu = AppModel.Menu(at, listOf(
                 MenuItem(Icons.List, if (quiz) "Show all questions" else "Show all flashcards") { itemsDialog(m, n, deck) }, MenuItem(Icons.History, "Imports") { importsDialog(m, n, deck) }, MenuItem(Icons.RotateCcw, "Reset progress") { resetDialog(m, n, deck) },
                 MenuItem(Icons.Trash2, if (quiz) "Delete all questions" else "Delete all flashcards", true) { deleteAll(m, n, deck) })) }, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, 20.dp)
         }
+        // The name needs the room next to the small buttons.
+        if (items.isNotEmpty() && LocalRoom.current.tight) Box(Modifier.padding(bottom = 10.dp)) { StartButton(m, n, deck, items.size, true) }
         Line()
         if (book == null || items.isEmpty()) Label(if (quiz) "Questions show up here after you import them." else "Cards show up here after you import them.", Modifier.padding(vertical = 12.dp), color = Colors.Quiet, lineHeight = 22.sp)
         else {
@@ -71,9 +73,9 @@ fun DeckBox(m: AppModel, n: NodeState, deck: Deck, wide: Boolean, modifier: Modi
 
 /** "Start" does what is due. The arrow next to it always offers both (SES-5). */
 @Composable
-private fun StartButton(m: AppModel, n: NodeState, deck: Deck, all: Int) = Row {
+private fun StartButton(m: AppModel, n: NodeState, deck: Deck, all: Int, wide: Boolean = false) = Row {
     var at by remember { mutableStateOf(Rect.Zero) }; val line = androidx.compose.foundation.BorderStroke(1.dp, Colors.Line); val name = if (deck == Deck.Quiz) "quiz" else "flashcards"
-    AppButton("Start", { startLecture(m, n, deck) }, Modifier.testTag("start-${deck.name}"), icon = Icons.Play); Spacer(Modifier.width(4.dp))
+    AppButton("Start", { startLecture(m, n, deck) }, Modifier.testTag("start-${deck.name}").then(if (wide) Modifier.weight(1f) else Modifier), icon = Icons.Play); Spacer(Modifier.width(4.dp))
     Pressable({ val due = m.book?.due(n.id, deck)?.size ?: 0; m.menu = AppModel.Menu(at, listOf(MenuItem(Icons.Play, "Due today ($due)") { startLecture(m, n, deck) }, MenuItem(Icons.List, "All ($all)") { startLecture(m, n, deck, true) })) }, Modifier.size(MinTouch).onGloballyPositioned { at = it.boundsInRoot() }, "Choose what the $name start with", background = Colors.Card, border = line) { Icon(Icons.ChevronDown, 18.dp) }
 }
 

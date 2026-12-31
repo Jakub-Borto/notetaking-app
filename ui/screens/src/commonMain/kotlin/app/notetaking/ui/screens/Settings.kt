@@ -34,7 +34,7 @@ private fun SettingRow(title: String, text: String, button: @Composable () -> Un
 fun SettingsScreen(m: AppModel) = Column {
     TopBar(m, { Title("Settings") })
     val settings by m.s.prefs.settings.collectAsState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).widthIn(max = 980.dp).testTag("content")) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), bottom = 32.dp).widthIn(max = 980.dp).testTag("content")) {
         m.s.sync.account?.let { a ->
             val connected by a.isConnected.collectAsState(); val state by m.s.sync.state.collectAsState(); val last by m.s.sync.lastSyncMs.collectAsState()
             SettingRow("OneDrive", if (!connected) "Not connected. Your notes are only on this device" else if ((state as? app.notetaking.application.SyncState.Failed)?.needsSignIn == true) "Please sign in again. Your notes are safe on this device" else "Connected. ${if (last > 0) "Last sync ${dayAndClock(last, m.s.nowMs())}" else "Nothing synced yet"}") {
@@ -43,8 +43,10 @@ fun SettingsScreen(m: AppModel) = Column {
         }
         val microsoft = m.s.sync.account?.let { val id by it.clientId.collectAsState(); id }; val haiku by m.s.grading.key.collectAsState()
         SettingRow("Keys and IDs", listOfNotNull(microsoft?.let { if (it.isEmpty()) "The Microsoft app ID is missing" else "Microsoft app ID added" }, if (haiku.isEmpty()) "No Anthropic key. Open answers are not graded" else "Anthropic key added").joinToString(". ") + if (haiku.isEmpty() && microsoft.isNullOrEmpty()) "" else ". Encrypted on this device") { AppButton(if (microsoft?.isEmpty() == true || microsoft == null && haiku.isEmpty()) "Add" else "Edit", { keysDialog(m, m.s.sync.account) }) }
-        val peers by m.s.quick.peers.collectAsState(); val quick by m.s.quick.state.collectAsState()
-        SettingRow("Paired devices", if (peers.isEmpty()) "None. Quick sync needs a paired device" else "${peers.joinToString { it.name }}. Quick sync: ${quickText(quick).replaceFirstChar { it.lowercase() }}") { AppButton(if (peers.isEmpty()) "Pair new" else "Manage", { if (peers.isEmpty()) pairDialog(m) else pairedDevicesDialog(m) }) }
+        if (m.s.platform.hasQuickSync) {
+            val peers by m.s.quick.peers.collectAsState(); val quick by m.s.quick.state.collectAsState()
+            SettingRow("Paired devices", if (peers.isEmpty()) "None. Quick sync needs a paired device" else "${peers.joinToString { it.name }}. Quick sync: ${quickText(quick).replaceFirstChar { it.lowercase() }}") { AppButton(if (peers.isEmpty()) "Pair new" else "Manage", { if (peers.isEmpty()) pairDialog(m) else pairedDevicesDialog(m) }) }
+        }
         SettingRow("Pens and S Pen button", "${plural(settings.pens.size, "saved pen")}. Holding the button erases") { AppButton("Edit", { pensDialog(m) }) }
         SettingRow("Drawing detail", "How much is simplified while you zoom or scroll fast. Only for this device") {
             Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))
@@ -53,11 +55,12 @@ fun SettingsScreen(m: AppModel) = Column {
         val subjects = m.store.library.collectAsState().value.subjects
         SettingRow("When to offer the next lecture", if (subjects.isEmpty()) "There are no subjects yet" else subjects.joinToString(", ") { "${it.name} ${it.limit}%" } + " known") { AppButton("Edit", { limitsDialog(m) }, Modifier.testTag("limits")) }
         SettingRow("Storage", "How much your notes, slides and recordings use") { AppButton("Show", { storageDialog(m) }) }
+        if (m.s.backups != null) SettingRow("Backups in OneDrive", "Made once a day by the first device that is synced. You can go back to one") { AppButton("Restore a backup", { backupsDialog(m) }) }
         SettingRow("Export everything", "All folders with PDFs, images, recordings and text, as one zip") { AppButton("Export", { exportEverythingDialog(m) }) }
-        val update by m.s.updates.state.collectAsState()
-        SettingRow("Updates", "Version ${m.s.updates.version}. " + when (val u = update) { is app.notetaking.application.UpdateState.Ready -> "Version ${u.version} is ready to install"; is app.notetaking.application.UpdateState.Downloading -> "Downloading version ${u.version}: ${u.percent}%"; else -> "New versions are found once a day" }) {
+        val update by m.s.updates.state.collectAsState(); val waits by m.s.updates.held.collectAsState()
+        SettingRow("Updates", "Version ${m.s.updates.version}. " + when (val u = update) { is app.notetaking.application.UpdateState.Ready -> "Version ${u.version} is ready to install"; is app.notetaking.application.UpdateState.Downloading -> "Downloading version ${u.version}: ${u.percent}%"; else -> if (waits != null) "A new version waits for Wi-Fi" else "New versions are found once a day" }) {
             if (m.s.updates.previous != null) AppButton("Go back to previous version", { goBackDialog(m) })
-            if (update is app.notetaking.application.UpdateState.Ready) AppButton("Install", { updateDialog(m) }, kind = ButtonKind.Primary) else AppButton("Check now", { m.run("The check for updates did not work.", "looking for updates") { val said = m.toasts.during("Looking for a new version…") { m.s.updates.checkNow() }; m.toasts.show(said) } })
+            if (update is app.notetaking.application.UpdateState.Ready) AppButton("Install", { updateDialog(m) }, kind = ButtonKind.Primary) else AppButton("Check now", { m.run("The check for updates did not work.", "looking for updates") { val said = m.toasts.during("Looking for a new version…") { m.s.updates.checkNow() }; m.s.updates.held.value?.let { updateWifiDialog(m, it) } ?: m.toasts.show(said) } })
         }
         SettingRow("Recent errors", "The last 100 error reports") { AppButton("Show", { recentErrorsDialog(m) }) }
         SettingRow("Test the error pop-up", "Causes a real test error, so you can see what appears when something goes wrong") {
@@ -188,4 +191,11 @@ fun updateFailedDialog(m: AppModel, version: String): Unit = m.show { close ->
         Label("Version $version did not start on this computer, so version ${m.s.updates.version} is running again. Your notes are safe and nothing has changed.", lineHeight = 24.sp)
         Quiet("Version $version is not offered again. The next one is.", maxLines = 3)
     }
+}
+
+/** A new version was found, and there is only mobile data. */
+private fun updateWifiDialog(m: AppModel, bytes: Long): Unit = m.show { close ->
+    AppDialog("Download the new version, ${app.notetaking.application.megabytes(bytes)}, without Wi-Fi?", close, buttons = {
+        AppButton("Now", { close(); m.run("The update could not be downloaded.", "downloading an update") { m.toasts.show(m.toasts.during("Downloading the new version…") { m.s.updates.downloadAnyway() }) } }); AppButton("Wait for Wi-Fi", close, kind = ButtonKind.Primary)
+    }) { Label("There is no Wi-Fi right now, so this would use your mobile data. With Wi-Fi it is downloaded by itself.", lineHeight = 24.sp) }
 }

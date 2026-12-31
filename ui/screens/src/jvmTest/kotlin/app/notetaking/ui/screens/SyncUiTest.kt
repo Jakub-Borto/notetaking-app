@@ -12,10 +12,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.*
 
 /** A OneDrive that does what the test says. */
-class FakeSync : SyncControl, CloudAccount {
+class FakeSync : SyncControl, CloudAccount, CloudBackups {
+    var backups = emptyList<CloudBackup>(); var broken: String? = null; val restored = ArrayList<String>()
+    override suspend fun list() = broken?.let { throw ExpectedProblem(it) } ?: backups
+    override suspend fun restore(id: String, says: (String, Float?) -> Unit): String { says("Restoring…", .5f); restored += id; return "before" }
     override val state = MutableStateFlow<SyncState>(SyncState.NotConnected); override val notices = MutableSharedFlow<SyncNotice>(extraBufferCapacity = 5)
     override val devices = MutableStateFlow(emptyList<OtherDevice>()); override val lastSyncMs = MutableStateFlow(0L); override val account get() = this
     override val isConnected = MutableStateFlow(false); override val clientId = MutableStateFlow(""); override val redirect: String? = "msauth://app/abc"
+    override val held = MutableStateFlow<HeldFiles?>(null); val now = ArrayList<Set<String>>(); val later = ArrayList<Set<String>>(); override suspend fun useMobileData(keys: Set<String>) { now += keys }; override suspend fun waitForWifi(keys: Set<String>) { later += keys; held.value = held.value?.let { HeldFiles(it.keys, it.up, it.down, it.bytes, true) } }
     val asked = ArrayList<Id?>(); val entered = ArrayList<Id?>(); var result: () -> SyncResult = { SyncResult(state.value) }; var browser = CompletableDeferred<Unit>()
     override val problem = MutableStateFlow<SyncProblem?>(null); var silent = 0L; override fun silentMs() = silent; var wait: CompletableDeferred<Unit>? = null
     override suspend fun sync(scope: Id?): SyncResult { asked += scope; wait?.await(); return result() }
@@ -104,13 +108,32 @@ class SyncUiTest {
 
     @Test fun `SYNC3-9 several things are one list, and closing it keeps them deleted`() = appTest(sync = sync, width = 420, height = 850, tablet = true) {
         samples(); sync.devices.value = listOf(OtherDevice("laptop-1", "Laptop", 0)); val o = Other(this); val a = named("To do").id; val b = named("Eigenvalues").id; val page = runBlocking { store.pages(b)[0] }; val before = store.seen; write(a, 2); write(b, 3)
-        o.say(nodeDraft(a, Change.Bin(true, 0, seen = before)), pageDraft(page, Change.Bin(true, 0, seen = before))); sees("2 things were deleted while this tablet was offline"); sees("A page of “Eigenvalues”"); sees("New on this tablet: 3 strokes"); picture("deleted-two")
+        o.say(nodeDraft(a, Change.Bin(true, 0, seen = before)), pageDraft(page, Change.Bin(true, 0, seen = before))); sees("2 things were deleted while this phone was offline"); sees("A page of “Eigenvalues”"); sees("New on this phone: 3 strokes"); picture("deleted-two")
         press("Keep all deleted"); until("kept") { services.deletions.open.value.isEmpty() && model.dialog == null }; assertTrue(library.all[a]!!.isBinned); assertTrue(runBlocking { store.page(page.id)!!.isBinned })
     }
 
     @Test fun `SYNC3-9 the window waits while something else is open`() = appTest(sync = sync) {
         samples(); val o = Other(this); val note = named("To do").id; val before = store.seen; write(note, 1); test.runOnIdle { newFolderDialog(model) }; val open = model.dialog; assertNotNull(open)
         o.say(nodeDraft(note, Change.Bin(true, 0, seen = before))); until("noticed") { services.deletions.open.value.size == 1 }; repeat(20) { test.mainClock.advanceTimeBy(100); test.waitForIdle() }; assertSame(open, model.dialog); test.runOnIdle { model.dialog = null }; sees("“To do” was deleted while this laptop was offline"); sees("Deleted on another device", true)
+    }
+
+    @Test fun `BACK-7 a backup is chosen by its day, device and size, with a clear question and a way back`() = appTest(sync = sync, tablet = true, width = 412, height = 900) {
+        samples(); val at = System.currentTimeMillis() - 86_400_000; sync.backups = listOf(CloudBackup("two", at + 3_600_000, "Phone", 31_000_000, true), CloudBackup("one", at, "Laptop", 30_000_000, false)); test.runOnIdle { model.go(app.notetaking.application.Place.Settings) }
+        press("Restore a backup"); sees(exactly(at)); sees("laptop, 30", true); sees("Before a restore, phone", true); picture("phone-backups"); press("Restore", 1); sees("Go back to ${exactly(at)}?"); sees("Answers and study time stay."); picture("phone-backup-question"); press("Cancel"); sees("Restore a backup"); assertTrue(sync.restored.isEmpty())
+        press("Restore", 1); press("Restore"); until("restored") { sync.restored == listOf("one") }; toast("The backup is restored"); press("Undo"); until("undone") { sync.restored == listOf("one", "before") }
+        sync.broken = "The backups are in OneDrive, and OneDrive can’t be reached right now."; press("Restore a backup"); sees("The backups are in OneDrive, and OneDrive can’t be reached right now.")
+    }
+
+    @Test fun `SYNC3-8 there is no quick sync on a phone`() = appTest(sync = sync, tablet = true, width = 412, height = 900) {
+        samples(); test.runOnIdle { model.go(app.notetaking.application.Place.Settings) }; sees("Storage"); seesNot("Paired devices"); test.runOnIdle { model.go(app.notetaking.application.Place.Help) }; sees("Writing"); seesNot("Quick sync")
+        test.runOnIdle { model.go(app.notetaking.application.Place.Note(named("To do").id)) }; settled(); press("More"); sees("PDF"); seesNot("Quick sync")
+    }
+
+    @Test fun `DATA3-1 it asks once for everything that waits, and the status line leads back to the question`() = appTest(sync = sync, tablet = true, width = 412, height = 900) {
+        samples(); test.runOnIdle { sync.state.value = SyncState.WaitingForWifi(84_000_000); sync.held.value = HeldFiles(setOf("a"), listOf(Held.Recording), emptyList(), 84_000_000, false) }
+        sees("Upload 1 recording, 84 MB, without Wi-Fi?"); picture("wifi"); press("Wait for Wi-Fi"); until("said") { sync.later == listOf(setOf("a")) && model.dialog == null }
+        test.runOnIdle { sync.held.value = HeldFiles(setOf("a", "b", "c"), listOf(Held.Recording, Held.Pdf), listOf(Held.Picture), 90_000_000, false) }; sees("Sync 1 recording, 1 PDF and 1 picture, 90 MB, without Wi-Fi?"); test.runOnIdle { model.dialog = null }; until("closing is waiting") { sync.later.size == 2 }
+        pressTag("status"); sees("without Wi-Fi?", true); press("Now"); until("now") { sync.now == listOf(setOf("a", "b", "c")) }; assertEquals(2, sync.later.size)
     }
 
     @Test fun `SET-5 after three days without a sync there is a warning`() = appTest(tablet = true, sync = sync) {

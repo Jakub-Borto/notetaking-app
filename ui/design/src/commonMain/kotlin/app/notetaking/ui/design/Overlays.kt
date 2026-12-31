@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -116,23 +118,23 @@ private fun Modifier.pressOutside(onPress: () -> Unit) = pointerInput(onPress) {
 
 /** The dark layer behind dialogs, with a dialog in the middle. Escape and pressing outside close it. */
 @Composable
-fun AppDialog(title: String, onClose: () -> Unit, width: Dp = 560.dp, buttons: @Composable FlowRowScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) {
+fun AppDialog(title: String, onClose: () -> Unit, width: Dp = 560.dp, /** The whole screen of a phone, as for the player. */ full: Boolean = false, buttons: @Composable FlowRowScope.() -> Unit, body: @Composable ColumnScope.() -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(title) { focus.requestFocus() }
     Box(
         Modifier.fillMaxSize().background(Colors.Scrim).pressOutside(onClose).imePadding()
             .onPreviewKeyEvent { if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) { onClose(); true } else false },
         Alignment.Center,
-    ) {
+    ) { val small = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.width.toDp()) } < 600.dp
         Column(
-            Modifier.padding(16.dp).widthIn(max = width).fillMaxWidth().shadow(24.dp, RoundedCornerShape(16.dp)).background(Colors.Card)
+            (if (small && full) Modifier.windowInsetsPadding(WindowInsets.safeDrawing).fillMaxSize() else Modifier.windowInsetsPadding(if (small) WindowInsets.safeDrawing else WindowInsets(0, 0, 0, 0)).padding(if (small) 8.dp else 16.dp).widthIn(max = width).fillMaxWidth()).shadow(24.dp, RoundedCornerShape(16.dp)).background(Colors.Card)
                 .border(1.dp, Colors.Line, RoundedCornerShape(16.dp))
                 .pressOutside {}
-                .semantics { paneTitle = title }.testTag("dialog").focusRequester(focus).focusGroup().padding(24.dp),
+                .semantics { paneTitle = title }.testTag("dialog").focusRequester(focus).focusGroup().padding(if (small) 18.dp else 24.dp),
             Arrangement.spacedBy(16.dp),
         ) {
             Label(title, size = 22.sp, weight = FontWeight.Bold)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp), content = body)
+            Column(Modifier.weight(1f, fill = small && full).verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp), content = body)
             FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.End), Arrangement.spacedBy(10.dp), content = buttons)
         }
     }

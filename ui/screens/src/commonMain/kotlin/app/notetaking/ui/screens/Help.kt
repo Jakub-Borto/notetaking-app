@@ -18,7 +18,7 @@ val HELP = listOf(
     HelpTopic("Writing", "The pen draws, one finger scrolls and two fingers zoom. Your palm and fingers never leave marks. On the laptop, draw with the left mouse button."),
     HelpTopic("Erasing", "Hold the button on the S Pen, or the right mouse button, to erase. It stays an eraser until you let go of the button and lift the pen. The circle shows what will be erased."),
     HelpTopic("Laser pointer", "For explaining something: what you draw disappears a few seconds after you lift the pen. When you draw again before that, everything lights up again. It is never saved or synced."),
-    HelpTopic("Pens", "Press a pen to use it. Press it again to change its color and thickness. Only new writing changes."),
+    HelpTopic("Pens", "Press a pen to use it. On a phone, all pens are behind one button. Press it again to change its color and thickness. Only new writing changes."),
     HelpTopic("Undo", "Undo and redo work for everything on the pages. Every note has its own history until you close the app."),
     HelpTopic("Page types", "A4 is a normal page. Endless A4 grows down while you write. Custom pages can be resized at every edge and corner. A slide page shows one slide with space around it."),
     HelpTopic("Whiteboard", "A note without edges, under “New”. Move and write in every direction. “Show everything” brings back whatever you have written, wherever you are."),
@@ -47,10 +47,12 @@ val HELP = listOf(
     HelpTopic("Keys in a quiz", "On the laptop: 1 to 6 or A to F choose an option, Enter checks and goes on, S shows the slide. In an open answer, Enter begins a new line and Ctrl+Enter checks. For cards, Space turns the card and 1 to 4 rate it. Escape closes the slide, and then the quiz."),
     HelpTopic("Three prompts", "Every folder and lecture can have a prompt for notes, one for quiz and flashcards, and one for more questions. One that is empty is taken from the folder above."),
     HelpTopic("Recordings", "Import a recording into a lecture and press it to listen. The sound waves show 30 seconds, and you can drag them to an exact place. The line below is the whole recording: press or drag to go somewhere. You can jump 10 seconds and choose the speed. On the laptop, use the space bar and the arrow keys."),
+    HelpTopic("Sharing into the app", "On the tablet and the phone: share a recording, a PDF or a question file from another app, choose this app and then the lecture. The lectures you used last come first, and “New lecture” makes one. For a PDF it asks whether these are slides or AI notes."),
+    HelpTopic("Without Wi-Fi", "Notes, questions and answers are tiny and always sync. For recordings, PDFs and large pictures the app asks first: “Now” uses your mobile data, “Wait for Wi-Fi” sends or gets them as soon as there is Wi-Fi. A hotspot counts as mobile data. While files are moving, a notification says so, also when the app is closed."),
     HelpTopic("Folder colors", "Press the three dots on a folder and choose “Change color”."),
     HelpTopic("Moving things", "Press the three dots and choose “Move to…”, or drag a folder or lecture in the hierarchy. On the tablet, hold it first."),
     HelpTopic("Order of folders", "Drag a folder in the hierarchy between two others. The blue line shows where it goes. On the tablet, hold it first. Dropping it on the middle of a folder moves it inside."),
-    HelpTopic("Backups", "The app makes a backup every day and before every update. Settings can also export everything as ordinary files."),
+    HelpTopic("Backups", "Once a day, the first device that is synced makes a backup in OneDrive for all of them. The last two days and one from about a week ago are kept. In Settings, “Restore a backup” goes back to one of them on all devices: what is new since then goes to the bin, and you can undo it. Every device also keeps one backup of its own and one from before every update. Settings can also export everything as ordinary files."),
     HelpTopic("When something goes wrong", "A window shows the exact error. Press “Copy error” and paste it to Claude Code. It never contains what you wrote."),
 )
 
@@ -58,10 +60,10 @@ val HELP = listOf(
 fun HelpScreen(m: AppModel) = Column {
     var search by remember { mutableStateOf("") }
     TopBar(m, { Title("Help") })
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).widthIn(max = 900.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), bottom = 32.dp).widthIn(max = 900.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
         TextInput(search, { search = it }, Modifier.fillMaxWidth(), "Search the help page")
         val words = search.trim().split(' ').filter { it.isNotEmpty() }
-        val found = HELP.filter { t -> words.all { t.title.contains(it, true) || t.text.contains(it, true) } }
+        val found = HELP.filter { m.s.platform.hasQuickSync || it.title != "Quick sync" }.filter { t -> words.all { t.title.contains(it, true) || t.text.contains(it, true) } }
         for (t in found) CardBox(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(4.dp)) { Label(t.title, weight = FontWeight.Bold); Label(t.text, color = Colors.Quiet, lineHeight = 23.sp) } }
         if (found.isEmpty()) Label("Nothing found for “$search”.", color = Colors.Quiet)
     }

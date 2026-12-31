@@ -22,8 +22,8 @@ fun App(m: AppModel) {
             remember(resolver) { m.texts = app.notetaking.ui.canvas.ComposeTexts(resolver, fonts); 0 }
             SystemBack(m.dialog != null || m.menu != null || m.session != null || m.foldersOpen || m.nav.place != Place.Home) { if (m.menu != null) m.menu = null else if (m.dialog != null) m.dialog = null else if (m.session != null) m.session?.close() else if (m.foldersOpen) m.foldersOpen = false else if (!m.stepOutOfTool()) m.back() }
             BoxWithConstraints(Modifier.fillMaxSize().background(Colors.Screen).noticeKeyboard(keyboard)) {
-                val narrow = maxWidth < 860.dp
-                CompositionLocalProvider(LocalNarrow provides narrow) {
+                val room = Room(maxWidth < 860.dp || maxHeight < 480.dp, maxWidth < 600.dp, maxHeight < 480.dp); val narrow = room.narrow
+                CompositionLocalProvider(LocalNarrow provides narrow, LocalRoom provides room) {
                     val place = m.nav.place
                     if (m.ready) {
                         if (place is Place.Note) NoteScreen(m, place.id)

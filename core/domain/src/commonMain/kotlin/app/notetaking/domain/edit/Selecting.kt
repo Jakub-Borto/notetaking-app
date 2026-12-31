@@ -72,9 +72,10 @@ object Selecting {
 object Restoring {
     class PageThen(val page: PageState, val objects: List<ObjectState>)
 
-    fun drafts(now: List<PageThen>, then: List<PageThen>, atMs: Long, seen: Seen): List<Draft> = buildList {
+    /** [keepNew]: what was not there then stays. */
+    fun drafts(now: List<PageThen>, then: List<PageThen>, atMs: Long, seen: Seen, keepNew: Boolean = false): List<Draft> = buildList {
         val before = then.associateBy { it.page.id }; val current = now.associateBy { it.page.id }
-        for (p in now) if (p.page.isShown && before[p.page.id]?.page?.isShown != true) add(pageDraft(p.page, Change.Bin(true, atMs)))
+        if (!keepNew) for (p in now) if (p.page.isShown && before[p.page.id]?.page?.isShown != true) add(pageDraft(p.page, Change.Bin(true, atMs)))
         for (t in then) {
             if (!t.page.isShown) continue
             val c = current[t.page.id] ?: continue
@@ -86,7 +87,7 @@ object Restoring {
             val old = t.objects.associateBy { it.id }
             for (o in c.objects) {
                 val was = old[o.id]
-                if (was == null || !was.isShown) { if (o.isShown) add(Edits.delete(o)); continue }
+                if (was == null || !was.isShown) { if (o.isShown && !keepNew) add(Edits.delete(o)); continue }
                 // Take back what was deleted and erased since then.
                 val back = o.activeDeletes.filter { it !in was.deletes || it in was.restored } + o.erases.keys.filter { it !in o.restored && (it !in was.erases || it in was.restored) }
                 if (back.isNotEmpty()) add(objectDraft(o, Change.ObjectRestore(back)))

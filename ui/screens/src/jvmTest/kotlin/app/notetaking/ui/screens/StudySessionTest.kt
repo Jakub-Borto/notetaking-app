@@ -11,7 +11,7 @@ import org.apache.pdfbox.Loader
 import java.io.File
 import kotlin.test.*
 
-private val subjectFiles = File(System.getProperty("repo.root"), "testdata/study/test-subject")
+internal val subjectFiles = File(System.getProperty("repo.root"), "testdata/study/test-subject")
 
 /** A lecture of the test subject with its PDFs and questions, as after an import. [nr]: 1 to 3. */
 internal fun TestApp.easyLecture(nr: Int = 1, parent: Id? = null, questions: Boolean = true): NodeState {

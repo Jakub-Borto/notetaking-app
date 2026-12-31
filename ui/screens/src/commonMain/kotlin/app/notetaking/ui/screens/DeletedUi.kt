@@ -16,7 +16,7 @@ import app.notetaking.ui.design.*
 
 /** "your laptop", "your laptop and phone", or "“Old tablet”" for a name that is no ordinary word. */
 fun yours(names: String): String {
-    val all = names.split(" and ").filter { it.isNotEmpty() }; if (all.isEmpty()) return "another device"
+    /* Until 3.0.0 the laptop had a longer name. */ val all = names.split(" and ").filter { it.isNotEmpty() }.map { if (it == "Windows laptop") "Laptop" else it }; if (all.isEmpty()) return "another device"
     return if (all.all { it.lowercase() in setOf("tablet", "laptop", "phone") }) "your " + all.joinToString(" and ") { it.lowercase() } else all.joinToString(" and ") { "“$it”" }
 }
 /** The device with this ID, as the user calls it. */

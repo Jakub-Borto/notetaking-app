@@ -8,6 +8,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.notetaking.application.*
+import app.notetaking.domain.model.FileRef
 import app.notetaking.domain.model.Id
 import app.notetaking.ui.design.*
 import kotlinx.coroutines.CancellationException
@@ -28,11 +29,13 @@ fun Doing(text: String, part: Float?, modifier: Modifier = Modifier) = Column(mo
 
 /** Something that has to come from OneDrive first, and what OneDrive is doing right now. */
 @Composable
-fun BoxScope.FileOnItsWay(m: AppModel, text: String) {
+fun BoxScope.FileOnItsWay(m: AppModel, text: String, file: FileRef? = null) {
+    val held by m.s.sync.held.collectAsState()
     val sync by m.s.sync.state.collectAsState(); val line = StatusLine.of(SaveState.Saved, sync, ::clock)
     Column(Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 520.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         Label(text, color = Colors.Quiet, align = TextAlign.Center, lineHeight = 24.sp)
         if (line.kind == StatusLine.Kind.Busy) Doing(line.text, line.fraction) else if (sync != SyncState.NotConnected) Quiet(line.text, maxLines = 3)
+        if (file != null && held?.keys?.contains(file.hash) == true) AppButton("Get it now, ${megabytes(file.size)}", { m.askForFile(file.hash, file.size, "PDF") }, kind = ButtonKind.Primary)
     }
 }
 

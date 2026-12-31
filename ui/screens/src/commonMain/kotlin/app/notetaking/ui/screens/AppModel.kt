@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.collectLatest
 /** Everything the screens use, put together by each app. */
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
-    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, /** The database and its backups. */ val notesFolder: String = "", val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4, /** Opens question files. */ val unpacker: Unpacker = NoUnpacker, /** A development build, in which the days of Study can be skipped (TEST-6). */ val isTest: Boolean = false,
+    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, /** The daily backups in OneDrive. */ val backups: CloudBackups? = null, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, /** The database and its backups. */ val notesFolder: String = "", val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4, /** Opens question files. */ val unpacker: Unpacker = NoUnpacker, /** A development build, in which the days of Study can be skipped (TEST-6). */ val isTest: Boolean = false,
     /** Reads open answers, the only thing that ever contacts an AI service (GRADE-1). */ grader: Grader = NoGrader, secrets: Secrets = MemorySecrets(),
 ) {
     val organizer = Organizer(store, nowMs)
@@ -120,6 +120,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         run("A message about syncing could not be shown.", "showing what a sync brought") { s.sync.notices.collect { showNotice(this@AppModel, it) } }
         run("A message about quick sync could not be shown.", "watching quick sync") { watchQuickSync(this@AppModel) }
         run("Something that was deleted on another device could not be shown.", "watching for deleted things") { s.deletions.load(); store.commits.collect { s.deletions.check(it) } }
+        run("Files that wait for Wi-Fi could not be shown.", "watching for files that wait") { s.sync.held.collectLatest { h -> if (h != null && !h.asked) { while (!canAsk()) delay(500); wifiDialog(this@AppModel) } } }
         run("Something that was deleted on another device could not be shown.", "asking about deleted things") {
             // Never while the pen is down, while typing or in the middle of a question (SYNC3-9).
             s.deletions.open.collectLatest { if (it.isNotEmpty()) { while (!canAsk()) delay(500); deletedDialog(this@AppModel) } }

@@ -43,7 +43,8 @@ class UpdateTest {
         override fun item(info: UpdateInfo) = info.windows; override suspend fun prepare(info: UpdateInfo, file: File) { prepared += info.version }; override fun failedBefore(info: UpdateInfo) = failed; override suspend fun install(info: UpdateInfo, file: File) { installed += file } }
     private val installer = FakeInstaller(); private val errors = ArrayList<Throwable>()
     /** [silenceMs]: short only where a dead connection is tested. A busy computer can be silent for a second too. */
-    private fun updater(build: Int = 1, silenceMs: Long = 25_000) = Updater("1.0", build, base, { HttpClient(Java) }, File(folder, "down"), installer, verifier, Dispatchers.IO, CoroutineScope(Dispatchers.Default), { errors += it }, silenceMs = silenceMs)
+    private val metered = kotlinx.coroutines.flow.MutableStateFlow(false)
+    private fun updater(build: Int = 1, silenceMs: Long = 25_000) = Updater("1.0", build, base, { HttpClient(Java) }, File(folder, "down"), installer, verifier, Dispatchers.IO, CoroutineScope(Dispatchers.Default), { errors += it }, silenceMs = silenceMs, metered = metered)
     private fun release(version: String, build: Int, file: ByteArray, key: java.security.PrivateKey = keys.private) {
         File(folder, "x").writeBytes(file); val info = """{"version":"$version","build":$build,"notes":"Better","windows":{"file":"app.zip","size":${file.size},"sha256":"${UpdateVerifier.sha256(File(folder, "x"))}"},"later":1}""".toByteArray()
         pages["/r/latest/download/update.json"] = info; pages["/r/latest/download/update.json.sig"] = sign(info, key); pages["/r/download/v$version/app.zip"] = file
@@ -58,6 +59,13 @@ class UpdateTest {
         u.install(); assertContentEquals(b, installer.installed.single().readBytes()); assertEquals(emptyList(), errors)
         // The same or an older version is never offered.
         assertEquals("This is the newest version.", updater(2).checkNow()); installer.failed = true; assertEquals("This is the newest version.", updater().checkNow())
+    }
+
+    @Test fun `DATA3-1 INST-5 a new version waits for Wi-Fi, or for the user`() = runBlocking {
+        val u = updater(); release("1.1", 2, Random(4).nextBytes(700_000)); metered.value = true; assertEquals("There is a new version. It waits for Wi-Fi.", u.checkNow()); assertEquals(700_000, u.held.value); assertEquals(UpdateState.None, u.state.value); assertTrue(installer.prepared.isEmpty())
+        assertEquals("Version 1.1 is ready to install.", u.downloadAnyway()); assertNull(u.held.value)
+        // Downloaded already: nothing has to be asked again. And with Wi-Fi it comes by itself.
+        assertEquals("Version 1.1 is ready to install.", u.checkNow()); File(folder, "down").deleteRecursively(); val v = updater(); v.checkNow(); v.start(); metered.value = false; withTimeout(20_000) { while (v.state.value !is UpdateState.Ready) delay(10) }; assertEquals(emptyList(), errors)
     }
 
     @Test fun `INST-5 SYNC-8 a check on a dead connection ends soon, and the next one works`() = runBlocking {

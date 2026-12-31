@@ -24,6 +24,7 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
     override val isTablet = true
     /** Only a name. The layout looks at the room it has (LAY-1). */
     override val word = if (context.resources.configuration.smallestScreenWidthDp < 600) "phone" else "tablet"
+    override val hasQuickSync = word != "phone"
     private val tmp = File(context.filesDir, "tmp").apply { mkdirs(); listFiles()?.forEach { it.deleteRecursively() } }
     private val out = File(context.filesDir, "out").apply { mkdirs() }
 
@@ -66,6 +67,11 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
             Pick.Questions -> documents!!.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream"))
         }
         return wait.await().take(if (many) 100 else 1).map { copyIn(it, copying) }
+    }
+
+    /** Files from the share menu. A name without an ending gets one from what the file says it is. */
+    suspend fun take(uris: List<Uri>, copying: (String, Float) -> Unit): List<PickedFile> = uris.map { u ->
+        val f = copyIn(u, copying); if ('.' in f.name) f else android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(context.contentResolver.getType(u))?.let { PickedFile("${f.name}.$it", f.path) } ?: f
     }
 
     override suspend fun takePhoto(): PickedFile? {

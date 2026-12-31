@@ -142,11 +142,11 @@ fun copyPageDialog(m: AppModel, tab: NoteTab, p: PageState) {
 // ---- the overview on the left
 
 @Composable
-fun PageOverview(m: AppModel, tab: NoteTab) {
+fun PageOverview(m: AppModel, tab: NoteTab, size: Modifier = Modifier.width(150.dp).fillMaxHeight()) {
     val pages by tab.note.pages.collectAsState(); val c = tab.controller
     var dragged by remember { mutableStateOf<Id?>(null) }; var dy by remember { mutableFloatStateOf(0f) }
     val places = remember { HashMap<Id, Rect>() }
-    LazyColumn(Modifier.width(150.dp).fillMaxHeight().background(Colors.Screen).testTag("pages"), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    LazyColumn(size.background(Colors.Screen).testTag("pages"), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         itemsIndexed(pages, { _, p -> p.id }) { i, p ->
             val z = minOf(110f / p.rect.width, 130f / p.rect.height); val now by rememberUpdatedState(i)
             Box(
@@ -205,7 +205,7 @@ private fun nextPageName(m: AppModel, tab: NoteTab): String = when (tab.note.pag
 @Composable
 private fun BoxScope.EmptyNote(m: AppModel, tab: NoteTab, panels: NotePanels) = Column(Modifier.align(Alignment.Center).widthIn(max = 520.dp).padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
     Label("No pages yet", size = 22.sp, weight = FontWeight.Bold)
-    Label(if (panels.side == "slides") "Choose the slides you want on the right. Each one gets its own page." else "Add a page to start writing.", color = Colors.Quiet, align = TextAlign.Center, lineHeight = 24.sp)
+    Label(if (panels.side == "slides") "Choose the slides you want ${if (LocalRoom.current.tight) "below" else "on the right"}. Each one gets its own page." else "Add a page to start writing.", color = Colors.Quiet, align = TextAlign.Center, lineHeight = 24.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { AppButton("Add a page", { pageTypeDialog(m, tab) }, icon = Icons.Plus, kind = ButtonKind.Primary); AppButton("Choose slides", { openSlides(m, tab) }, icon = Icons.Presentation) }
 }
 

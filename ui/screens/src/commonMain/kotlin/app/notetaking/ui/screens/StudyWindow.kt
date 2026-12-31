@@ -60,7 +60,7 @@ private val TEXTS = setOf(ItemType.TYPED, ItemType.OPEN)
 
 @Composable
 private fun Top(m: AppModel, s: SessionModel) = Column {
-    Row(Modifier.fillMaxWidth().background(Colors.Sidebar).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(Colors.Sidebar).padding(horizontal = if (LocalRoom.current.tight) 10.dp else 16.dp, vertical = if (LocalRoom.current.low) 4.dp else 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Pressable(s::leave, Modifier.size(MinTouch), if (s.deck == Deck.Quiz) "Close the quiz" else "Close the flashcards", shortcut = "Escape", background = Colors.Card, border = BorderStroke(1.dp, Colors.Line)) { Icon(Icons.X, 20.dp, Colors.Quiet) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { Label(s.title, weight = FontWeight.Bold, maxLines = 1); ProgressBar(if (s.total == 0) 0f else s.done.toFloat() / s.total, Modifier.fillMaxWidth()) }
         val place = if (s.deck == Deck.Quiz) "Question ${minOf(s.done + 1, s.total)} of ${s.total}" else "${s.done} of ${s.total} done"
@@ -88,15 +88,18 @@ private fun ColumnScope.Question(m: AppModel, s: SessionModel, a: Ask, field: Fo
         if (a.type == ItemType.OPEN) OpenResult(m, s, a) else if (a.isChecked) Result(m, s, a)
     } }
     // Always in the same place, so that it can be pressed without looking.
-    Box(Modifier.fillMaxWidth(), Alignment.Center) { Row(Modifier.widthIn(max = WIDE).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.End, Alignment.CenterVertically) { MainButton(m, s, a) } }
+    Box(Modifier.fillMaxWidth(), Alignment.Center) { Row(Modifier.widthIn(max = WIDE).fillMaxWidth().padding(horizontal = 20.dp, vertical = if (LocalRoom.current.low) 6.dp else 14.dp), Arrangement.End, Alignment.CenterVertically) { MainButton(m, s, a) } }
 }
+
+/** As wide as an upright phone, so that a thumb reaches it from both sides. */
+@Composable fun mainSize() = if (LocalRoom.current.tight) Modifier.fillMaxWidth() else Modifier.widthIn(min = 150.dp)
 
 @Composable
 private fun MainButton(m: AppModel, s: SessionModel, a: Ask) {
     val last = s.done + 1 >= s.total && a.isChecked && (a.outcome!!.isDone || !s.comesAgain)
-    if (a.isChecked) AppButton(if (last) "Finish" else "Next", s::next, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary, enabled = !a.busy, shortcut = "Enter")
+    if (a.isChecked) AppButton(if (last) "Finish" else "Next", s::next, mainSize(), kind = ButtonKind.Primary, enabled = !a.busy, shortcut = "Enter")
     else if (a.isTurned || a.reading != null) OpenButton(s, a)
-    else AppButton("Check answer", s::check, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary, enabled = a.isAnswered && !a.busy, shortcut = if (a.type == ItemType.OPEN) "Ctrl+Enter" else "Enter")
+    else AppButton("Check answer", s::check, mainSize(), kind = ButtonKind.Primary, enabled = a.isAnswered && !a.busy, shortcut = if (a.type == ItemType.OPEN) "Ctrl+Enter" else "Enter")
 }
 
 /** "One answer, Lecture 8, Indexing", and what can be done with the question after it was answered. */
@@ -192,7 +195,7 @@ fun sourceName(m: AppModel, p: Source) = if (isAi(m, p)) "AI note, page ${p.page
 
 @Composable
 private fun ColumnScope.CardFace(m: AppModel, s: SessionModel, a: Ask) {
-    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp), Alignment.Center) {
+    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).padding(top = if (LocalRoom.current.low) 8.dp else 20.dp), Alignment.Center) {
         Pressable(s::turn, Modifier.widthIn(max = WIDE).fillMaxSize().testTag("card"), enabled = !a.isTurned, round = 16.dp, background = Colors.Card, hover = Colors.Card, border = BorderStroke(1.dp, Colors.Line)) {
             Column(Modifier.verticalScroll(rememberScrollState()).fillMaxWidth().padding(28.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) {
                 // In the middle like everything else on a card. The menu is in its corner.
@@ -202,13 +205,13 @@ private fun ColumnScope.CardFace(m: AppModel, s: SessionModel, a: Ask) {
             if (a.isTurned) MoreForItem(m, s, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
     }
-    Box(Modifier.fillMaxWidth(), Alignment.Center) { Column(Modifier.widthIn(max = WIDE).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+    Box(Modifier.fillMaxWidth(), Alignment.Center) { Column(Modifier.widthIn(max = WIDE).fillMaxWidth().padding(horizontal = 20.dp, vertical = if (LocalRoom.current.low) 6.dp else 14.dp), Arrangement.spacedBy(if (LocalRoom.current.low) 6.dp else 12.dp), Alignment.CenterHorizontally) {
         if (!a.isTurned) AppButton("Show answer", s::turn, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, shortcut = "Space")
         else {
             SourceButtons(m, s, a.item)
             @Composable fun rate(n: Int, name: String, o: Outcome, modifier: Modifier) {
                 val p = s.preview(a, o); val back = if (p == null) "" else if (o == Outcome.Wrong) (if (s.comesAgain) "This session, tomorrow" else "Tomorrow") else if (p.learned) "Learned" else p.due?.let { inDays(m, it).replaceFirstChar(Char::uppercase) }.orEmpty()
-                Pressable({ s.rate(o) }, modifier.heightIn(min = 72.dp).testTag("rate-$n"), "$n $name", enabled = !a.busy, round = 12.dp, background = Colors.Toolbar, border = BorderStroke(1.dp, Colors.LineStrong)) { Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) { Label("$n", size = 18.sp, weight = FontWeight.Bold); Label(name, weight = FontWeight.Bold, maxLines = 1); Quiet(back) } }
+                Pressable({ s.rate(o) }, modifier.heightIn(min = if (LocalRoom.current.low) 60.dp else if (LocalRoom.current.tight) 92.dp else 72.dp).testTag("rate-$n"), "$n $name", enabled = !a.busy, round = 12.dp, background = Colors.Toolbar, border = BorderStroke(1.dp, Colors.LineStrong)) { Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) { Label("$n", size = 18.sp, weight = FontWeight.Bold); Label(name, weight = FontWeight.Bold, maxLines = 1); if (LocalRoom.current.let { it.tight || it.low }) Label(back, size = 13.sp, color = Colors.Quiet, maxLines = if (LocalRoom.current.low) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center, lineHeight = 17.sp) else Quiet(back) } }
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) { val four = maxWidth > 640.dp; val rates = RATES; Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(10.dp)) { for (row in rates.withIndex().chunked(if (four) 4 else 2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { for ((i, r) in row) rate(i + 1, r.first, r.second, Modifier.weight(1f)) } }

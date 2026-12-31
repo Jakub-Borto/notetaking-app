@@ -72,7 +72,8 @@ class NoteController(
     /** Small pictures of the pages, for those that are not ready. */
     var preview: (Id) -> androidx.compose.ui.graphics.ImageBitmap? = { null }
     var width = 0; private set
-    var height = 0; private set
+    /** Gets smaller when the keyboard opens. */
+    var height by mutableStateOf(0); private set
     var view by mutableStateOf(View()); private set
     var layout by mutableStateOf(NoteLayout(emptyList())); private set
     var tool by mutableStateOf<Tool>(Tool.Pen(DEFAULT_PENS[0]))
@@ -309,6 +310,12 @@ class NoteController(
     /** Where content (0, 0) of a page is on the screen, on a whole pixel, so that tiles stay sharp. */
     fun originX(p: PlacedPage) = round(p.x * view.scale + view.x).toFloat()
     fun originY(p: PlacedPage) = round(p.y * view.scale + view.y).toFloat()
+
+    /** Moves the page just enough that these heights on it can be seen, for example where the user types (NOTE-5). */
+    fun reveal(page: Id, y0: Double, y1: Double) {
+        val p = layout.find(page) ?: return; val edge = 16 * density; val a = originY(p) + y0 * view.scale; val b = originY(p) + y1 * view.scale
+        if (b > height - edge) { stopMoving(); panBy(0f, (height - edge - b).toFloat()) } else if (a < edge) { stopMoving(); panBy(0f, (edge - a).toFloat()) }
+    }
 
     fun visiblePages(): List<PlacedPage> { val y0 = docY(0f); val y1 = docY(height.toFloat()); return layout.pages.filter { it.rect.y1 >= y0 && it.rect.y0 <= y1 } }
 
