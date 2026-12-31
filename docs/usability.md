@@ -15,6 +15,23 @@ Every screen against the ten points of SPEC section 16. "Test" names an automate
 | 9 | Recovery | Messages say what happened, whether the notes are safe and what to do next. Unexpected errors can be copied as they are. | ERR-1 to ERR-8 |
 | 10 | Help | A line below the toolbar explains a tool the first time and never covers the page. The help page can be searched. | HELP-1 |
 
+## Study
+
+Checked on 2026-12-31 in both running apps (the tablet as an emulator) and in the pictures of the tests. The user has not used it yet.
+
+| # | How Study does it |
+| --- | --- |
+| 1 | Bar, "Question 3 of 11" and today's minutes are always visible in a quiz. Grading says that Haiku is reading, and later that the answer waits. |
+| 2 | Known, learned, queue, for today. The words are explained below the table and in the help. |
+| 3 | X, Escape and Back leave at any time, and everything answered is saved. Reset, removing from the queue and deleting a question can be undone. Starting a lecture early is advice, never a lock. |
+| 4 | Buttons, cards and windows of the app. "Next" is always in the same place. |
+| 5 | "Check answer" can only be pressed when there is an answer. The arrows and dragging do the same. Never two windows at once. |
+| 6 | Each flashcard button says when the card comes back. Right and wrong have a word and a sign, not only a color. |
+| 7 | A whole quiz works with the keyboard. "Continue" goes on where the user was. |
+| 8 | One blue button per screen. |
+| 9 | A broken file lists all its problems, to be copied into the chat. Problems with the key say what to do. |
+| 10 | A tip in Study, the queue, a quiz and flashcards, "?" for the four buttons, seven help topics. |
+
 ## Found and changed
 
 - After "Tablet not found?" the laptop showed a new pairing code, so the one already typed was worthless. The code now stays.
@@ -23,6 +40,10 @@ Every screen against the ten points of SPEC section 16. "Test" names an automate
 - After Android's permission page, "Install" had to be pressed again. It goes on by itself now.
 - Swiping over the handles of a page resized it by accident. Fingers have to rest on a handle first.
 - One unreadable image would have stopped "Export everything". It is listed now, and the rest is exported.
+
+- Study: a quick second press on the minus of the goal did nothing. Every press counts now.
+- Study: in a narrow window the name of the subject was cut off. The way to it ("Study >") goes first now.
+- Study: an option with a picture could only be pressed next to the picture. It can be pressed everywhere now.
 
 ## Known and accepted
 

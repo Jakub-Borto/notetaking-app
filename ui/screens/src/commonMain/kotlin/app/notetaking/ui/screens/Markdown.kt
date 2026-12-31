@@ -177,7 +177,10 @@ private fun BlockView(b: Block) { when (b) {
     is Block.Formula -> Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Alignment.Center) { FormulaView(b.tex, 19.sp, true) }
     is Block.Quote -> Blocks(b.inside, Modifier.fillMaxWidth().drawBehind { drawRect(Colors.Line, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height)) }.padding(start = 16.dp))
     is Block.Items -> Column(verticalArrangement = Arrangement.spacedBy(7.dp)) { b.items.forEachIndexed { i, x -> Row {
-        if (x.done != null) Box(Modifier.width(30.dp).padding(top = 3.dp)) { Icon(if (x.done) Icons.CircleCheck else Icons.Square, 18.dp, if (x.done) Colors.Ok else Colors.Quiet) } else Label(if (b.first != null) "${b.first + i}." else "•", Modifier.widthIn(min = 26.dp).padding(end = 8.dp), color = Colors.Quiet, lineHeight = 25.sp)
+        if (x.done != null) Box(Modifier.width(30.dp).padding(top = 3.dp)) { Icon(if (x.done) Icons.CircleCheck else Icons.Square, 18.dp, if (x.done) Colors.Ok else Colors.Quiet) } else LocalLook.current.first.let { size -> val line = (size.value * 25 / 16).sp
+            // A dot of its own, in the middle of the first line: the one of the font is hardly visible.
+            if (b.first != null) Label("${b.first + i}.", Modifier.widthIn(min = 26.dp).padding(end = 8.dp), size, color = Colors.Quiet, lineHeight = line)
+            else Box(Modifier.width(26.dp).height(with(androidx.compose.ui.platform.LocalDensity.current) { line.toDp() }), Alignment.CenterStart) { Box(Modifier.padding(start = 4.dp).size(6.dp).background(Colors.Quiet, androidx.compose.foundation.shape.CircleShape)) } }
         Blocks(x.inside, Modifier.weight(1f), 7)
     } } }
     is Block.Table -> TableView(b)

@@ -30,7 +30,7 @@ Everything here is in the test apps in `builds/`. They have their own data and a
 10. - [ ] **A key for Haiku.** Settings, "Keys and IDs", paste your key from <https://platform.claude.com>, "Test key". Then answer an open question. Is the grade fair, and are the texts short and clear? Claude Code tested this only against a pretended server. Never paste the key into the chat.
 11. - [ ] **Without internet.** Flight mode, answer an open question, press "Next". Go online again: does Study say "1 answer was graded"?
 12. - [ ] **A real lecture.** "Get files for AI", "Quiz and flashcards", in the chat, then import. Are the questions good?
-13. - [ ] **The upright tablet and a small window** on the laptop: does everything fit?
+13. - [ ] **The upright tablet and a small window** on the laptop: does everything fit? Also turn the tablet while the keyboard is open.
 14. - [ ] **Later, with the real app on both devices:** start a quiz on the tablet, sync, go on on the laptop. Update both devices before the first import, because 0.15.3 removes files from OneDrive that it does not know.
 
 ## Done

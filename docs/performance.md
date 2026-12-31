@@ -13,6 +13,7 @@ Targets from section 15 of the SPEC, measured on 2026-12-27 with version 0.9.0.
 | Paste a 12-megapixel image, something visible | under 0.5 s | 0.07 s | `SpeedUiTest` |
 | Save a finished stroke | under 50 ms, same in a 500-page note | 1 ms, and 0.6 ms with 500 pages (95%: 5 and 0.8 ms) | `SpeedTest`, waits until the disk has it |
 | Quick sync of 200 strokes, end to end | under 1 s | 0.61 s, of which 0.59 s is writing them one by one; a single stroke well under 0.1 s | `QuickSyncTest`, both ends on one computer |
+| Study with 3 subjects, 100 lectures, 3,000 items and 30,000 answers | under 0.5 s on the tablet | 0.07 to 0.11 s (emulator), 0.06 s (laptop), of which at most 0.01 s while the screen is drawn | `scripts/try_big_study.py`, `StudyStoreTest` |
 | Pen frames on time at 120 Hz | at least 99% | **not measured.** The emulator has 60 Hz and draws without a graphics chip. The user tested the same pen code four times on the tablet ("works like a charm", also on a page with 5,000 strokes) | HUMAN_TODO.md |
 
 ## Notes

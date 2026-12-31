@@ -134,6 +134,8 @@ private fun total(b: StudyBook, subjects: List<Id>, week: Boolean): ProgressRow 
 @Composable
 private fun TodayShare(t: TodaysWork, bold: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
     if (t.all == 0 && t.extra == 0) { Quiet("nothing today"); return@Column }
+    // A lecture that was started today although the day had its list already: all of it is extra.
+    if (t.all == 0) { FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Label("${t.extra} extra", weight = FontWeight.Bold); Quiet("${t.extraDone} done") }; if (!bold) ProgressBar(t.extraDone.toFloat() / t.extra, Modifier.fillMaxWidth().height(8.dp)); return@Column }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Label("${t.share.percent}%", weight = FontWeight.Bold); Quiet("${t.done} of ${t.all}"); if (t.extra > 0) Quiet("+ ${t.extra} extra" + if (t.extraDone > 0) ", ${t.extraDone} done" else "") }
     if (!bold) ProgressBar(t.share.percent / 100f, Modifier.fillMaxWidth().height(8.dp))
 }

@@ -59,7 +59,7 @@ class StudyPageTest {
     @Test fun `QUEUE-5 starting early gives advice and never locks`() = appTest {
         val ls = subjects(); work(ls[0], wrong = 8); day(); open(Place.Subject(math().id)); press("Start now"); sees("Start Lecture 2 already?"); sees("Lecture 1: Addition is only 50% known. New lectures open at 80%. Repeat the mistakes first?"); picture("start-early")
         press("Repeat mistakes"); until("mistakes") { model.session?.ask != null }; assertEquals(8, Deck.entries.sumOf { d -> model.book!!.items(ls[0].id).count { it.deck == d && !model.book!!.progress(it).known } }); press("Close the quiz".takeIf { model.session!!.deck == Deck.Quiz } ?: "Close the flashcards"); assertNull(model.session)
-        press("Start now"); press("Start anyway"); until("started") { model.book!!.lecture(ls[1].id)!!.startedMs != null }; sees("extra", true); sees("Lecture 2 added", true); picture("subject-two-started")
+        press("Start now"); press("Start anyway"); until("started") { model.book!!.lecture(ls[1].id)!!.startedMs != null }; sees("16 extra"); sees("0 done"); sees("Lecture 2 added", true); picture("subject-two-started")
     }
 
     @Test fun `TODAY-4 PLACE-1 PLACE-2 PLACE-4 PROG-1 PROG-2 PROG-4 PROG-5 PROG-7 the card on Home, the Study page and its numbers`() = appTest {

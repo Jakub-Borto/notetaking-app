@@ -42,7 +42,7 @@ fun SettingsScreen(m: AppModel) = Column {
             }
         }
         val microsoft = m.s.sync.account?.let { val id by it.clientId.collectAsState(); id }; val haiku by m.s.grading.key.collectAsState()
-        SettingRow("Keys and IDs", listOfNotNull(microsoft?.let { if (it.isEmpty()) "The Microsoft app ID is missing" else "Microsoft app ID added" }, if (haiku.isEmpty()) "No Anthropic key. Open answers are not graded" else "Anthropic key added").joinToString(". ") + ". Encrypted on this device") { AppButton(if (microsoft?.isEmpty() == true || microsoft == null && haiku.isEmpty()) "Add" else "Edit", { keysDialog(m, m.s.sync.account) }) }
+        SettingRow("Keys and IDs", listOfNotNull(microsoft?.let { if (it.isEmpty()) "The Microsoft app ID is missing" else "Microsoft app ID added" }, if (haiku.isEmpty()) "No Anthropic key. Open answers are not graded" else "Anthropic key added").joinToString(". ") + if (haiku.isEmpty() && microsoft.isNullOrEmpty()) "" else ". Encrypted on this device") { AppButton(if (microsoft?.isEmpty() == true || microsoft == null && haiku.isEmpty()) "Add" else "Edit", { keysDialog(m, m.s.sync.account) }) }
         val peers by m.s.quick.peers.collectAsState(); val quick by m.s.quick.state.collectAsState()
         SettingRow("Paired devices", if (peers.isEmpty()) "None. Quick sync needs a paired device" else "${peers.joinToString { it.name }}. Quick sync: ${quickText(quick).replaceFirstChar { it.lowercase() }}") { AppButton(if (peers.isEmpty()) "Pair new" else "Manage", { if (peers.isEmpty()) pairDialog(m) else pairedDevicesDialog(m) }) }
         SettingRow("Pens and S Pen button", "${plural(settings.pens.size, "saved pen")}. Holding the button erases") { AppButton("Edit", { pensDialog(m) }) }
