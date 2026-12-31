@@ -12,7 +12,8 @@ class StudyLecture(
     val id: Id, val subject: Id?, val inQueue: Boolean = false, /** When it came into the queue or left it. */ val queuedMs: Long = 0, /** It left because everything is learned. */ val isFinished: Boolean = false,
     val startedMs: Long? = null, val resets: Map<Deck, List<Long>> = emptyMap(),
 )
-class StudyPiece(val lecture: Id, val fromMs: Long, val toMs: Long, zone: Int) { val day = StudyDay.of(fromMs, zone); val ms get() = (toMs - fromMs).coerceAtLeast(0) }
+/** [deck]: null when nobody knows it any more. */
+class StudyPiece(val lecture: Id, val fromMs: Long, val toMs: Long, zone: Int, val deck: Deck? = null) { val day = StudyDay.of(fromMs, zone); val ms get() = (toMs - fromMs).coerceAtLeast(0) }
 
 /** [part] of [all] in percent. 100 only when it is really everything, and 0 only when it is nothing (PROG-6). */
 class Share(val part: Int, val all: Int) {
@@ -148,10 +149,13 @@ class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, privat
     fun ofLecture(lecture: Id, deck: Deck? = null, day: Int = today): Standing { val l = items(lecture).filter { deck == null || it.deck == deck }; val start = StudyDay.startMs(day, zone); return standing(l, l.filter { it.madeMs < start }, day) }
 
     /** All lectures that were started, also finished ones, but not those that were taken out by hand (PROG-3). */
-    fun ofSubject(subject: Id, day: Int = today): Standing {
+    fun ofSubject(subject: Id, day: Int = today, deck: Deck? = null): Standing {
+        fun items(lecture: Id) = this.items(lecture).filter { deck == null || it.deck == deck }
         val start = StudyDay.startMs(day, zone); val l = lectures.filter { it.subject == subject && isStarted(it) && (it.inQueue || it.isFinished) }
         return standing(l.flatMap { items(it.id) }, l.filter { (it.startedMs ?: 0) < start }.flatMap { x -> items(x.id).filter { it.madeMs < start } }, day)
     }
+    /** Everything that can be practiced, also when nothing is left for today: all started lectures, and those that are learned (SES-6). */
+    fun practice(subject: Id, deck: Deck): List<Id> = lectures.filter { it.subject == subject && (it.inQueue && isStarted(it) || it.isFinished) }.flatMap { items(it.id) }.filter { it.deck == deck }.map { it.id }
     /** The percentages of a subject drop when these begin, so they are named (PROG-4). */
     fun startedSince(subject: Id, day: Int = today) = lectures.filter { it.subject == subject && it.inQueue && (it.startedMs ?: 0) >= StudyDay.startMs(day, zone) }
 
@@ -161,8 +165,10 @@ class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, privat
 
     // ---- time
 
-    fun ms(day: Int, lectures: Set<Id>? = null): Long = pieces[day].orEmpty().filter { lectures == null || it.lecture in lectures }.sumOf { it.ms }
-    fun week(lectures: Set<Id>? = null): List<Long> = (monday..monday + 6).map { ms(it, lectures) }
+    fun ms(day: Int, lectures: Set<Id>? = null, deck: Deck? = null): Long = pieces[day].orEmpty().filter { (lectures == null || it.lecture in lectures) && (deck == null || it.deck == deck) }.sumOf { it.ms }
+    fun week(lectures: Set<Id>? = null, deck: Deck? = null): List<Long> = (monday..monday + 6).map { ms(it, lectures, deck) }
+    /** Time that is only in the sum of both kinds, from before the app told them apart. */
+    fun unsorted(days: IntRange, lectures: Set<Id>? = null): Long = days.sumOf { d -> pieces[d].orEmpty().filter { it.deck == null && (lectures == null || it.lecture in lectures) }.sumOf { it.ms } }
     /** About how many minutes these items take: the user's own average, or a usual time until there are 20 answers of a type. At least one minute. */
     fun minutes(ids: Collection<Id>): Int {
         val types = shown.values.flatten().associate { it.id to it.type }

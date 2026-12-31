@@ -22,6 +22,8 @@ class StudyPageTest {
         runBlocking { for (f in listOf(math, more)) services.study.mark(f, true); services.study.add(ls.take(3).map { it.id }); services.study.add(listOf(ls[3].id)) }; refresh(); until("queues") { library.queue(math).size == 3 && library.queue(more).size == 1 }; return ls
     }
     private fun TestApp.math() = named("Easy math")
+    /** Time as version 2.0.1 saved it, without saying for what. */
+    private fun TestApp.old(lecture: Id, minutes: Int) { runBlocking { val now = services.study.nowMs(); store.commit(listOf(nodeDraft("old-$now", StudyTime(lecture, now - 1000 - minutes * 60_000, now - 1000, zoneMinutes(now))))) } }
 
     @Test fun `SUB-1 SUB-2 PLACE-5 a folder becomes a subject and shows it everywhere`() = appTest {
         val l = easyLecture(); val f = library.parentOf(l)!!; open(Place.Inside(f.id)); sees("Not a subject"); press("Mark as subject"); toast("Easy math is a subject now"); sees("This folder is a subject"); sees("Nothing in its queue yet"); picture("subject-bar")
@@ -71,6 +73,29 @@ class StudyPageTest {
         press("Open Easy math"); assertEquals(Place.Subject(math().id), model.nav.place); sees("Not started"); press("Study"); assertEquals(Place.Study, model.nav.place)
     }
 
+    @Test fun `SES-6 LEARN-2 when everything is done, it can be practiced again, and right answers change nothing`() = appTest {
+        val ls = subjects(); test.runOnIdle { model.go(Place.Subject(math().id)) }; sees("Start quiz"); seesNot("Practice quiz"); work(ls[0]); sees("Done for today"); sees("Practice quiz"); sees("Practice flashcards"); picture("subject-practice")
+        val before = model.book!!.states(math().id) to model.book!!.ofSubject(math().id).let { it.known to it.learned }; press("Practice flashcards"); until("open") { model.session?.ask != null }; assertEquals(5, model.session!!.total)
+        repeat(5) { press("Show answer"); press("Knew it") }; until("the end") { model.session == null || model.dialog != null }; refresh(); assertEquals(before, model.book!!.states(math().id) to model.book!!.ofSubject(math().id).let { it.known to it.learned })
+        test.runOnIdle { model.dialog = null; model.session?.leave(); model.go(Place.Study) }; until("the card") { test.onAllNodesWithTag("practice-Easy math-Quiz").fetchSemanticsNodes().size == 1 }; picture("study-practice"); test.onNodeWithTag("practice-Easy math-Quiz").performScrollTo().performClick(); until("the quiz") { model.session?.ask != null && model.session!!.deck == Deck.Quiz }; assertEquals(11, model.session!!.total)
+    }
+
+    @Test fun `PROG-8 the tables count the quiz, the flashcards, or both`() = appTest {
+        val ls = subjects(); val cards = runBlocking { store.items(ls[0].id) }.filter { it.deck == Deck.Cards }; runBlocking { cards.take(4).forEach { services.study.answer(it, Outcome.Easy, tookMs = 1000) }; val now = services.study.nowMs(); services.study.time(ls[0].id, now - 120_000, now, Deck.Cards); services.study.time(ls[0].id, now - 420_000, now - 240_000, Deck.Quiz) }; old(ls[0].id, 4); refresh(); test.runOnIdle { model.go(Place.Subject(math().id)) }
+        fun table(text: String) = test.onAllNodes(hasText(text) and hasAnyAncestor(hasTestTag("progress")), useUnmergedTree = true).fetchSemanticsNodes().size
+        until("combined") { table("4 of 16") == 2 && table("25%") >= 4 && table("9 min") == 2 }; seesNot("4 min are only in “Combined”, from before the quiz and flashcards were timed separately."); picture("subject-combined")
+        press("Flashcards"); until("only cards") { table("4 of 5") == 2 && table("80%") >= 4 && table("2 min") == 2 && table("4 of 16") == 0 }; sees("4 min are only in “Combined”, from before the quiz and flashcards were timed separately."); assertEquals(4, table("Not started")); picture("subject-cards")
+        press("Quiz"); until("only questions") { table("0 of 11") == 2 && table("0%") >= 4 && table("3 min") == 2 }; press("This week"); sees("Known since Monday"); sees("3 min this week"); sees("only the quiz"); picture("subject-quiz-week")
+        // The choice stays on the page with all subjects.
+        open(Place.Study); until("the subjects too") { table("0 of 11") >= 1 && table("3 min") == 2 }; press("Combined"); until("both again") { table("9 of 30 min") == 1 && table("4 of 16") >= 1 }; picture("study-combined")
+        // A lecture without flashcards says so.
+        runBlocking { services.study.deleteAll(ls[0].id, Deck.Cards) }; refresh(); test.runOnIdle { model.go(Place.Subject(math().id)) }; press("Flashcards"); until("none") { table("No flashcards") >= 2 }; press("Combined"); picture("progress-no-cards"); /* What was done today stays today’s work (TODAY-3). */ until("questions") { table("4 of 15") == 2 }
+    }
+
+    @Test fun `PROG-8 UI-5 both switches fit on the tablet, upright and across, and in a small window`() { for ((w, h) in listOf(1400 to 876, 876 to 1400, 640 to 900)) appTest(tablet = w > 640, width = w, height = h) {
+        subjects(); test.runOnIdle { model.go(Place.Subject(math().id)) }; press("Flashcards"); picture("progress-$w"); for (t in listOf("Combined", "This week")) test.onNodeWithContentDescription(t).assertIsDisplayed()
+    } }
+
     @Test fun `GOAL-1 QUEUE-8 the goal and the limits are changed in Study and in Settings`() = appTest {
         subjects(); open(Place.Study); press("Five minutes more"); until("35") { model.book!!.goal == 35 }; open(Place.Settings); sees("35 min"); press("Five minutes less"); press("Five minutes less"); until("25") { model.book!!.goal == 25 }; sees("Easy math 80%, Number games 80% known"); picture("settings-study")
         test.onNodeWithTag("limits").performScrollTo().performClick(); press("Less for Easy math"); until("75") { math().limit == 75 }; picture("limits"); press("Done")
@@ -84,11 +109,11 @@ class StudyPageTest {
     }
 
     @Test fun `GOAL-5 the goal is said once a day, after the item, and Stop goes Home`() = appTest {
-        val ls = subjects(); runBlocking { services.study.goal(5); val now = services.study.nowMs(); services.study.time(ls[0].id, now - 301_000, now) }; refresh(); assertTrue(model.book!!.ms(model.book!!.today) >= 299_000)
-        go(ls[0]); test.onNodeWithTag("start-Cards").performClick(); until("open") { model.session?.ask != null }; runBlocking { val now = services.study.nowMs(); services.study.time(ls[0].id, now - 301_000, now) }
+        val ls = subjects(); runBlocking { services.study.goal(5); val now = services.study.nowMs(); services.study.time(ls[0].id, now - 301_000, now, Deck.Quiz) }; refresh(); assertTrue(model.book!!.ms(model.book!!.today) >= 299_000)
+        go(ls[0]); test.onNodeWithTag("start-Cards").performClick(); until("open") { model.session?.ask != null }; runBlocking { val now = services.study.nowMs(); services.study.time(ls[0].id, now - 301_000, now, Deck.Quiz) }
         press("Show answer"); seesNot("Goal done: 5 minutes"); press("3 Knew it"); sees("Goal done: 5 minutes"); sees("Do you want to do them?", true); picture("goal-done"); press("Continue Lecture 1"); assertNotNull(model.session); press("Show answer"); press("3 Knew it"); test.waitForIdle(); assertNull(model.dialog, "Only once a day")
         // The next day it comes again, and Stop always goes Home.
-        press("Close the flashcards"); day(); day(); runBlocking { val now = services.study.nowMs(); services.study.time(ls[0].id, now - 301_000, now) }; refresh(); test.onNodeWithTag("start-Cards").performClick(); until("open") { model.session?.ask != null }; press("Show answer"); press("3 Knew it"); sees("Goal done: 5 minutes"); press("Stop"); assertEquals(Place.Home, model.nav.place); assertNull(model.session)
+        press("Close the flashcards"); day(); day(); runBlocking { val now = services.study.nowMs(); services.study.time(ls[0].id, now - 301_000, now, Deck.Quiz) }; refresh(); test.onNodeWithTag("start-Cards").performClick(); until("open") { model.session?.ask != null }; press("Show answer"); press("3 Knew it"); sees("Goal done: 5 minutes"); press("Stop"); assertEquals(Place.Home, model.nav.place); assertNull(model.session)
     }
 
     @Test fun `GOAL-6 GOAL-7 QUEUE-6 a finished subject, everything finished, and the next lecture`() = appTest {

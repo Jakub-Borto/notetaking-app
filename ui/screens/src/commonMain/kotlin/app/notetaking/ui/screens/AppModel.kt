@@ -54,6 +54,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     var session by mutableStateOf<SessionModel?>(null)
     /** All numbers of Study. Null until they are calculated for the first time. */
     var book by mutableStateOf<StudyBook?>(null); private set
+    /** What the progress tables and the time of the week count: only one kind, or both (PROG-8). The same on all pages of Study, until the app is closed. */
+    var progressOf by mutableStateOf<Deck?>(null)
     /** A sync that the user started is running, and what it does right now. */
     var syncing by mutableStateOf(false); var syncWork: Toasts.Work? = null
     val tabs = mutableStateMapOf<Id, NoteTab>()

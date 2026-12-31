@@ -61,7 +61,7 @@ class SessionModel(val m: AppModel, val title: String, val deck: Deck, val lectu
     private var typing: Job? = null; private var ticking: Job? = null
 
     // The time goes on while something else is on top, such as a slide.
-    private val clock = StudyClock { l, from, to -> m.run("The study time could not be saved.", "saving study time") { m.s.study.time(l, from, to) } }
+    private val clock = StudyClock { l, from, to -> m.run("The study time could not be saved.", "saving study time") { m.s.study.time(l, from, to, deck) } }
     /** Minutes of today, with those that are not saved yet. */
     val todayMs get() = (m.book?.let { it.ms(it.today) } ?: 0) + clock.open(now)
     fun input() { now = m.s.study.nowMs(); clock.input(now) }

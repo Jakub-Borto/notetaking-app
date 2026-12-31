@@ -58,8 +58,8 @@ import kotlinx.serialization.protobuf.ProtoNumber
 
 // ---- on their own
 
-/** Time in a quiz or a deck (GOAL-2). It stays when the lecture is deleted. */
-@Serializable data class StudyTime(@ProtoNumber(1) val lecture: Id, @ProtoNumber(2) val fromMs: Long, @ProtoNumber(3) val toMs: Long, @ProtoNumber(4) val zone: Int) : StudyChange
+/** Time in a quiz or a deck (GOAL-2). It stays when the lecture is deleted. [deck]: which of both, or -1 from version 2.0.1 and before, which did not say it (PROG-8). */
+@Serializable data class StudyTime(@ProtoNumber(1) val lecture: Id, @ProtoNumber(2) val fromMs: Long, @ProtoNumber(3) val toMs: Long, @ProtoNumber(4) val zone: Int, @ProtoNumber(5) val deck: Int = -1) : StudyChange
 /** Minutes per day (GOAL-1). */
 @Serializable data class StudyGoal(@ProtoNumber(1) val minutes: Int) : StudyChange { companion object { const val DEFAULT = 30; const val TARGET = "study" } }
 

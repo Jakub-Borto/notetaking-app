@@ -1,0 +1,12 @@
+subject First queue [Lecture]
+subject w959 queue []
+import Questions.zip 7 binned=false
+item q1 1 Topic Question 1 [img/a.png] binned=false: [1 -1 given 1 1800000252001 null]
+item q2 2 Topic Question 2 [img/a.png] binned=false: [0 -1 given 2 1800000252002 null]
+item q3 3 Topic Question 3 [img/a.png] binned=false: [1 -1 given 3 1800000252003 null]
+item q4 4 Topic Question 4 [img/a.png] binned=false: [0 -1 given 4 1800000252004 null]
+item q5 5 Topic Question 5 [img/a.png] binned=false: [1 -1 given 5 1800000252005 null]
+item q6 6 Topic Question 6 [img/a.png] binned=false: [0 7 given 6 1800000252006 8]
+item q7 7 Topic Question 7 [img/a.png] binned=true: [1 -1 given 7 1800000252007 null]
+study_time 3
+study_goal 1

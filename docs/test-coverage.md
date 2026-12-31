@@ -11,7 +11,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | UI-2 Colors: | RequirementsTest: the colors of the SPEC, always dark, with enough contrast |
 | UI-3 Font: Figtree, bundled. Icons: Lucide, bundled. Include both licenses in the app and … | RequirementsTest: font, icons and libraries come with their licenses |
 | UI-4 Text has a contrast of at least 4.5:1. Touch targets are at least 44 dp. | RequirementsTest: the colors of the SPEC, always dark, with enough contrast<br>RequirementsTest: everything that can be pressed is large enough for a finger and has a name<br>StudyPageTest: Study on the upright tablet and in a small window<br>StudySessionTest: a quiz on the tablet, upright and in a small window |
-| UI-5 Works in landscape and portrait, and in a resized Windows window. When the toolbar … | MenusTest: nothing is cut off in portrait and in small windows<br>StudyImportTest: the lecture page fits on the tablet, upright and across, and in a small window<br>StudyPageTest: Study on the upright tablet and in a small window<br>StudySessionTest: a quiz on the tablet, upright and in a small window |
+| UI-5 Works in landscape and portrait, and in a resized Windows window. When the toolbar … | MenusTest: nothing is cut off in portrait and in small windows<br>StudyImportTest: the lecture page fits on the tablet, upright and across, and in a small window<br>StudyPageTest: both switches fit on the tablet, upright and across, and in a small window<br>StudyPageTest: Study on the upright tablet and in a small window<br>StudySessionTest: a quiz on the tablet, upright and in a small window |
 | UI-6 Every folder has its own color, chosen from: blue #8FB0FF, green #6FD6A0, yellow … | MenusTest: pictures of every place<br>MenusTest: creating a folder, a lecture and a note where the user is<br>MenusTest: renaming, coloring, prompts and moving |
 | UI-7 The tab bar and the toolbar are low, together less than 96 dp, so that the page gets … | WritingTest: the tab bar and the toolbar leave most of the height to the page |
 | UI-8 Nothing works silently. Whatever takes longer than a moment says what it does until it … | ProgressUiTest: work that takes longer stays visible until it is over, short work shows nothing<br>ProgressUiTest: importing, files for AI and the big export say what they do and how far they are<br>ProgressUiTest: a picture that has not arrived says so in its place, and a PDF shows what OneDrive does |
@@ -389,7 +389,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | Requirement | Tests |
 | --- | --- |
 | LEARN-1 For every item, the first answer of a study day changes its state, and a wrong answer … | LearningRulesTest: every case of the file<br>LearningRulesTest: the example with 25 items<br>LearningRulesTest: a day ends at 4 in the morning, also when the clocks change and when travelling<br>LearningRulesTest: a wrong answer counts at any time of the day, a right one only first<br>StudySessionTest: a wrong answer comes back at the end, and the next start goes on with what is left |
-| LEARN-2 A right answer before the item is due does not count as the second one. Practicing on … | LearningRulesTest: every case of the file |
+| LEARN-2 A right answer before the item is due does not count as the second one. Practicing on … | LearningRulesTest: every case of the file<br>StudyPageTest: when everything is done, it can be practiced again, and right answers change nothing |
 | LEARN-3 Days are counted from the real answer. Skipped days are harmless: the item waits, and … | LearningRulesTest: every case of the file |
 | LEARN-4 A learned item stays learned until a wrong answer in later practice. Then it is due … | LearningRulesTest: every case of the file |
 | LEARN-5 What counts as right: | LearningRulesTest: numbers and texts that are typed<br>StudySessionTest: a whole quiz with every type of question |
@@ -404,6 +404,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | SES-2 Options, pairs and steps are shuffled each time, except with fixedOrder. Steps never … | LearningRulesTest: steps never start in the right order<br>StudySessionTest: steps are dragged, and with the arrows moved |
 | SES-3 A wrong item goes to the end of the session and repeats until it is right. After three … | LearningRulesTest: a wrong item goes to the end until it is right, and after three misses it leaves<br>StudySessionTest: a whole quiz with every type of question<br>StudySessionTest: a wrong answer comes back at the end, and the next start goes on with what is left |
 | SES-4 Leaving is possible at any time. Every answer is saved at once. The next start … | StudySessionTest: a whole quiz with every type of question |
+| SES-6 Nobody is locked out: when nothing is left for today, Study offers "Practice" for the … | StudyPageTest: when everything is done, it can be practiced again, and right answers change nothing |
 | SES-5 Starting from a lecture asks nothing if something is due: it starts with that. If … | LearningRulesTest: what is due in a lecture, weak topics, and starting again<br>StudySessionTest: the keyboard is enough for a whole quiz and for cards |
 
 ## TODAY
@@ -437,6 +438,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | PROG-4 When a lecture starts, the subject's percentages drop because of unseen items. Mark it … | LearningRulesTest: a subject counts started and finished lectures, not removed ones<br>StudyPageTest: the card on Home, the Study page and its numbers |
 | PROG-5 "Today" and "This week" switch the table. This week shows time, and known and learned … | StudyPageTest: the card on Home, the Study page and its numbers |
 | PROG-6 Show 100% only if really everything is reached, and 0% only if nothing is. | LearningRulesTest: 100 percent only for everything and 0 only for nothing |
+| PROG-8 A second switch chooses what the tables count: "Combined", "Quiz" or "Flashcards". It … | StudyStoreTest: time that another device already saved with its kind counts after the update from 2_0_1<br>StudyPageTest: the tables count the quiz, the flashcards, or both<br>StudyPageTest: both switches fit on the tablet, upright and across, and in a small window |
 | PROG-7 Below the table: "Known: your last answer was right. Learned: right on two different … | StudyPageTest: the card on Home, the Study page and its numbers |
 
 ## SUB
@@ -511,7 +513,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | DATA-5 Nothing in Study needs the internet, except grading. | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
 | DATA-6 A lecture in the bin disappears from Study. Restoring it brings back its questions, … | StudyRulesTest: a lecture in the bin disappears from Study, and comes back with its progress and its place |
 | DATA-7 Backups include all of this. "Export everything" adds the questions as JSON with their … | StudyExportTest: the export has the questions with their pictures, and the answers as a table<br>StudyExportTest: two pictures with the same name keep apart in the export |
-| DATA-8 Back up before the database change, and test it with a copy of a filled database from … | StudyStoreTest: a filled database from version 0_15_3 opens, loses nothing and gets the new tables |
+| DATA-8 Back up before the database change, and test it with a copy of a filled database from … | StudyStoreTest: a filled database from version 0_15_3 opens, loses nothing and gets the new tables<br>StudyStoreTest: time that another device already saved with its kind counts after the update from 2_0_1 |
 | DATA-9 Opening Study with 3 subjects, 100 lectures, 3,000 items and 30,000 answers takes less … | StudyStoreTest: 3 subjects, 100 lectures, 3000 items and 30000 answers are calculated quickly |
 | DATA-10 The repository is public. Never commit real question files, real lecture names, keys … | By hand: `scripts/secret-scan.sh` before every commit, and the test files are invented |
 | DATA-11 Update SPEC.md, ARCHITECTURE.md, the help page and the app description where Study … | By hand: Read by hand on 2026-12-31 |

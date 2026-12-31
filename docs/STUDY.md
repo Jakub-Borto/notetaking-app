@@ -504,6 +504,8 @@ for each answer after the last reset, in time order:
 
 **SES-4** Leaving is possible at any time. Every answer is saved at once. The next start continues with what is left, also on the other device after a sync.
 
+**SES-6** Nobody is locked out: when nothing is left for today, Study offers "Practice" for the quiz and for the flashcards, with everything from the started and the learned lectures of the subject. It is on the card of the subject and on the subject page. Answers count as always (LEARN-1, LEARN-2): right ones change nothing before their day, wrong ones do. *(Asked for by the user 2026-12-31.)*
+
 **SES-5** Starting from a lecture asks nothing if something is due: it starts with that. If nothing is due, it says "Nothing is due today" with "Practice all 10". The arrow next to "Start" always offers "Due today (3)" and "All (10)".
 
 ---
@@ -566,6 +568,8 @@ If nothing is left, only show the table and "Done".
 **PROG-5** "Today" and "This week" switch the table. This week shows time, and known and learned since Monday, plus a small bar per day.
 
 **PROG-6** Show 100% only if really everything is reached, and 0% only if nothing is.
+
+**PROG-8** A second switch chooses what the tables count: "Combined", "Quiz" or "Flashcards". It is the same on the Study page and on the subject page, and starts with "Combined". Time is saved for each kind on its own since version 2.0.2. Older time has no kind: it is only in "Combined", and a line below the table says how much that is. A lecture without that kind says "No flashcards" or "No questions". *(Asked for by the user 2026-12-31.)*
 
 **PROG-7** Below the table: "Known: your last answer was right. Learned: right on two different days in a row. The light part of a bar is what you gained."
 

@@ -105,9 +105,9 @@ class Study(private val store: Store, private val files: FileStore, private val 
     private fun about(item: ItemState, c: StudyChange) = Draft(item.lecture, "", item.id, c)
 
     /** Time that goes past 4:00 belongs to two days. */
-    suspend fun time(lecture: Id, fromMs: Long, toMs: Long) {
+    suspend fun time(lecture: Id, fromMs: Long, toMs: Long, deck: Deck) {
         val out = ArrayList<Draft>(); var from = fromMs
-        while (from < toMs) { val z = zone(from); val to = minOf(toMs, StudyDay.startMs(StudyDay.of(from, z) + 1, z)); out += nodeDraft(newId(), StudyTime(lecture, from, to, z)); from = to }
+        while (from < toMs) { val z = zone(from); val to = minOf(toMs, StudyDay.startMs(StudyDay.of(from, z) + 1, z)); out += nodeDraft(newId(), StudyTime(lecture, from, to, z, deck.ordinal)); from = to }
         if (out.isNotEmpty()) store.commit(out)
     }
 

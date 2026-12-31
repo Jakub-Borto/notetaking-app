@@ -1,0 +1,4 @@
+-- Whether the time went to the quiz or to the flashcards. -1: nobody knows it any more.
+ALTER TABLE study_time ADD COLUMN deck INTEGER NOT NULL DEFAULT -1;
+-- The other device can have been updated earlier. What it said about this is in the log already, so the next start looks at all of it again.
+DELETE FROM setting WHERE key = 'caught-up';

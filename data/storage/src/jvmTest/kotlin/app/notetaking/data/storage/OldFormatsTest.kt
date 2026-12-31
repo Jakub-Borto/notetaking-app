@@ -27,7 +27,7 @@ class OldFormatsTest {
             t.store.commit(listOf(app.notetaking.domain.model.Draft(board, p.id, "far", app.notetaking.domain.model.Change.ObjectAdd(1, app.notetaking.testkit.stroke(-900_000, 0, 40, -890_000, 0, 40)))))
             // Study (version 2.0): every type of question, answers with a grade and without, a subject, the queue, time and the goal.
             val lecture = o.lecture("Lecture", a); fun op(target: String, c: Change, note: String = "") = Draft(note, "", target, c)
-            t.store.commit(listOf(op(a, SubjectMark(true)), op(lecture, QueueIn(true, now)), op(lecture, QueueStart(now)), op(StudyGoal.TARGET, StudyGoal(45)), op("t1", StudyTime(lecture, now, now + 60_000, 60)), op("i", ImportCreate("Questions.zip", now, 7), lecture)) +
+            t.store.commit(listOf(op(a, SubjectMark(true)), op(lecture, QueueIn(true, now)), op(lecture, QueueStart(now)), op(StudyGoal.TARGET, StudyGoal(45)), op("t1", StudyTime(lecture, now, now + 60_000, 60)), op("t2", StudyTime(lecture, now, now + 120_000, 60, Deck.Cards.ordinal)), op("i", ImportCreate("Questions.zip", now, 7), lecture)) +
                 (1..7).flatMap { k -> listOf(op("q$k", ItemCreate("i", k, "Topic", ItemContent("Question $k", "Because"), now, k, pictures = mapOf("img/a.png" to FileRef("pic", 1, "png"))), lecture), op("q$k", AnswerAdd("a$k", now + k, 60, k % 2, if (k == 6) 7 else -1, "given $k", 5000), lecture)) } +
                 op("q6", AnswerUpdate("a6", Grade(8, model = "m")), lecture) + op("q7", ItemBin(true, now), lecture))
             File(dir, "study.txt").writeText(t.study())

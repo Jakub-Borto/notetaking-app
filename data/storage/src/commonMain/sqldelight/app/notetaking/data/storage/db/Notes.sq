@@ -45,7 +45,7 @@ CREATE TABLE answer (
 );
 CREATE INDEX answer_item ON answer(item);
 CREATE INDEX answer_lecture ON answer(lecture);
-CREATE TABLE study_time (id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, from_at INTEGER NOT NULL, to_at INTEGER NOT NULL, zone INTEGER NOT NULL);
+CREATE TABLE study_time (id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, from_at INTEGER NOT NULL, to_at INTEGER NOT NULL, zone INTEGER NOT NULL, deck INTEGER NOT NULL DEFAULT -1);
 CREATE TABLE study_goal (id TEXT NOT NULL PRIMARY KEY, state BLOB NOT NULL);
 
 insertOp: INSERT INTO op VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
@@ -112,8 +112,8 @@ answerRows: SELECT item, at, zone, outcome, done FROM answer WHERE outcome >= 0 
 answersOfItem: SELECT state FROM answer WHERE item = ? AND outcome >= 0 ORDER BY at, id;
 answersOfType: SELECT a.state FROM answer a JOIN item i ON i.id = a.item WHERE i.type = ? AND a.outcome >= 0 ORDER BY a.at, a.id;
 deleteAnswers: DELETE FROM answer WHERE item = :id OR lecture = :id;
-setTime: INSERT OR REPLACE INTO study_time VALUES (?, ?, ?, ?, ?);
-times: SELECT lecture, from_at, to_at, zone FROM study_time;
+setTime: INSERT OR REPLACE INTO study_time VALUES (?, ?, ?, ?, ?, ?);
+times: SELECT lecture, from_at, to_at, zone, deck FROM study_time;
 goal: SELECT state FROM study_goal;
 setGoal: INSERT OR REPLACE INTO study_goal VALUES (?, ?);
 deleteGoal: DELETE FROM study_goal WHERE id = ?;

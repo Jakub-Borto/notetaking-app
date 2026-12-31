@@ -65,7 +65,7 @@ class RandomUser(private val d: SimDevice, private val rnd: Random) {
             12 -> item?.let { about(it, ItemBin(rnd.nextInt(3) > 0, now)) }
             13 -> m.imports.values.filter { it.exists }.any1()?.let { d.act(Draft(it.lecture, "", it.id, ImportBin(rnd.nextInt(3) > 0, now))) }
             14 -> if (!d.seen.hasGaps) items.filter { it.isBinned }.any1()?.let { d.act(nodeDraft(it.id, Change.Purge(d.seen))) }
-            else -> if (rnd.nextBoolean()) d.act(nodeDraft(d.newId(), StudyTime(lecture?.id ?: "gone", now, now + rnd.nextLong(100_000), 60))) else d.act(nodeDraft(StudyGoal.TARGET, StudyGoal(rnd.nextInt(1, 48) * 5)))
+            else -> if (rnd.nextBoolean()) d.act(nodeDraft(d.newId(), StudyTime(lecture?.id ?: "gone", now, now + rnd.nextLong(100_000), 60, rnd.nextInt(-1, 2)))) else d.act(nodeDraft(StudyGoal.TARGET, StudyGoal(rnd.nextInt(1, 48) * 5)))
         }
     }
 

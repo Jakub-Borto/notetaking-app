@@ -55,7 +55,7 @@ internal class SqlTables(private val db: NotesDb) : Tables {
     override fun put(s: ItemState) { val c = s.made?.value; q.setItem(s.id, s.lecture, c?.import.orEmpty(), (c?.type ?: 0).toLong(), c?.topic.orEmpty(), (c?.place ?: 0).toLong(), c?.atMs ?: 0, s.isBinned, s.bin?.value?.atMs ?: 0, proto.encodeToByteArray(ItemState.serializer(), s)) }
     override fun put(s: ImportState) { q.setBatch(s.id, s.lecture, s.isBinned, s.bin?.value?.atMs ?: 0, proto.encodeToByteArray(ImportState.serializer(), s)) }
     override fun put(s: AnswerState) { val c = s.made?.value; q.setAnswer(s.id, s.item, s.lecture, c?.atMs ?: 0, (c?.zone ?: 0).toLong(), if (c == null) -1 else s.outcome.code.toLong(), c != null && s.isDone, c?.tookMs ?: 0, proto.encodeToByteArray(AnswerState.serializer(), s)) }
-    override fun putTime(id: Id, t: StudyTime) { q.setTime(id, t.lecture, t.fromMs, t.toMs, t.zone.toLong()) }
+    override fun putTime(id: Id, t: StudyTime) { q.setTime(id, t.lecture, t.fromMs, t.toMs, t.zone.toLong(), t.deck.toLong()) }
     override fun goal() = q.goal().executeAsOneOrNull()?.let(::goalOf)
     override fun put(goal: Latest<StudyGoal>) { q.setGoal(StudyGoal.TARGET, proto.encodeToByteArray(GOAL, goal)) }
     override fun nodes() = q.nodes().executeAsList().map { proto.decodeFromByteArray(NodeState.serializer(), it) }

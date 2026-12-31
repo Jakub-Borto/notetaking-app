@@ -31,7 +31,7 @@ class StudyStoreTest {
         fun studyPicture(): String = runBlocking(t.writing) { val c = JdbcConnections(t.files.database).reader(); try {
             val q = app.notetaking.data.storage.db.NotesDb(c).notesQueries
             fun all(sql: String) = c.executeQuery(null, sql, { r -> val out = ArrayList<ByteArray>(); while (r.next().value) out += r.getBytes(0)!!; app.cash.sqldelight.db.QueryResult.Value(out) }, 0).value
-            studyPicture(all("SELECT state FROM item").map(SqlTables::itemOf), all("SELECT state FROM item_batch").map(SqlTables::importOf), all("SELECT state FROM answer").map(SqlTables::answerOf), q.times { a, b, d, z -> StudyTime(a, b, d, z.toInt()) }.executeAsList(), q.goal().executeAsOneOrNull()?.let(SqlTables::goalOf)?.value)
+            studyPicture(all("SELECT state FROM item").map(SqlTables::itemOf), all("SELECT state FROM item_batch").map(SqlTables::importOf), all("SELECT state FROM answer").map(SqlTables::answerOf), q.times { a, b, d, z, k -> StudyTime(a, b, d, z.toInt(), k.toInt()) }.executeAsList(), q.goal().executeAsOneOrNull()?.let(SqlTables::goalOf)?.value)
         } finally { c.close() } }
     }
     private fun test(run: suspend CoroutineScope.(Device) -> Unit) = Device().use { runBlocking { run(it) } }
@@ -99,7 +99,7 @@ class StudyStoreTest {
             val s = a.organizer.folder("S", null, "blue"); a.study.mark(s, true); val s2 = a.organizer.folder("S2", null, "red"); a.study.mark(s2, true); val lectures = List(4) { n -> a.lecture("Lecture $n", if (n < 3) s else s2).also { l -> a.pdfs(l); a.study.add(a.check(l, "good.zip")) } }; a.study.add(lectures.take(2)); exchange(a, b); assertEquals(a.numbers(), b.numbers())
             suspend fun work(d: Device) { val book = d.study.book(); val l = lectures.random(rnd); val i = d.items(l).random(rnd); when (rnd.nextInt(14)) {
                 in 0..6 -> d.study.answer(i, Outcome.entries[rnd.nextInt(1, 5)]); 7 -> d.study.add(listOf(l)); 8 -> d.study.place(l, lectures.random(rnd)); 9 -> d.study.start(l); 10 -> d.study.reset(l, setOf(Deck.entries.random(rnd))); 11 -> if (rnd.nextBoolean()) d.study.delete(i) else d.study.restore(i)
-                12 -> { d.study.goal(rnd.nextInt(1, 40) * 5); d.study.time(l, d.t.now - 50_000, d.t.now) }; else -> if (rnd.nextBoolean()) d.study.remove(l) else if (book.items(l).isNotEmpty()) d.organizer.move(l, listOf(s, s2).random(rnd)) } }
+                12 -> { d.study.goal(rnd.nextInt(1, 40) * 5); d.study.time(l, d.t.now - 50_000, d.t.now, Deck.entries.random(rnd)) }; else -> if (rnd.nextBoolean()) d.study.remove(l) else if (book.items(l).isNotEmpty()) d.organizer.move(l, listOf(s, s2).random(rnd)) } }
             repeat(4) { val pause = rnd.nextLong(StudyDay.MS); for (d in listOf(a, b)) { d.t.now += pause; repeat(12) { d.t.now += 20_000 + rnd.nextInt(1000); work(d) } } }
             val now = maxOf(a.t.now, b.t.now); for (d in listOf(a, b, c)) d.t.now = now
             // One device gets everything in another order and in small pieces.
@@ -153,10 +153,25 @@ class StudyStoreTest {
         fun version(f: File) = JdbcConnections(f).reader().run { try { long("PRAGMA user_version") } finally { close() } }
         assertEquals(1, java.sql.DriverManager.getConnection("jdbc:sqlite:${File(home, "notes.db").path}").use { c -> c.createStatement().executeQuery("PRAGMA user_version").use { it.next(); it.getInt(1) } })
         Device(TestStore(home)).use { d -> runBlocking {
-            assertEquals(File(old, "picture.txt").readText().replace("\r\n", "\n"), d.t.picture()); assertEquals(2, version(d.t.files.database)); assertTrue(File(home, "backups").list()!!.any { it.endsWith("format1.db") }, "A copy from just before"); val l = d.lecture(); d.pdfs(l); d.study.add(d.check(l, "good.zip")); d.t.reopen(); assertEquals(10, d.items(l).size)
+            assertEquals(File(old, "picture.txt").readText().replace("\r\n", "\n"), d.t.picture()); assertEquals(3, version(d.t.files.database)); assertTrue(File(home, "backups").list()!!.any { it.endsWith("format1.db") }, "A copy from just before"); val l = d.lecture(); d.pdfs(l); d.study.add(d.check(l, "good.zip")); d.t.reopen(); assertEquals(10, d.items(l).size)
             // What an old version kept without understanding it counts after the update.
             val want = d.studyPicture(); d.store.close(); java.sql.DriverManager.getConnection("jdbc:sqlite:${d.t.files.database.path}").use { c -> for (t in listOf("item", "item_batch", "answer", "study_time", "study_goal")) c.createStatement().execute("DELETE FROM $t"); c.createStatement().execute("UPDATE setting SET value = '8:1' WHERE key = 'caught-up'") }; d.t.reopenClosed(); assertEquals(want, d.studyPicture())
         } }
+    }
+
+    /** What version 2.0.1 reads of a change that says for what the time was. */
+    @kotlinx.serialization.Serializable private class OldTime(@kotlinx.serialization.protobuf.ProtoNumber(1) val lecture: Id, @kotlinx.serialization.protobuf.ProtoNumber(2) val fromMs: Long, @kotlinx.serialization.protobuf.ProtoNumber(3) val toMs: Long, @kotlinx.serialization.protobuf.ProtoNumber(4) val zone: Int)
+
+    @Test fun `DATA-8 PROG-8 time that another device already saved with its kind counts after the update from 2_0_1`() {
+        val home = Files.createTempDirectory("old").toFile().also { dirs += it }; File(home, "notes.db").apply { File(System.getProperty("repo.root"), "data/storage/src/jvmTest/resources/format-3/notes.db").copyTo(this) }; val now = 1_800_000_300_000
+        // The tablet is on the new version, and the laptop still on 2.0.1. It reads the time, and keeps the whole change in its log.
+        val new = nodeDraft("t-new", StudyTime("lecture", now, now + 180_000, 60, Deck.Cards.ordinal)); val op = OpMaker("tablet", HybridClock({ now }, 0), 1).make(listOf(new), "g").single(); val old = kotlinx.serialization.protobuf.ProtoBuf.decodeFromByteArray(OldTime.serializer(), op.payload); assertEquals(listOf("lecture", now, now + 180_000, 60), listOf(old.lecture, old.fromMs, old.toMs, old.zone))
+        java.sql.DriverManager.getConnection("jdbc:sqlite:${File(home, "notes.db").path}").use { c ->
+            assertEquals(2, c.createStatement().executeQuery("PRAGMA user_version").use { it.next(); it.getInt(1) }); val names = c.createStatement().executeQuery("SELECT * FROM op LIMIT 1").metaData.let { m -> (1..m.columnCount).map(m::getColumnName) }
+            c.prepareStatement("INSERT INTO op VALUES (${names.joinToString { "?" }})").use { s -> val v = mapOf("device" to op.id.device, "seq" to op.id.seq, "time" to op.time, "grp" to op.group, "note" to op.note, "page" to op.page, "target" to op.target, "kind" to op.kind, "version" to op.version, "payload" to op.payload); names.forEachIndexed { i, n -> s.setObject(i + 1, v.getValue(n)) }; s.execute() }
+            c.createStatement().execute("INSERT INTO study_time VALUES ('t-new', 'lecture', $now, ${now + 180_000}, 60)")
+        }
+        Device(TestStore(home)).use { d -> assertEquals(3, JdbcConnections(d.t.files.database).reader().run { try { long("PRAGMA user_version") } finally { close() } }); val p = runBlocking { d.store.study() }.pieces; assertEquals(listOf<Pair<Deck?, Long>>(Deck.Cards to 180_000), p.filter { it.lecture == "lecture" }.map { it.deck to it.ms }); assertTrue(p.any { it.deck == null }, "Older time stays, without a kind"); assertTrue(File(home, "backups").list()!!.any { it.endsWith("format2.db") }) }
     }
 
     @Test fun `DATA-9 3 subjects, 100 lectures, 3000 items and 30000 answers are calculated quickly`() = test { d ->
@@ -171,7 +186,7 @@ class StudyStoreTest {
     }
 
     @Test fun `GOAL-4 GRADE-12 TEST-6 time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped`() = test { d ->
-        val l = d.lecture(); val s = d.study; val today = s.day(); val four = StudyDay.startMs(today + 1, 60); s.time(l, four - 120_000, four + 60_000); d.t.now = four + 60_000; s.book().let { b -> assertEquals(today + 1, b.today); assertEquals(60_000, b.ms(b.today)); assertEquals(120_000, b.ms(today)) }
+        val l = d.lecture(); val s = d.study; val today = s.day(); val four = StudyDay.startMs(today + 1, 60); s.time(l, four - 120_000, four + 60_000, Deck.Quiz); d.t.now = four + 60_000; s.book().let { b -> assertEquals(today + 1, b.today); assertEquals(60_000, b.ms(b.today)); assertEquals(120_000, b.ms(today)) }
         s.keepDraft("x", "half an ans"); assertEquals("half an ans", s.draft("x")); d.t.reopen(); assertEquals("half an ans", d.study.draft("x")); d.study.keepDraft("x", " "); assertEquals("", d.study.draft("x"))
         val n = d.study; d.pdfs(l); n.add(d.check(l, "good.zip")); val i = d.items(l)[0]; n.answer(i, Outcome.Right); n.daysAhead = 2; assertEquals(today + 3, n.book().today); n.answer(i, Outcome.Right); assertTrue(n.book().let { b -> b.progress(b.items(l).first { it.id == i.id }).learned })
     }

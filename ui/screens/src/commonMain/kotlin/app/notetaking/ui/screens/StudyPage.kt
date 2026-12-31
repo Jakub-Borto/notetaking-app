@@ -37,6 +37,11 @@ fun startSubject(m: AppModel, subject: Id, deck: Deck? = null) { m.run("The quiz
     m.openSession("${s.name}, ${if (d == Deck.Quiz) "quiz" else "flashcards"}", d, null, subject, b.today(subject, d).left)
 } }
 
+/** Everything of the subject, although today's work is done. Right answers change nothing before their day, wrong ones count (LEARN-2). */
+fun practiceSubject(m: AppModel, subject: Id, deck: Deck) { m.run("The practice could not be opened.", "opening a practice") {
+    val b = m.book ?: return@run; val s = m.library[subject] ?: return@run; m.openSession("${s.name}, ${if (deck == Deck.Quiz) "quiz" else "flashcards"}", deck, null, subject, b.practice(subject, deck))
+} }
+
 /** The subject to go on with: the one studied last, or the first one with work. */
 fun nextSubject(m: AppModel): NodeState? { val b = m.book ?: return null; val open = m.library.studied().filter { b.today(it.id).left.isNotEmpty() }; return open.firstOrNull { it.id == b.lastSubject } ?: open.firstOrNull() }
 
@@ -112,31 +117,36 @@ fun StudyScreen(m: AppModel) = StudyFrame(m, { Title("Study") }, "study") {
     BoxWithConstraints { val columns = if (maxWidth > 860.dp) 3 else if (maxWidth > 560.dp) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { for (row in subjects.chunked(columns)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) TodayCard(m, b, s, Modifier.weight(1f).fillMaxHeight()); repeat(columns - row.size) { Spacer(Modifier.weight(1f)) } } }
     }
-    ProgressHead("Progress", week) { week = it }
-    if (week) WeekBars(b, null)
-    ProgressTable("Subject", week, subjects.map { s -> rowOf(m, b, s, week) { m.go(Place.Subject(s.id)) } }, total(b, subjects.map { it.id }, week), b.goal)
-    Legend(); NextDay(m)
+    val deck = m.progressOf; ProgressHead(m, "Progress", week) { week = it }
+    if (week) WeekBars(b, null, deck)
+    ProgressTable("Subject", week, subjects.map { s -> rowOf(m, b, s, week, deck) { m.go(Place.Subject(s.id)) } }, total(b, subjects.map { it.id }, week, deck), if (deck == null) b.goal else null)
+    Unsorted(b, null, week, deck); Legend(); NextDay(m)
 }
 
 @Composable
 private fun TodayCard(m: AppModel, b: StudyBook, s: NodeState, modifier: Modifier) = CardBox(modifier.testTag("today-${s.name}")) { Column(Modifier.padding(16.dp, 10.dp)) {
     val left = b.today(s.id).left
     Pressable({ m.go(Place.Subject(s.id)) }, Modifier.fillMaxWidth().heightIn(min = 54.dp), "Open ${s.name}", round = 8.dp, align = Alignment.CenterStart) { Row(Modifier.padding(4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(Icons.Folder, 24.dp, FolderColor.of(s.color).color); Column(Modifier.weight(1f)) { Label(s.name, size = 17.sp, weight = FontWeight.Bold, maxLines = 1); Quiet(if (left.isEmpty()) (if (b.queue(s.id).all { b.items(it.id).isEmpty() }) "No questions yet" else "Done for today") else "${left.size} left, about ${b.minutes(left)} min") }; Icon(Icons.ChevronRight, 18.dp, Colors.Quiet) } }
-    for (d in Deck.entries) { val ids = b.today(s.id, d).left; if (ids.isEmpty()) continue; Line(Modifier.padding(vertical = 8.dp)); Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Icon(if (d == Deck.Quiz) Icons.CircleQuestionMark else Icons.Layers, 20.dp); Column(Modifier.weight(1f)) { Label(if (d == Deck.Quiz) "Quiz" else "Flashcards", weight = FontWeight.Bold); Quiet(b.describe(ids, d), maxLines = 2) }; AppButton("Start", { startSubject(m, s.id, d) }, Modifier.testTag("start-${s.name}-${d.name}")) } }
+    for (d in Deck.entries) { val ids = b.today(s.id, d).left; val practice = ids.isEmpty(); if (practice && b.practice(s.id, d).isEmpty()) continue; Line(Modifier.padding(vertical = 8.dp)); Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Icon(if (d == Deck.Quiz) Icons.CircleQuestionMark else Icons.Layers, 20.dp); Column(Modifier.weight(1f)) { Label(if (d == Deck.Quiz) "Quiz" else "Flashcards", weight = FontWeight.Bold); Quiet(if (practice) "Done for today" else b.describe(ids, d), maxLines = 2) }; if (practice) AppButton("Practice", { practiceSubject(m, s.id, d) }, Modifier.testTag("practice-${s.name}-${d.name}")) else AppButton("Start", { startSubject(m, s.id, d) }, Modifier.testTag("start-${s.name}-${d.name}")) } }
 } }
 
 // ---- progress (PROG-1 to PROG-7)
 
 @Composable
-private fun ProgressHead(text: String, week: Boolean, onChange: (Boolean) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) { Label(text, Modifier.weight(1f), 18.sp, FontWeight.Bold); Segments(listOf(false to "Today", true to "This week"), week, onChange, Modifier.width(230.dp)) }
+private fun ProgressHead(m: AppModel, text: String, week: Boolean, onChange: (Boolean) -> Unit) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+    Label(text, Modifier.weight(1f).widthIn(min = 170.dp), 18.sp, FontWeight.Bold); Segments(listOf(null to "Combined", Deck.Quiz to "Quiz", Deck.Cards to "Flashcards"), m.progressOf, { m.progressOf = it }, Modifier.width(330.dp)); Segments(listOf(false to "Today", true to "This week"), week, onChange, Modifier.width(230.dp))
+}
 
-/** One line of the table. [note]: below the name. [dropped]: why the percentages fell (PROG-4). */
-class ProgressRow(val name: String, val ms: Long?, val today: TodaysWork?, val standing: Standing?, val dropped: String? = null, val note: String? = null, val open: (() -> Unit)? = null)
+/** One line of the table. [note]: below the name. [dropped]: why the percentages fell (PROG-4). [none]: said when there is no standing. */
+class ProgressRow(val name: String, val ms: Long?, val today: TodaysWork?, val standing: Standing?, val dropped: String? = null, val note: String? = null, val none: String? = "Not started", val open: (() -> Unit)? = null)
+
+private fun noneOf(deck: Deck?) = when (deck) { Deck.Quiz -> "No questions"; Deck.Cards -> "No flashcards"; null -> "No questions yet" }
+private fun Standing.orNull() = takeIf { it.known.all > 0 }
 
 private fun day(b: StudyBook, week: Boolean) = if (week) b.monday else b.today
 private fun dropped(m: AppModel, b: StudyBook, s: NodeState, week: Boolean): String? = b.startedSince(s.id, day(b, week)).takeIf { it.isNotEmpty() }?.joinToString(", ") { m.library[it.id]?.shortName ?: "" }?.let { "$it added" }
-private fun rowOf(m: AppModel, b: StudyBook, s: NodeState, week: Boolean, open: (() -> Unit)?) = ProgressRow(s.name, if (week) b.week(b.lecturesOf(s.id)).sum() else b.ms(b.today, b.lecturesOf(s.id)), b.today(s.id), b.ofSubject(s.id, day(b, week)), dropped(m, b, s, week), open = open)
-private fun total(b: StudyBook, subjects: List<Id>, week: Boolean): ProgressRow { val t = subjects.map { b.today(it) }; return ProgressRow("Total", if (week) b.week().sum() else b.ms(b.today), TodaysWork(t.sumOf { it.done }, t.sumOf { it.all }, t.sumOf { it.extraDone }, t.sumOf { it.extra }, emptyList()), null) }
+private fun rowOf(m: AppModel, b: StudyBook, s: NodeState, week: Boolean, deck: Deck?, open: (() -> Unit)?) = ProgressRow(s.name, if (week) b.week(b.lecturesOf(s.id), deck).sum() else b.ms(b.today, b.lecturesOf(s.id), deck), b.today(s.id, deck), b.ofSubject(s.id, day(b, week), deck).let { if (deck == null) it else it.orNull() }, dropped(m, b, s, week), none = noneOf(deck), open = open)
+private fun total(b: StudyBook, subjects: List<Id>, week: Boolean, deck: Deck?): ProgressRow { val t = subjects.map { b.today(it, deck) }; return ProgressRow("Total", if (week) b.week(deck = deck).sum() else b.ms(b.today, deck = deck), TodaysWork(t.sumOf { it.done }, t.sumOf { it.all }, t.sumOf { it.extraDone }, t.sumOf { it.extra }, emptyList()), null, none = null) }
 
 @Composable
 private fun TodayShare(t: TodaysWork, bold: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -162,7 +172,7 @@ fun ProgressTable(first: String, week: Boolean, rows: List<ProgressRow>, last: P
         val name: @Composable (Modifier) -> Unit = { mod -> Column(mod) { val open = r.open; if (open != null) Pressable(open, Modifier.heightIn(min = 30.dp), "Open ${r.name}", round = 6.dp, align = Alignment.CenterStart) { androidx.compose.foundation.text.BasicText(r.name, style = textStyle(16.sp, FontWeight.Bold).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) } else Label(r.name, weight = FontWeight.Bold, lineHeight = 22.sp); r.note?.let { Quiet(it, maxLines = 2) } } }
         val time: (@Composable () -> Unit)? = if (!showTime) null else { { Label(r.ms?.let { if (isLast && !week && goal != null) "${minutes(it)} of $goal min" else hours(it) }.orEmpty(), weight = if (isLast) FontWeight.Bold else FontWeight.Normal) } }
         val work: (@Composable () -> Unit)? = if (week) null else { { r.today?.let { TodayShare(it, isLast) } } }
-        val known: @Composable () -> Unit = { r.standing?.let { StandingCell(it.known, it.knownBefore, r.dropped) } ?: if (!isLast) Quiet("Not started") else Unit }; val learned: @Composable () -> Unit = { r.standing?.let { StandingCell(it.learned, it.learnedBefore, r.dropped) } ?: if (!isLast) Quiet("Not started") else Unit }
+        val known: @Composable () -> Unit = { r.standing?.let { StandingCell(it.known, it.knownBefore, r.dropped) } ?: r.none?.let { Quiet(it) } ?: Unit }; val learned: @Composable () -> Unit = { r.standing?.let { StandingCell(it.learned, it.learnedBefore, r.dropped) } ?: r.none?.let { Quiet(it) } ?: Unit }
         if (narrow) Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { name(Modifier.weight(1f)); time?.invoke() }; work?.let { w -> Column { if (!isLast) Quiet("Today’s work"); w() } }; if (!isLast || r.standing != null) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Column(Modifier.weight(1f)) { Quiet("Known"); known() }; Column(Modifier.weight(1f)) { Quiet("Learned"); learned() } } }
         else Row(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(20.dp)) { name(Modifier.weight(1f)); time?.let { t -> Box(Modifier.weight(1f)) { t() } }; work?.let { w -> Box(Modifier.weight(1f)) { w() } }; Box(Modifier.weight(1f)) { known() }; Box(Modifier.weight(1f)) { learned() } }
     }
@@ -170,7 +180,11 @@ fun ProgressTable(first: String, week: Boolean, rows: List<ProgressRow>, last: P
 
 /** For the window that says that the goal is done. */
 @Composable
-fun TodayTable(m: AppModel, b: StudyBook, subjects: List<NodeState>) = ProgressTable("Subject", false, subjects.map { rowOf(m, b, it, false, null) }, total(b, subjects.map { it.id }, false), b.goal)
+fun TodayTable(m: AppModel, b: StudyBook, subjects: List<NodeState>) = ProgressTable("Subject", false, subjects.map { rowOf(m, b, it, false, null, null) }, total(b, subjects.map { it.id }, false, null), b.goal)
+
+/** Time from version 2.0.1 and before has no kind. It must not look lost (PROG-8). */
+@Composable
+private fun Unsorted(b: StudyBook, lectures: Set<Id>?, week: Boolean, deck: Deck?) { if (deck == null) return; val ms = b.unsorted(if (week) b.monday..b.monday + 6 else b.today..b.today, lectures); if (minutes(ms).toInt() > 0) Label("${hours(ms)} ${if (minutes(ms).toInt() == 1) "is" else "are"} only in “Combined”, from before the quiz and flashcards were timed separately.", color = Colors.Quiet, size = 15.sp, lineHeight = 22.sp) }
 
 @Composable
 private fun Legend() = Label("Known: your last answer was right. Learned: right on two different days in a row. The light part of a bar is what you gained.", color = Colors.Quiet, size = 15.sp, lineHeight = 22.sp)
@@ -178,8 +192,8 @@ private fun Legend() = Label("Known: your last answer was right. Learned: right 
 private val DAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 /** Minutes of every day of this week. */
 @Composable
-private fun WeekBars(b: StudyBook, lectures: Set<Id>?) = CardBox(Modifier.fillMaxWidth().testTag("week")) { Column(Modifier.padding(18.dp, 14.dp), Arrangement.spacedBy(12.dp)) {
-    val week = b.week(lectures); val most = (week.maxOrNull() ?: 0).coerceAtLeast(1); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Label("${hours(week.sum())} this week", weight = FontWeight.Bold); if (lectures == null) Quiet("all subjects") }
+private fun WeekBars(b: StudyBook, lectures: Set<Id>?, deck: Deck?) = CardBox(Modifier.fillMaxWidth().testTag("week")) { Column(Modifier.padding(18.dp, 14.dp), Arrangement.spacedBy(12.dp)) {
+    val week = b.week(lectures, deck); val most = (week.maxOrNull() ?: 0).coerceAtLeast(1); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Label("${hours(week.sum())} this week", weight = FontWeight.Bold); listOfNotNull(if (lectures == null) "all subjects" else null, when (deck) { Deck.Quiz -> "only the quiz"; Deck.Cards -> "only flashcards"; null -> null }).joinToString(", ").let { if (it.isNotEmpty()) Quiet(it) } }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Bottom) { week.forEachIndexed { i, ms -> val today = b.monday + i == b.today; Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         if (ms > 0) Quiet("${minutes(ms)} min"); Box(Modifier.widthIn(max = 78.dp).fillMaxWidth().height((3 + 70 * ms / most).toInt().dp).background(if (ms == 0L) Colors.Line else if (today) Colors.OnActive else Colors.Before, RoundedCornerShape(5.dp))); Label(DAYS[i], size = 15.sp, weight = FontWeight.SemiBold)
     } } }
@@ -210,16 +224,18 @@ fun SubjectScreen(m: AppModel, s: NodeState) = StudyFrame(m, {
             Label(if (queue.isEmpty()) "The queue is empty" else if (none) "No questions yet" else if (all.isEmpty()) "Done for today" else listOfNotNull(if (quiz > 0) things(Deck.Quiz, quiz) else null, if (cards > 0) things(Deck.Cards, cards) else null).joinToString(" and ") + " left, about ${b.minutes(all)} min", size = 18.sp, weight = FontWeight.Bold)
             val waiting = b.waiting(s.id, s.limit); Quiet("${plural(minutes(b.ms(b.today, b.lecturesOf(s.id))).toInt(), "minute")} on ${s.name} today." + if (waiting >= 2) " $waiting lectures waiting." else "", maxLines = 2)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { if (cards > 0) AppButton("Start flashcards", { startSubject(m, s.id, Deck.Cards) }, icon = Icons.Play, kind = if (quiz == 0) ButtonKind.Primary else ButtonKind.Normal)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (cards == 0 && b.practice(s.id, Deck.Cards).isNotEmpty()) AppButton("Practice flashcards", { practiceSubject(m, s.id, Deck.Cards) }, icon = Icons.RotateCcw); if (quiz == 0 && b.practice(s.id, Deck.Quiz).isNotEmpty()) AppButton("Practice quiz", { practiceSubject(m, s.id, Deck.Quiz) }, icon = Icons.RotateCcw)
+        if (cards > 0) AppButton("Start flashcards", { startSubject(m, s.id, Deck.Cards) }, icon = Icons.Play, kind = if (quiz == 0) ButtonKind.Primary else ButtonKind.Normal)
         if (quiz > 0) AppButton("Start quiz", { startSubject(m, s.id, Deck.Quiz) }, icon = Icons.Play, kind = ButtonKind.Primary) }
     } }
     // Started ones, also those that are learned and left the queue.
     val lectures = b.lectures.filter { it.subject == s.id && (it.inQueue || it.isFinished) }.mapNotNull { l -> library[l.id]?.let { it to l } }
     if (lectures.isNotEmpty()) {
-        ProgressHead("Progress by lecture", week) { week = it }
-        if (week) WeekBars(b, b.lecturesOf(s.id))
-        ProgressTable("Lecture", week, lectures.map { (n, l) -> val on = b.isStarted(l) || l.isFinished; ProgressRow(n.name, if (week) b.week(setOf(l.id)).sum() else b.ms(b.today, setOf(l.id)), if (on) b.today(listOf(l)) else TodaysWork(0, 0, 0, 0, emptyList()), if (on) b.ofLecture(l.id, day = day(b, week)) else null, note = if ((l.startedMs ?: 0) >= StudyDay.startMs(day(b, week), zoneMinutes(m.s.study.nowMs()))) (if (week) "added this week" else "added today") else if (l.isFinished) "learned" else null) { m.go(Place.Inside(n.id)) } }, rowOf(m, b, s, week, null))
-        Legend()
+        val deck = m.progressOf; ProgressHead(m, "Progress by lecture", week) { week = it }
+        if (week) WeekBars(b, b.lecturesOf(s.id), deck)
+        ProgressTable("Lecture", week, lectures.map { (n, l) -> val on = b.isStarted(l) || l.isFinished; ProgressRow(n.name, if (week) b.week(setOf(l.id), deck).sum() else b.ms(b.today, setOf(l.id), deck), if (on) b.today(listOf(l), deck) else TodaysWork(0, 0, 0, 0, emptyList()), if (on) b.ofLecture(l.id, deck, day(b, week)).let { if (deck == null) it else it.orNull() } else null, none = if (on) noneOf(deck) else "Not started", note = if ((l.startedMs ?: 0) >= StudyDay.startMs(day(b, week), zoneMinutes(m.s.study.nowMs()))) (if (week) "added this week" else "added today") else if (l.isFinished) "learned" else null) { m.go(Place.Inside(n.id)) } }, rowOf(m, b, s, week, deck, null))
+        Unsorted(b, b.lecturesOf(s.id), week, deck); Legend()
     }
     QueueBox(m, b, s, queue); NextDay(m)
 }
