@@ -6,7 +6,7 @@ Claude Code keeps this list up to date, adds exact steps when an item becomes re
 
 Version 2.0.0 has Study and is published from the branch `study`. It is merged into `main` only after the user has tested it. This list says what only the user can check.
 
-**First: update both devices to 2.0.0** (on the tablet, turn Samsung's Auto Blocker off before and on again afterwards). Import questions only after both have it, because older versions remove files from OneDrive that they do not know.
+**First: update both devices to 2.0.1** (on the tablet, turn Samsung's Auto Blocker off before and on again afterwards). Import questions only after both have it, because older versions remove files from OneDrive that they do not know.
 
 **Decide**
 
@@ -17,7 +17,7 @@ Version 2.0.0 has Study and is published from the branch `study`. It is merged i
 
 **Try**
 
-Test in the real app. Tell Claude Code when both devices are updated, then the files to import are put on the laptop. The invented lectures can go into a folder of their own that is deleted afterwards. The "Next day" button is only in the separate test app, so step 7 takes real days in the real app.
+Test in the real app. The files to import are on the laptop in `builds/study-test-files/`, one folder per lecture. The invented lectures can go into a folder of their own that is deleted afterwards. The "Next day" button is only in the separate test app, so step 7 takes real days in the real app.
 
 1. - [ ] **Prepare (5 min).** New folder "Easy math", in it "Lecture 1: Addition". Add the slides, the AI note and "Lecture 1 Addition - Quiz.zip" with "Import" in the box "Quiz", and "Lecture 1 Addition - Flashcards.zip" with "Import" in the box "Flashcards". The same for Lecture 2 and 3.
 2. - [ ] **A quiz.** Press "Start" in the box "Quiz". Every type of question comes once. Is it clear each time what to do? Answer one wrong on purpose: it must come back at the end.
@@ -27,7 +27,7 @@ Test in the real app. Tell Claude Code when both devices are updated, then the f
 6. - [ ] **Subject and queue.** Open the folder, "Mark as subject", then "Add to Study" in all three lectures. Open Study from Home. Move a lecture in the queue by dragging and with the arrows.
 7. - [ ] **Days.** Finish everything for today, and go on the next days. Do Known, Learned and "was" make sense? After two days with 80% known, is Lecture 2 offered at the end of a quiz?
 8. - [ ] **Goal.** Set it to 5 minutes and study until the window comes. Does the time stop after a minute without doing anything?
-9. - [ ] **More questions.** Import "Lecture 1 Addition - More quiz.zip" and "... - More flashcards.zip". The old progress must stay.
+9. - [ ] **More questions.** Import "Lecture 1 Addition - More quiz.zip" and "... - More flashcards.zip". The old progress must stay. Then "..." on the flashcards, "Delete all flashcards", and "Undo".
 10. - [ ] **A key for Haiku.** Settings, "Keys and IDs", paste your key from <https://platform.claude.com>, "Test key". Then answer an open question. Is the grade fair, and are the texts short and clear? Claude Code tested this only against a pretended server. Never paste the key into the chat.
 11. - [ ] **Without internet.** Flight mode, answer an open question, press "Next". Go online again: does Study say "1 answer was graded"?
 12. - [ ] **A real lecture.** "Get files for AI", "Quiz and flashcards", in the chat, then import. Are the questions good?
