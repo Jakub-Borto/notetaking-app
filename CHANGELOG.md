@@ -2,7 +2,9 @@
 
 The text of a version is shown in the app when the update is ready.
 
-## Next
+## 2.0.2
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
 
 - The progress tables in Study can show the quiz, the flashcards, or both combined, also the time. Time from before this update is only in "Combined", because it was not saved separately.
 - You can go on practicing when everything for today is done: "Practice" in Study takes all questions or flashcards of the subject again.
