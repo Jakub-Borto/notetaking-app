@@ -6,8 +6,11 @@ import kotlin.math.*
 /** A thin line that shows what something is aligned with (OBJ-7). */
 data class Guide(val vertical: Boolean, val at: Int, val from: Int, val to: Int)
 
-/** What things can line up with. [beside] is on the pages before and after: only its left, middle and right count there. */
-class Targets(val here: List<IntRect>, val beside: List<IntRect> = emptyList())
+/**
+ * What things can line up with. [beside] is on the pages before and after: only its left, middle and right count there.
+ * [away]: the same for what is scrolled out of view. It only counts where nothing on the screen is close enough.
+ */
+class Targets(val here: List<IntRect>, val beside: List<IntRect> = emptyList(), val away: Targets? = null)
 
 class Snapped(val dx: Double, val dy: Double, val guides: List<Guide>)
 
@@ -19,13 +22,17 @@ object Snap {
     /** Moves a box so that one of its edges or its center lines up. [xs], [ys]: which of its own places may snap. */
     fun box(x0: Double, y0: Double, x1: Double, y1: Double, targets: Targets, distance: Double, xs: DoubleArray = doubleArrayOf(x0, (x0 + x1) / 2, x1), ys: DoubleArray = doubleArrayOf(y0, (y0 + y1) / 2, y1)): Snapped {
         var bestX = Double.NaN; var atX = 0; var bestY = Double.NaN; var atY = 0; var forX: IntRect? = null; var forY: IntRect? = null
-        fun column(t: IntRect) { for (own in xs) for (at in intArrayOf(t.x0, t.centerX, t.x1)) { val d = at - own; if (abs(d) <= distance && (bestX.isNaN() || abs(d) < abs(bestX))) { bestX = d; atX = at; forX = t } } }
-        for (t in targets.here) {
-            column(t)
-            for (own in ys) for (at in intArrayOf(t.y0, t.centerY, t.y1)) { val d = at - own; if (abs(d) <= distance && (bestY.isNaN() || abs(d) < abs(bestY))) { bestY = d; atY = at; forY = t } }
+        /** Each direction on its own: what is found on the screen is not looked for anywhere else. */
+        fun look(l: Targets, forColumn: Boolean, forRow: Boolean) {
+            fun column(t: IntRect) { for (own in xs) for (at in intArrayOf(t.x0, t.centerX, t.x1)) { val d = at - own; if (abs(d) <= distance && (bestX.isNaN() || abs(d) < abs(bestX))) { bestX = d; atX = at; forX = t } } }
+            for (t in l.here) {
+                if (forColumn) column(t)
+                if (forRow) for (own in ys) for (at in intArrayOf(t.y0, t.centerY, t.y1)) { val d = at - own; if (abs(d) <= distance && (bestY.isNaN() || abs(d) < abs(bestY))) { bestY = d; atY = at; forY = t } }
+            }
+            // Afterwards: with the same distance, what is on this page wins.
+            if (forColumn) for (t in l.beside) column(t)
         }
-        // Afterwards: with the same distance, what is on this page wins.
-        for (t in targets.beside) column(t)
+        look(targets, true, true); targets.away?.let { look(it, bestX.isNaN(), bestY.isNaN()) }
         val dx = if (bestX.isNaN()) 0.0 else bestX; val dy = if (bestY.isNaN()) 0.0 else bestY
         return Snapped(dx, dy, listOfNotNull(
             forX?.let { Guide(true, atX, min(it.y0, floor(y0 + dy).toInt()), max(it.y1, ceil(y1 + dy).toInt())) },

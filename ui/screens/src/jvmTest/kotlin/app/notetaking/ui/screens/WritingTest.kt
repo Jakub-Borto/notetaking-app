@@ -138,6 +138,19 @@ class WritingTest {
         val p = ring(8000, 8000, 2000); held(p, 11000 to p.last().second, 13000 to p.last().second); val b = objects()[0].shape!!; assertEquals("circle", b.kind); near(b.corners[0], 6000, 120); near(b.corners[2], 13000, 200); near(b.corners[2] - b.corners[0], b.corners[3] - b.corners[1], 3)
     }
 
+    /** Seen with a pasted photo on a long endless page: it lined up with pictures a meter above instead of the one right over it. */
+    @Test fun `OBJ-7 what is on the screen wins over what is scrolled away`() = appTest {
+        note(PageType.Endless); snapping(true); val p = tab.note.pages.value[0]; val c = tab.controller
+        fun box(x0: Int, y0: Int, x1: Int, y1: Int) = Draft(p.note, p.id, app.notetaking.application.newId(), Change.ObjectAdd(c.nextZ(), Content(shape = Shape("rectangle", listOf(x0, y0, x1, y0, x1, y1, x0, y1), 0xFF000000.toInt(), 45)), pageRect = p.rectOp))
+        // Far above: one whose left edge and one whose middle are closer than the edge of the box that can be seen.
+        test.runOnIdle { tab.note.edit(listOf(box(4060, 1000, 9060, 2000), box(4840, 2500, 8840, 3000), box(4000, 25000, 12000, 27000), box(9000, 27400, 13000, 28400))) }; test.runOnIdle { c.panBy(0f, -(20000 * c.view.scale).toFloat()) }; settled(); assertTrue(screen(0, 0, 3000).y < 0, "Scrolled away")
+        press("Lasso: select, move, resize or copy"); draw(0, 11000 to 28400, 11000 to 28400); until("selected") { c.select.selection != null }; val near = (8 * c.density / c.view.scale).toInt(); assertTrue(near > 130, "$near")
+        draw(0, 11000 to 28000, 9000 to 28020, 11000 - 5000 + 55 to 28060); settled(); fun moved() = objects().maxBy { it.snapBox.y0 }.snapBox
+        assertEquals(4000, moved().x0, "The box right above it"); picture("snap-near")
+        // Where nothing on the screen is close, it still lines up with what is scrolled away (the middle of 4060 to 9060 is 6560).
+        draw(0, moved().centerX to moved().y0 + 300, moved().centerX + 300 to moved().y0 + 300, moved().centerX + 560 + 20 to moved().y0 + 300); settled(); assertEquals(6560, moved().centerX)
+    }
+
     @Test fun `OBJ-7 things line up with what is scrolled away and with the page before`() = appTest {
         note(); val c = tab.controller; press("Shapes"); press("Rectangle"); draw(0, 4000 to 2000, 6000 to 3000, 8000 to 4000); until("first") { objects().size == 1 }; val left = objects()[0].shape!!.corners[0]
         fun scroll(to: Int) { test.runOnIdle { c.panBy(0f, (-to * c.view.scale - c.view.y).toFloat()) }; settled() }

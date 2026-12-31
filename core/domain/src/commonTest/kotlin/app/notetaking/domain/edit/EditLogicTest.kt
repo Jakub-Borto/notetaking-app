@@ -27,6 +27,13 @@ class EditLogicTest {
         for (off in listOf(.08, .3, PI / 8)) { val x = 9000 * cos(off); val y = 9000 * sin(off); assertEquals(x to y, Snap.drawn(0.0, 0.0, x, y), "Other angles stay possible") }; assertEquals(5.0 to 5.0, Snap.drawn(5.0, 5.0, 5.0, 5.0))
     }
 
+    @Test fun `OBJ-7 what is scrolled away only counts where nothing in view is close, each direction on its own`() {
+        val seen = IntRect(4000, 9000, 9000, 9500); val far = IntRect(4060, -90000, 7060, -80000); val row = IntRect(50000, 10050, 60000, 10900); fun box(x: Double, t: Targets) = Snap.box(x, 10000.0, x + 3000, 10700.0, t, 80.0)
+        assertEquals(4000.0, 4055 + box(4055.0, Targets(listOf(seen), away = Targets(listOf(far)))).dx, "Not to 4060, although that is closer"); assertEquals(4060.0, 4055 + box(4055.0, Targets(listOf(seen, far))).dx, "If both can be seen, the closer one")
+        val s = box(4120.0, Targets(listOf(seen), away = Targets(listOf(far, row)))); assertEquals(-60.0, s.dx); assertEquals(50.0, s.dy); assertEquals(2, s.guides.size); assertEquals(-60.0, box(4120.0, Targets(emptyList(), away = Targets(emptyList(), listOf(far)))).dx, "Also on the page before")
+        val both = box(4030.0, Targets(listOf(seen), away = Targets(listOf(row)))); assertEquals(-30.0, both.dx); assertEquals(50.0, both.dy)
+    }
+
     @Test fun `OBJ-7 boxes snap to edges and centers of what is near and show a guide`() {
         val t = Targets(listOf(IntRect(1000, 1000, 3000, 2000)))
         val s = Snap.box(1040.0, 5000.0, 2040.0, 5500.0, t, 80.0); assertEquals(-40.0, s.dx); assertEquals(0.0, s.dy); assertEquals(listOf(Guide(true, 1000, 1000, 5500)), s.guides)
