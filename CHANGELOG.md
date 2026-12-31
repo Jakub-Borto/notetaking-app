@@ -2,7 +2,9 @@
 
 The text of a version is shown in the app when the update is ready.
 
-## Next
+## 2.0.3
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
 
 - An open text box has a frame: drag its dots to make it wider, narrower, taller or shorter, and drag the frame or the round handle below it to move it. No lasso needed.
 - With "Snap" on, a line from the shapes or from holding the pen still becomes exactly level, upright or diagonal (every 45 degrees) when it is close to that.
