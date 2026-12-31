@@ -19,7 +19,7 @@ Version 2.0.0 has Study and is published from the branch `study`. It is merged i
 
 Test in the real app. The files to import are on the laptop in `builds/study-test-files/`, one folder per lecture. The invented lectures can go into a folder of their own that is deleted afterwards. The "Next day" button is only in the separate test app, so step 7 takes real days in the real app.
 
-1. - [ ] **Prepare (5 min).** New folder "Easy math", in it "Lecture 1: Addition". Add the slides, the AI note and "Lecture 1 Addition - Quiz.zip" with "Import" in the box "Quiz", and "Lecture 1 Addition - Flashcards.zip" with "Import" in the box "Flashcards". The same for Lecture 2 and 3.
+1. - [x] (Claude Code put the folder "Easy math" with all three lectures into the app on the laptop on 2026-12-31, at the wish of the user. To try importing, use the "More" files and "Broken file".) **Prepare (5 min).** New folder "Easy math", in it "Lecture 1: Addition". Add the slides, the AI note and "Lecture 1 Addition - Quiz.zip" with "Import" in the box "Quiz", and "Lecture 1 Addition - Flashcards.zip" with "Import" in the box "Flashcards". The same for Lecture 2 and 3.
 2. - [ ] **A quiz.** Press "Start" in the box "Quiz". Every type of question comes once. Is it clear each time what to do? Answer one wrong on purpose: it must come back at the end.
 3. - [ ] **Dragging on the tablet.** In "Put in order", hold a step and drag it, with a finger and with the pen.
 4. - [ ] **Slides.** After an answer, press "Show slide". Scroll, zoom, go back, close it. Is the page the right one, and is the quiz still as it was?
