@@ -47,8 +47,14 @@ fun historyDialog(m: AppModel, tab: NoteTab): Unit = m.show { close ->
     }
 }
 
+/** A page exactly as it is in [objects], never from a stored preview. */
+internal suspend fun AppModel.drawn(page: PageState, objects: List<ObjectState>, width: Int = 420): ImageBitmap {
+    val r = Edits.pictured(page, objects); val loaded = Loaded.of(pictures, page, objects, r, width.toDouble() / r.width)
+    return withContext(s.workers) { ObjectPainter({ loaded }, { texts }).picture(page, objects.sortedWith(ObjectState.DRAW_ORDER), r, width).forScreen() }
+}
+
 private fun previewDialog(m: AppModel, tab: NoteTab, p: HistoryPoint): Unit = m.show { close ->
-    val pages by produceState<List<ImageBitmap>?>(null) { value = m.stateAt(p).filter { it.page.isShown }.take(30).map { t -> val r = Edits.pictured(t.page, t.objects); val loaded = Loaded.of(m.pictures, t.page, t.objects, r, 420.0 / r.width); withContext(m.s.workers) { ObjectPainter({ loaded }, { m.texts }).picture(t.page, t.objects.sortedWith(ObjectState.DRAW_ORDER), r, 420).forScreen() } } }
+    val pages by produceState<List<ImageBitmap>?>(null) { value = m.stateAt(p).filter { it.page.isShown }.take(30).map { m.drawn(it.page, it.objects) } }
     AppDialog("${name(p.reason)}, ${dayAndClock(p.atMs, m.s.nowMs())}", close, 760.dp, buttons = { AppButton("Back", { historyDialog(m, tab) }); AppButton("Restore this version", { close(); goBackTo(m, tab, p) }, kind = ButtonKind.Primary) }) {
         val list = pages
         if (list == null) Later { Doing("Drawing the pages as they were…", null) } else if (list.isEmpty()) Label("The note had no pages then.", color = Colors.Quiet)

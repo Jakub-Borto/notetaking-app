@@ -76,7 +76,7 @@ class MenusTest {
     @Test fun `BIN-1 BIN-2 deleting and restoring a lecture with its notes`() = appTest {
         samples(); press("Expand Math"); press("Expand Algebra"); pressTag("tree-Algebra"); press("More for Lecture 3: Eigenvalues"); press("Move to bin"); sees("with everything inside it", true); press("Move to bin"); toast("is in the bin")
         until("gone") { library[named("Eigenvalues").id] == null }
-        press("Bin"); sees("Lecture 3: Eigenvalues"); sees("Lecture from Algebra, 2 notes"); sees("30 days left"); picture("bin-full"); press("Restore"); toast("restored on both devices")
+        press("Bin"); sees("Lecture 3: Eigenvalues"); sees("Lecture from Algebra, 2 notes"); sees("30 days left"); picture("bin-full"); press("Restore"); toast("restored on all devices")
         until("back") { library[named("Eigenvalues").id] != null }; sees("The bin is empty.")
     }
 

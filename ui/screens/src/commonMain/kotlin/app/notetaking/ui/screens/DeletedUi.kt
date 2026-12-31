@@ -1,9 +1,11 @@
 package app.notetaking.ui.screens
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -66,7 +68,11 @@ private fun showDeleted(m: AppModel, w: DeletedWork): Unit = m.show {
         else for ((name, list) in notes) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (name.isNotEmpty() && notes.size > 1) Label(name, weight = FontWeight.Bold)
             if (list.isEmpty()) Quiet("No pages")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { for (p in list.take(40)) key(p.id) { Preview(m, p, (if (list.size == 1) Modifier.size(420.dp, 594.dp) else Modifier.size(210.dp, 297.dp)).border(1.dp, Colors.Line)) } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { for (p in list.take(40)) key(p.id) {
+                // Drawn now, so that the new work is in it. A stored preview can still be the one from before.
+                val image by produceState<ImageBitmap?>(null, p) { value = m.read { m.drawn(p, m.store.objects(p.id).filter { it.isShown }, if (list.size == 1) 840 else 420) } }; val width = if (list.size == 1) 420.dp else 210.dp
+                image?.let { Image(it, "Page", Modifier.width(width).background(Colors.Page)) } ?: Box(Modifier.size(width, width * 1.41f).background(Colors.Page))
+            } }
         }
     }
 }

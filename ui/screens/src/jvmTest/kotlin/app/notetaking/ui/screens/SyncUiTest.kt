@@ -1,5 +1,7 @@
 package app.notetaking.ui.screens
 
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import app.notetaking.application.*
 import app.notetaking.application.errors.ExpectedProblem
 import app.notetaking.domain.model.*
@@ -91,7 +93,9 @@ class SyncUiTest {
         samples(); sync.devices.value = listOf(OtherDevice("laptop-1", "Laptop", 0)); val o = Other(this); val note = named("To do").id; val before = store.seen; write(note, 34)
         o.say(nodeDraft(note, Change.Bin(true, 0, seen = before))); sees("“To do” was deleted while this tablet was offline"); val day = exactly(System.currentTimeMillis()).substringBefore(","); sees("Deleted on your laptop: $day", true); sees("Last changed on this tablet: $day", true); sees("New on this tablet: 34 strokes"); picture("deleted-one")
         // Only for reading, and back to the question.
-        press("Show"); sees("“To do”, as it is now in the bin"); until("drawn") { model.previews.of(runBlocking { store.pages(note)[0].id }) != null }; picture("deleted-show"); press("Back"); sees("“To do” was deleted while this tablet was offline")
+        press("Show"); sees("“To do”, as it is now in the bin"); until("drawn") { test.onAllNodesWithContentDescription("Page").fetchSemanticsNodes().isNotEmpty() }; picture("deleted-show")
+        // The new lines are at the lower half of the page, where nothing was before.
+        assertTrue(runBlocking { val p = store.pages(note)[0]; val all = store.objects(p.id).filter { it.isShown }; val new = model.drawn(p, all).toPixelMap(); val y = (9600L * new.width / 21000).toInt(); (100 until 160).any { x -> (y - 2..y + 2).any { new[x, it].red < .5f } } }, "The new work can be seen"); press("Back"); sees("“To do” was deleted while this tablet was offline")
         press("Restore"); until("restored") { library[note] != null && services.deletions.open.value.isEmpty() && model.dialog == null }; toast("is back on all devices, with your new work")
         val again = store.seen; write(note, 1); o.say(nodeDraft(note, Change.Bin(true, 0, seen = again))); sees("New on this tablet: 1 stroke"); press("Keep deleted"); until("kept") { services.deletions.open.value.isEmpty() && model.dialog == null }; assertTrue(library.all[note]!!.isBinned)
     }
