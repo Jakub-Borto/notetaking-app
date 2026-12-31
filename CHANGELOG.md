@@ -7,6 +7,7 @@ The text of a version is shown in the app when the update is ready.
 - An open text box has a frame: drag its dots to make it wider, narrower, taller or shorter, and drag the frame or the round handle below it to move it. No lasso needed.
 - With "Snap" on, a line from the shapes or from holding the pen still becomes exactly level, upright or diagonal (every 45 degrees) when it is close to that.
 - New: "Duplicate" for what you selected with the lasso, also with Ctrl+D. The copy lies right next to it and can be moved at once.
+- Sharper writing: after a flick, handwriting could stay simplified for seconds although the page seemed still. "Sharpest" is the standard for "Drawing detail" now, on both devices, and the other two are finer than before.
 - Fixed: when moving something, "Snap" often lined it up with things scrolled far away instead of what is next to it. What you see on the screen wins now.
 - Fixed: when the plus or minus of the daily goal was pressed twice quickly, one press could get lost.
 
