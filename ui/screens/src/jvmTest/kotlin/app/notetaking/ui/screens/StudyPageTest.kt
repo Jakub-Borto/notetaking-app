@@ -115,8 +115,9 @@ class StudyPageTest {
     /** Two calculations at the same time: the older one could be ready last, and its old numbers stayed. */
     @Test fun `GOAL-1 PERF-2 the numbers shown are always those of the last change`() = appTest {
         subjects(); val latch = java.util.concurrent.CountDownLatch(1); var first = false; slow.set(latch); test.runOnIdle { model.launchHere { services.study.goal(40); model.refreshStudy(); first = true } }; until("it has read 40 and waits") { slow.get() == null }
-        var second = false; test.runOnIdle { model.launchHere { services.study.goal(50); model.refreshStudy(); second = true } }; until("the second is ready") { second }; assertFalse(first); assertEquals(50, model.book!!.goal)
-        latch.countDown(); until("the first is ready") { first }; assertEquals(50, model.book!!.goal)
+        var second = false; test.runOnIdle { model.launchHere { services.study.goal(50); model.refreshStudy(); second = true } }; until("the second is ready") { second }; assertEquals(50, model.book!!.goal)
+        // A change also starts a calculation by itself. Whichever of them waits: when it is ready at last, its old number must not come back.
+        latch.countDown(); until("the first is ready") { first }; repeat(30) { Thread.sleep(10); test.waitForIdle(); assertEquals(50, model.book!!.goal) }
     }
 
     @Test fun `GOAL-5 the goal is said once a day, after the item, and Stop goes Home`() = appTest {
