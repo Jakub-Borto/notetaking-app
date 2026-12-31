@@ -97,7 +97,8 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     /** On the writer thread. */
     private fun giveNewIdentity() {
         val old = device; val new = newId(); val own = seen.devices[old] ?: Ranges.EMPTY
-        val m = Moved(old, db.notesQueries.setting(SENT).executeAsOneOrNull()?.let(::ranges) ?: own, new)
+        // Unknown means not sent. To call something sent that was not would leave it under a name that another copy uses for something else.
+        val m = Moved(old, db.notesQueries.setting(SENT).executeAsOneOrNull()?.let(::ranges) ?: Ranges.EMPTY, new)
         val next = Reducer(tables, new, nowMs, formerNames() + old)
         try { db.transaction {
             // The new name continues with the numbers of the old one, so nothing that is on its way needs another number.
