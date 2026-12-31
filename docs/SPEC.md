@@ -138,7 +138,7 @@ All positions are stored in content coordinates that never move, in hundredths o
   - Drawing never snaps to other things: neither lines and shapes from the panel, nor quick shapes, nor handwriting.
   - A straight line snaps to multiples of 45 degrees while it is drawn, when it is within 4 degrees: lines and arrows from the panel, and a line from holding the pen still (INK-10). With snapping off it goes exactly where the pen goes. *(Asked for by the user 2026-12-31. Before, drawing never snapped at all.)*
   - Turning snaps to every 45 degrees, and so does the end of a line that is reshaped.
-  - Moved, resized and reshaped objects snap to the edges and centers of images, text boxes, shapes, slides and the page, also when those are scrolled out of view. Of the page before and the page after, the left edge, middle and right edge count. A thin guide shows what they align with.
+  - Moved, resized and reshaped objects snap to the edges and centers of images, text boxes, shapes, slides and the page, also when those are scrolled out of view. Of the page before and the page after, the left edge, middle and right edge count. What is on the screen wins: something that is scrolled away only counts where nothing in view is close enough. A thin guide shows what they align with.
   - It only pulls within a small distance, so any other angle or position is still possible.
 - **OBJ-8** Shapes and lines are never linked to each other.
 - **OBJ-9** On the tablet, holding a finger still on the page shows a "Paste" button right there. It pastes what was copied with the lasso, a picture or text from another app. Text becomes a new text box. It goes away when the pen writes, the page is moved or another tool is picked.
