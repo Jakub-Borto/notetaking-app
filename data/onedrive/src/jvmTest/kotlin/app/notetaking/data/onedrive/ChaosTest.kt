@@ -40,6 +40,7 @@ class ChaosTest {
         val limits = OneDriveSync.Limits(opsPerFile = rnd.nextInt(2, 40), filesBeforeSnapshot = rnd.nextInt(2, 14), quietMs = 1_000_000_000, latestMs = 1_000_000_000, retryMs = 1_000_000_000)
         val history = ArrayList<String>()
         val pcs = ArrayList<Pc>(); val copies = ArrayList<File>(); val deleted = HashSet<Id>(); val safe = HashSet<Id>(); val trash = HashSet<Id>()
+        /** What was damaged in OneDrive and not repaired yet. */ val spoiled = HashMap<String, ByteArray>()
         fun log(s: String) { if (trace) println(s) }
         fun open(home: File) = Pc(home, cloud, scope, { time }, limits)
         suspend fun act(p: Pc) {
@@ -64,7 +65,10 @@ class ChaosTest {
             val r = p.sync.sync(null); p.errors.firstOrNull()?.let { throw AssertionError("An error window: $it", it) }; log("  ${p.home.name} synced: ${r.state}")
             if (trace) for ((k, v) in cloud.files.toMap()) if (k.endsWith(".bin") && history.none { it.startsWith("$k ") }) history += "$k by ${p.home.name}: " + OpFiles.unpack(v)?.joinToString { "${it.id.device.take(4)}:${it.id.seq}=${it.target}/${it.kind}" + ((it.change as? Change.TextSet)?.let { t -> "'${t.text.text}' for ${t.replaces.map { x -> x.toString().drop(12) }}" } ?: "") }
             if (trace) log("    is ${p.store.device.take(4)}, was ${p.store.former().map { it.take(4) }}, sent ${p.store.sent()}, has ${p.store.seen.devices.map { "${it.key.take(4)} ${it.value}" }}")
-            if (r.state is SyncState.UpToDate) safe += own
+            // Something in OneDrive that was damaged and that nobody has read since looks as if it were there. When its device
+            // disappears too, no copy is left. The others say then that something is missing.
+            val lost = spoiled.filter { (k, b) -> cloud.files[k] === b }.keys; val gone = lost.mapNotNull { k -> OpFiles.range(k.substringAfterLast('/'))?.takeIf { k.startsWith("v1/ops/${p.store.device}/") } }
+            if (r.state is SyncState.UpToDate) safe += if (gone.isEmpty()) own else own - p.store.ownOps(1, 1_000_000).filter { o -> gone.any { (a, b) -> o.id.seq in a..b } }.map { it.target }.toSet()
         }
         try {
             repeat(rnd.nextInt(1, 4)) { pcs += open(File(root, "pc$it")) }
@@ -78,7 +82,7 @@ class ChaosTest {
                     5 -> { log("$step ${p.home.name} is new"); p.close(); pcs[i] = open(File(root, "pc${names++}")) }
                     6 -> if (rnd.nextInt(3) == 0) { log("$step OneDrive is emptied"); synchronized(cloud.files) { cloud.files.clear() }; safe.clear() }
                     7 -> synchronized(cloud.files) { cloud.files.keys.toList().randomOrNull(rnd)?.let { k -> log("$step $k is gone from OneDrive"); cloud.files.remove(k); safe.clear() } }
-                    8 -> synchronized(cloud.files) { cloud.files.keys.filter { "/devices/" !in it && !it.endsWith(".json") }.randomOrNull(rnd)?.let { k -> log("$step $k is damaged"); val b = cloud.files[k]!!; cloud.files[k] = if (rnd.nextBoolean()) b.copyOf(b.size / 2) else b.copyOf().also { x -> x[x.size / 2] = (x[x.size / 2] + 1).toByte() }; safe.clear() } }
+                    8 -> synchronized(cloud.files) { cloud.files.keys.filter { "/devices/" !in it && !it.endsWith(".json") }.randomOrNull(rnd)?.let { k -> log("$step $k is damaged"); val b = cloud.files[k]!!; cloud.files[k] = if (rnd.nextBoolean()) b.copyOf(b.size / 2) else b.copyOf().also { x -> x[x.size / 2] = (x[x.size / 2] + 1).toByte() }; spoiled[k] = cloud.files[k]!!; safe.clear() } }
                     9, 10 -> { log("$step ${p.home.name} closes and opens"); p.close(); pcs[i] = open(p.home) }
                     11, 12, 13 -> pcs.filter { it !== p }.randomOrNull(rnd)?.let { o -> // quick sync of one note. It waits until OneDrive was asked once, see awaitFirstLook
                         p.notes().filter { n -> o.store.library.value.all[n.id] != null }.randomOrNull(rnd)?.let { n -> log("$step quick sync ${p.home.name} -> ${o.home.name}"); if (p.store.device != o.store.device && p.sync.knowsItself && o.sync.knowsItself) o.store.merge(p.store.noteOps(n.id, o.store.seen).filter { it.id !in o.store.seen }) } }
@@ -103,21 +107,24 @@ class ChaosTest {
         } finally { scope.cancel(); pcs.forEach { it.close() }; root.deleteRecursively() }
     }
 
-    /** Found by the random test with -Pstress=8: both said "Up to date", and each lacked what the other one had. [spoil]: what happens to OneDrive meanwhile. */
-    private fun oldCopy(spoil: (MemoryRemote, String) -> Unit) = runBlocking {
+    /** Found by the random test with -Pstress=8: both said "Up to date", and each lacked what the other one had. [spoil]: what happens to OneDrive meanwhile. [known]: the copy was made after a first sync. [twin]: the old copy is used in another folder. */
+    private fun oldCopy(known: Boolean = false, twin: Boolean = false, spoil: (MemoryRemote, String) -> Unit) = runBlocking {
         val root = Files.createTempDirectory("chaos").toFile(); val scope = CoroutineScope(Dispatchers.Default + Job()); var time = 1_800_000_000_000; val cloud = MemoryRemote(fail = { false }); val pcs = ArrayList<Pc>()
         val limits = OneDriveSync.Limits(opsPerFile = 4, filesBeforeSnapshot = 1, quietMs = 1_000_000_000, latestMs = 1_000_000_000, retryMs = 1_000_000_000); fun open(name: String) = Pc(File(root, name), cloud, scope, { time }, limits).also { pcs += it }
         suspend fun write(p: Pc, n: String) { time += 1000; p.store.commit(listOf(nodeDraft(n, Change.NodeCreate(NodeType.Note, null, "Note $n")), Draft(n, "p$n", "p$n", Change.PageCreate("i", PageType.A4, Edits.firstRect(PageType.A4))), Draft(n, "p$n", "s$n", Change.ObjectAdd(1, stroke(0, 10, 40, 5000, 10, 40))))) }
         try {
-            open("a").close(); File(root, "a").copyRecursively(File(root, "old")); val a = open("a"); val b = open("b"); val name = a.store.device
+            val zero = open("a"); write(zero, "zero"); if (known) zero.sync.sync(null); zero.close(); File(root, "a").copyRecursively(File(root, "old")); val a = open("a"); val b = open("b"); val name = a.store.device
             write(a, "first"); assertIs<SyncState.UpToDate>(a.sync.sync(null).state); b.sync.sync(null); a.close()
             // The old copy is put back, and the next change gets the numbers of the first one.
-            File(root, "a").deleteRecursively(); File(root, "old").copyRecursively(File(root, "a")); spoil(cloud, name); val again = open("a"); assertEquals(name, again.store.device); write(again, "second")
+            File(root, "a").deleteRecursively(); File(root, "old").copyRecursively(File(root, "a")); spoil(cloud, name); var again = open("a"); assertEquals(name, again.store.device); write(again, "second")
+            if (twin) { again.close(); File(root, "a").copyRecursively(File(root, "twin")); again = open("twin"); assertNotEquals(name, again.store.device) }
             repeat(4) { time += 660_000; again.sync.sync(null); b.sync.sync(null) }
-            for (p in listOf(again, b)) assertEquals(setOf("sfirst", "ssecond"), p.strokes().map { it.id }.toSet(), p.home.name)
+            for (p in listOf(again, b)) assertEquals(setOf("szero", "sfirst", "ssecond"), p.strokes().map { it.id }.toSet(), p.home.name)
         } finally { scope.cancel(); pcs.drop(1).forEach { try { it.close() } catch (e: IllegalStateException) { /* closed already */ } }; root.deleteRecursively() }
     }
     @Test fun `SYNC-10 SYNC-11 an old copy is noticed, also when its changes are gone from OneDrive`() = oldCopy { cloud, name -> cloud.files.keys.removeAll { it.startsWith("v1/ops/$name/") || "/snapshots/" in it } }
+    @Test fun `SYNC-10 SYNC-11 an old copy is noticed, also when OneDrive was emptied`() = oldCopy(known = true) { cloud, _ -> cloud.files.clear() }
+    @Test fun `SYNC-10 SYNC-11 an old copy that was never synced is noticed in another folder`() = oldCopy(twin = true) { _, _ -> }
     @Test fun `SYNC-10 SYNC-11 an old copy is noticed, also when its changes are damaged and its report is gone`() = oldCopy { cloud, name -> cloud.files.keys.removeAll { it == "v1/devices/$name.json" }; for (k in cloud.files.keys.filter { it.endsWith(".bin") }) cloud.files[k] = cloud.files[k]!!.let { it.copyOf(it.size / 2) } }
 
     /** Kinds of trouble, tried alone and together: a failure then says what it needs. The numbers are those in [chaos]. */

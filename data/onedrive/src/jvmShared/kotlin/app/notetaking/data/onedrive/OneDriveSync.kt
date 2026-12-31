@@ -213,6 +213,9 @@ class OneDriveSync(
         // What only the other device reports is not enough: it can have come to it directly.
         val said = cloud.infos.firstOrNull { it.id == me }?.let { seenOf(it.seen).devices[me] } ?: Ranges.EMPTY
         if (!said.union(unread).minus(checked).isEmpty) same = false
+        // Its own report is gone: someone emptied OneDrive, and with it everything that could tell whether this is an old
+        // copy. A new name for what was not sent yet costs nothing.
+        if (me !in cloud.names && store.setting(REPORTED) == me) same = false
         if (checked != sent) store.setSent(checked)
         if (!same) { store.newIdentity(); there = null; lastReport = "" }
     }
@@ -382,6 +385,7 @@ class OneDriveSync(
         val reported = Seen(store.seen.devices + (store.device to own().let { it.minus(it.minus(uploaded)) })).toMap()
         val now = nowMs(); val text = "$reported ${deviceName()} $appVersion ${now / 86_400_000}"; if (text == lastReport && isThere) return
         remote.write("v1/devices/${store.device}.json", json.encodeToString(DeviceInfo.serializer(), DeviceInfo(store.device, deviceName(), appVersion, reported, now)).encodeToByteArray(), true); lastReport = text
+        if (store.setting(REPORTED) != store.device) store.setSetting(REPORTED, store.device)
     }
     private var lastReport = ""
 
@@ -445,7 +449,7 @@ class OneDriveSync(
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
-    private companion object { /** Changes of others that are not in OneDrive, and since when. */ const val MISSING = "missingInCloud" }
+    private companion object { /** Changes of others that are not in OneDrive, and since when. */ const val MISSING = "missingInCloud"; /** The name with which this device has reported to OneDrive. */ const val REPORTED = "reportedToCloud" }
 
     // ---- what was new
 
