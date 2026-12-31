@@ -6,6 +6,7 @@ import androidx.compose.ui.test.*
 import app.notetaking.application.HistoryPoint
 import app.notetaking.application.PickedFile
 import app.notetaking.application.Place
+import app.notetaking.domain.edit.visibleLines
 import app.notetaking.domain.geometry.Affine
 import app.notetaking.domain.model.*
 import app.notetaking.ui.canvas.*
@@ -68,6 +69,21 @@ class WritingTest {
         keys(Key.C, ctrl = true); until("picture") { platform.picture != null }; assertTrue(ImageIO.read(platform.picture!!.inputStream()).width > 100)
         keys(Key.V, ctrl = true); until("pasted") { objects().size == 2 }; keys(Key.X, ctrl = true); until("cut") { objects().size == 1 }
         val second = runBlocking { services.organizer.note("Other", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(second)) }; until("other page") { tab.note.id == second && tab.note.pages.value.isNotEmpty() }; keys(Key.V, ctrl = true); until("pasted there") { objects().size == 1 }
+    }
+
+    @Test fun `OBJ-10 a selection is duplicated next to itself, can be moved at once, and leaves the clipboard alone`() = appTest {
+        note(); line(3000); lasso(1500, 2300, 9600, 3700); until("selected") { tab.controller.select.selection != null }; keys(Key.C, ctrl = true); until("copied") { platform.picture != null }; val clip = model.clip; val picture = platform.picture; val o = objects()[0]
+        press("Duplicate"); until("two") { objects().size == 2 }; val d = objects().first { it.id != o.id }; assertEquals(o.content, d.content); assertEquals(o.transform.e + 500 to o.transform.f + 500, d.transform.e to d.transform.f); assertEquals(d.id, tab.controller.select.selection!!.single!!.id); settled(); picture("duplicate")
+        val b = d.bounds; draw(0, b.centerX to b.centerY, b.centerX + 300 to b.centerY + 2000, b.centerX + 300 to b.centerY + 5000); until("moved") { objects().first { it.id == d.id }.transform.f > 4500 }; assertEquals(o.transform, objects().first { it.id == o.id }.transform, "The original stays")
+        keys(Key.D, ctrl = true); until("three") { objects().size == 3 }; assertSame(clip, model.clip); assertSame(picture, platform.picture); press("Undo"); until("one step") { objects().size == 2 }; press("Undo"); press("Undo"); until("only the original") { objects().map { it.id } == listOf(o.id) }
+    }
+
+    @Test fun `OBJ-10 OBJ-2 several things and pieces of erased lines are duplicated as they look, and again and again`() = appTest {
+        note(); line(3000); line(3600); press("Eraser: removes only what you touch"); draw(0, 5000 to 2500, 5000 to 3300); until("cut") { objects().count { it.erased.count == 1 } == 1 }; val before = objects().size
+        lasso(5400, 2300, 9600, 3300); until("a piece") { tab.controller.select.selection?.picked?.single()?.pieces != null }; press("Duplicate"); until("a copy of the piece") { objects().size == before + 1 }; assertTrue(objects().last().visibleLines().all { l -> l.x.all { it > 4500 } }, "Only the piece")
+        press("Undo"); until("gone") { objects().size == before }; keys(Key.A, ctrl = true); until("all") { tab.controller.select.selection?.picked?.size == 2 }; repeat(3) { n -> keys(Key.D, ctrl = true); until("copy ${n + 1}") { objects().size == before + 2 * (n + 1) } }; assertEquals(4, objects().map { it.bounds.y0 }.toSet().size / 2, "None lies on another one"); assertEquals(2, tab.controller.select.selection!!.picked.size)
+        // Nothing is selected: the key does nothing.
+        test.runOnIdle { tab.controller.select.clear() }; keys(Key.D, ctrl = true); test.waitForIdle(); assertEquals(before + 6, objects().size)
     }
 
     @Test fun `OBJ-4 OBJ-7 placing shapes goes exactly where the pen goes, and reshaping a corner snaps`() = appTest {

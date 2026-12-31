@@ -34,6 +34,12 @@ class EditLogicTest {
         val both = box(4030.0, Targets(listOf(seen), away = Targets(listOf(row)))); assertEquals(-30.0, both.dx); assertEquals(50.0, both.dy)
     }
 
+    @Test fun `OBJ-10 a duplicate lies next to the original, on the page and never exactly on something the same`() {
+        val page = IntRect(0, 0, 21000, 29700); val none = { _: Int, _: Int -> false }
+        assertEquals(500 to 500, Edits.beside(IntRect(3000, 3000, 6000, 5000), page, false, none)); assertEquals(-500 to 500, Edits.beside(IntRect(17000, 3000, 20800, 5000), page, false, none)); assertEquals(500 to -500, Edits.beside(IntRect(3000, 27000, 6000, 29500), page, false, none)); assertEquals(500 to 500, Edits.beside(IntRect(3000, 27000, 6000, 29500), page, true, none), "An endless page grows")
+        assertEquals(-500 to -500, Edits.beside(IntRect(17000, 27000, 20800, 29500), page, false, none)); assertEquals(1000 to 1000, Edits.beside(IntRect(3000, 3000, 6000, 5000), page, false) { x, y -> abs(x) == 500 && abs(y) == 500 }); assertEquals(500 to 500, Edits.beside(page, page, false, none), "As large as the page")
+    }
+
     @Test fun `OBJ-7 boxes snap to edges and centers of what is near and show a guide`() {
         val t = Targets(listOf(IntRect(1000, 1000, 3000, 2000)))
         val s = Snap.box(1040.0, 5000.0, 2040.0, 5500.0, t, 80.0); assertEquals(-40.0, s.dx); assertEquals(0.0, s.dy); assertEquals(listOf(Guide(true, 1000, 1000, 5500)), s.guides)
