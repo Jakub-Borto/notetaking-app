@@ -41,7 +41,7 @@ CREATE INDEX item_lecture ON item(lecture);
 CREATE TABLE item_batch (id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, binned INTEGER AS Boolean NOT NULL, binned_at INTEGER NOT NULL, state BLOB NOT NULL);
 CREATE TABLE answer (
   id TEXT NOT NULL PRIMARY KEY, item TEXT NOT NULL, lecture TEXT NOT NULL, at INTEGER NOT NULL, zone INTEGER NOT NULL,
-  outcome INTEGER NOT NULL, done INTEGER AS Boolean NOT NULL, state BLOB NOT NULL
+  outcome INTEGER NOT NULL, done INTEGER AS Boolean NOT NULL, took INTEGER NOT NULL, state BLOB NOT NULL
 );
 CREATE INDEX answer_item ON answer(item);
 CREATE INDEX answer_lecture ON answer(lecture);
@@ -105,7 +105,9 @@ deleteBatch: DELETE FROM item_batch WHERE id = ?;
 deleteAnswersOf: DELETE FROM answer WHERE item = ?;
 deleteBatches: DELETE FROM item_batch WHERE id = :id OR lecture = :id;
 answer: SELECT state FROM answer WHERE id = ?;
-setAnswer: INSERT OR REPLACE INTO answer VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+setAnswer: INSERT OR REPLACE INTO answer VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+-- Somebody who went away in the middle of a question did not need an hour for it.
+speeds: SELECT i.type, count(*) AS n, sum(min(a.took, 300000)) AS ms FROM answer a JOIN item i ON i.id = a.item WHERE a.outcome >= 0 AND a.took > 0 GROUP BY i.type;
 answerRows: SELECT item, at, zone, outcome, done FROM answer WHERE outcome >= 0 ORDER BY at, id;
 answersOfItem: SELECT state FROM answer WHERE item = ? AND outcome >= 0 ORDER BY at, id;
 deleteAnswers: DELETE FROM answer WHERE item = :id OR lecture = :id;

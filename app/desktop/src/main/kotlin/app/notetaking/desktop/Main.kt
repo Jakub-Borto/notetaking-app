@@ -119,7 +119,7 @@ fun main() {
             Window({ if (mayClose(model, ::close)) close() }, state, visible, title = APP_NAME, icon = icon) {
                 window.minimumSize = Dimension(560, 480); remember { StartTimes.mark("window is there") }
                 platform.window = window
-                DisposableEffect(Unit) { val l = object : java.awt.event.WindowAdapter() { override fun windowActivated(e: java.awt.event.WindowEvent) = model.cameBack() }; window.addWindowListener(l); onDispose { window.removeWindowListener(l) } }
+                DisposableEffect(Unit) { val l = object : java.awt.event.WindowAdapter() { override fun windowActivated(e: java.awt.event.WindowEvent) = model.cameBack(); override fun windowDeactivated(e: java.awt.event.WindowEvent) = model.wentAway() }; window.addWindowListener(l); onDispose { window.removeWindowListener(l) } }
                 LaunchedEffect(Unit) {
                     single.onWake { closing?.cancel(); visible = true; window.toFront(); window.requestFocus() }
                     model.start()

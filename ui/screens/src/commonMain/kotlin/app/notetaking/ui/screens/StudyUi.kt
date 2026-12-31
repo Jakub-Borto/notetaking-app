@@ -52,8 +52,9 @@ fun DeckBox(m: AppModel, n: NodeState, deck: Deck, modifier: Modifier) = CardBox
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp)) {
         Row(Modifier.heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Label(if (quiz) "Quiz" else "Flashcards", Modifier.weight(1f), 17.sp, FontWeight.Bold, maxLines = 1)
+            if (items.isNotEmpty()) StartButton(m, n, deck, items.size)
             if (items.isNotEmpty()) IconButton(Icons.Ellipsis, if (quiz) "More for the quiz" else "More for the flashcards", { m.menu = AppModel.Menu(at, listOf(
-                MenuItem(Icons.List, if (quiz) "Show all questions" else "Show all flashcards") { itemsDialog(m, n, deck) }, MenuItem(Icons.History, "Imports") { importsDialog(m, n) })) }, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, 20.dp)
+                MenuItem(Icons.List, if (quiz) "Show all questions" else "Show all flashcards") { itemsDialog(m, n, deck) }, MenuItem(Icons.History, "Imports") { importsDialog(m, n) }, MenuItem(Icons.RotateCcw, "Reset progress") { resetDialog(m, n, deck) })) }, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, 20.dp)
         }
         Line()
         if (book == null || items.isEmpty()) Label(if (quiz) "Questions show up here after you import them." else "Cards show up here after you import them.", Modifier.padding(vertical = 12.dp), color = Colors.Quiet, lineHeight = 22.sp)
@@ -63,6 +64,14 @@ fun DeckBox(m: AppModel, n: NodeState, deck: Deck, modifier: Modifier) = CardBox
             KnownAndLearned(book.ofLecture(n.id, deck))
         }
     }
+}
+
+/** "Start" does what is due. The arrow next to it always offers both (SES-5). */
+@Composable
+private fun StartButton(m: AppModel, n: NodeState, deck: Deck, all: Int) = Row {
+    var at by remember { mutableStateOf(Rect.Zero) }; val line = androidx.compose.foundation.BorderStroke(1.dp, Colors.Line); val name = if (deck == Deck.Quiz) "quiz" else "flashcards"
+    AppButton("Start", { startLecture(m, n, deck) }, Modifier.testTag("start-${deck.name}"), icon = Icons.Play); Spacer(Modifier.width(4.dp))
+    Pressable({ val due = m.book?.due(n.id, deck)?.size ?: 0; m.menu = AppModel.Menu(at, listOf(MenuItem(Icons.Play, "Due today ($due)") { startLecture(m, n, deck) }, MenuItem(Icons.List, "All ($all)") { startLecture(m, n, deck, true) })) }, Modifier.size(MinTouch).onGloballyPositioned { at = it.boundsInRoot() }, "Choose what the $name start with", background = Colors.Card, border = line) { Icon(Icons.ChevronDown, 18.dp) }
 }
 
 @Composable
@@ -229,7 +238,7 @@ fun ItemView(m: AppModel, n: NodeState, i: ItemState) {
     Quiet(sourceText(m, n, i), maxLines = 3)
 }
 
-private fun plain(d: Double) = if (d == kotlin.math.floor(d) && kotlin.math.abs(d) < 1e15) d.toLong().toString() else d.toString()
+internal fun plain(d: Double) = if (d == kotlin.math.floor(d) && kotlin.math.abs(d) < 1e15) d.toLong().toString() else d.toString()
 
 /** "Slide 34, AI note, page 5" (SRC-3, SRC-5). */
 fun sourceText(m: AppModel, n: NodeState, i: ItemState): String {

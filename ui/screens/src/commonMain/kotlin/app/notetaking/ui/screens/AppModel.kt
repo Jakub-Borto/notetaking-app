@@ -48,6 +48,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     var foldersOpen by mutableStateOf(false)
     var binItems by mutableStateOf<List<BinItem>>(emptyList()); private set
     var ready by mutableStateOf(false); private set
+    /** A quiz or flashcards that are open. */
+    var session by mutableStateOf<SessionModel?>(null)
     /** All numbers of Study. Null until they are calculated for the first time. */
     var book by mutableStateOf<StudyBook?>(null); private set
     /** A sync that the user started is running, and what it does right now. */
@@ -150,7 +152,10 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
 
     /** The user has come back to the app: look for changes to what is on the screen (SYNC-3). */
-    fun cameBack() { if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Tab)?.id) }
+    fun cameBack() { session?.back(); if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Tab)?.id) }
+
+    /** The app is in the background, or another window is used: study time does not go on (GOAL-3). */
+    fun wentAway() { session?.away() }
 
     fun go(p: Place) {
         if (p is Place.Inside) expand(p.id)

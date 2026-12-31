@@ -166,4 +166,10 @@ class StudyStoreTest {
         d.t.now = start + 21 * StudyDay.MS; var best = Long.MAX_VALUE; repeat(5) { val t = System.nanoTime(); val b = d.study.book(); for (s in subjects) { b.today(s); b.ofSubject(s); b.ofSubject(s, b.monday); b.states(s); b.offer(s, 80); for (l in b.queue(s)) { b.ofLecture(l.id); b.today(listOf(l)) } }; best = minOf(best, System.nanoTime() - t) }
         println("Study with 30,000 answers: ${best / 1_000_000} ms"); assertTrue(best < 500_000_000, "${best / 1_000_000} ms")
     }
+
+    @Test fun `GOAL-4 GRADE-12 TEST-6 time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped`() = test { d ->
+        val l = d.lecture(); val s = d.study; val today = s.day(); val four = StudyDay.startMs(today + 1, 60); s.time(l, four - 120_000, four + 60_000); d.t.now = four + 60_000; s.book().let { b -> assertEquals(today + 1, b.today); assertEquals(60_000, b.ms(b.today)); assertEquals(120_000, b.ms(today)) }
+        s.keepDraft("x", "half an ans"); assertEquals("half an ans", s.draft("x")); d.t.reopen(); assertEquals("half an ans", d.study.draft("x")); d.study.keepDraft("x", " "); assertEquals("", d.study.draft("x"))
+        val n = d.study; d.pdfs(l); n.add(d.check(l, "good.zip")); val i = d.items(l)[0]; n.answer(i, Outcome.Right); n.daysAhead = 2; assertEquals(today + 3, n.book().today); n.answer(i, Outcome.Right); assertTrue(n.book().let { b -> b.progress(b.items(l).first { it.id == i.id }).learned })
+    }
 }

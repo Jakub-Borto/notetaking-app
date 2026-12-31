@@ -140,7 +140,7 @@ fun DashedButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier:
 @Composable
 fun TextInput(
     value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "", label: String? = null,
-    singleLine: Boolean = true, minHeight: Dp = 46.dp, onEnter: (() -> Unit)? = null, monospace: Boolean = false,
+    singleLine: Boolean = true, minHeight: Dp = 46.dp, onEnter: (() -> Unit)? = null, monospace: Boolean = false, /** The tablet shows the keyboard for numbers. */ numbers: Boolean = false, enabled: Boolean = true,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -151,7 +151,8 @@ fun TextInput(
             value, onChange,
             Modifier.fillMaxWidth().semantics { contentDescription = label ?: placeholder },
             textStyle = textStyle(lineHeight = 24.sp), singleLine = singleLine, interactionSource = source, cursorBrush = SolidColor(Colors.Highlight),
-            keyboardOptions = if (onEnter != null) KeyboardOptions(imeAction = ImeAction.Done) else KeyboardOptions.Default,
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(keyboardType = if (numbers) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Unspecified, imeAction = if (onEnter != null) ImeAction.Done else ImeAction.Unspecified),
             keyboardActions = KeyboardActions(onDone = { onEnter?.invoke() }),
         ) { field ->
             Box(

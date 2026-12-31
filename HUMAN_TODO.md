@@ -2,6 +2,21 @@
 
 Claude Code keeps this list up to date, adds exact steps when an item becomes relevant, and never waits for it if other work is possible.
 
+## Study: what to try and decide (branch `study`)
+
+Claude Code worked on steps 3 to 6 alone during the night of 2026-12-31. This list says what only the user can check. The test app has its own data: never connect it to OneDrive.
+
+**Decide**
+
+- [ ] Do the first real screens look right (STUDY.md, section 12)?
+- [ ] Does the tablet show "Up to date"? Then no old text notes exist there, and their code can go (MATH-6).
+- [ ] Publish the tablet fix for a damaged database as its own version, or together with Study?
+- [ ] On the upright tablet the name of a lecture disappears from the top bar when there is little room. Fix it in the normal app?
+
+**Try**
+
+(filled below by every step)
+
 ## Done
 
 - [x] Register the app with Microsoft: personal accounts only, public client, `http://localhost`. The user has the client ID and will paste it into the app's settings. Never ask for it in chat and never put it in the repository.

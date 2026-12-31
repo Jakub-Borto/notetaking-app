@@ -158,4 +158,29 @@ class LearningRulesTest {
         w.answer(ids[0], Outcome.Wrong); w.answer(ids[1], Outcome.Right); w.answer(ids[4], Outcome.Right); assertEquals(listOf("topic 0"), w.book.weakTopics("a"), "Topic 1 is known, topic 2 was never asked"); assertEquals(emptyList(), w.book.weakTopics("a", 0)); assertEquals(2, w.book.due("a", Deck.Quiz).size, "One is done, one was wrong once")
         w.now += 1000; w.lecture("a", null, on = false, resets = mapOf(Deck.Quiz to listOf(w.now))); w.now += 1000; assertEquals(3, w.book.due("a", Deck.Quiz).size); assertEquals(Share(1, 6), w.book.ofLecture("a").known, "The cards keep theirs")
     }
+
+    // ---- a session
+
+    @Test fun `SES-1 due items come first, the oldest at the beginning, then new ones by lecture`() {
+        val w = World(at("Fri", "10:00")); w.lecture("a", 1); w.lecture("b", 1); w.items("b", 6); w.items("a", 9); val a = w.items.keys.filter { it.startsWith("a") }
+        for ((i, id) in a.withIndex()) if (i < 6) w.answers += id to PastAnswer(at(if (i < 3) "Tue" else "Mon"), 60, if (i % 3 == 0) Outcome.Wrong else Outcome.Right); val want = listOf(setOf(a[3]), setOf(a[0], a[4], a[5]), setOf(a[1], a[2]), a.drop(6).toSet(), w.items.keys.filter { it.startsWith("b") }.toSet())
+        val orders = (0 until 20).map { w.book.inOrder(w.items.keys, kotlin.random.Random(it)) }; for (o in orders) { var at = 0; for (g in want) { assertEquals(g, o.subList(at, at + g.size).toSet()); at += g.size }; assertEquals(15, at) }; assertTrue(orders.toSet().size > 10, "Shuffled")
+    }
+
+    @Test fun `SES-3 a wrong item goes to the end until it is right, and after three misses it leaves`() {
+        val s = Session(listOf("a", "b", "c")); s.answered(false); assertEquals("b", s.current); s.answered(true); s.answered(true); assertEquals("a", s.current); assertEquals(2, s.done); assertTrue(s.comesAgain); s.answered(false); assertFalse(s.comesAgain); s.answered(false); assertNull(s.current); assertEquals(3, s.done); assertEquals(2, s.atOnce)
+        val t = Session(listOf("a", "b"), mapOf("a" to 2)); s.answered(true); assertFalse(t.comesAgain); t.answered(false); assertEquals("b", t.current); t.remove("b"); assertNull(t.current); assertEquals(2, t.done)
+    }
+
+    @Test fun `SES-2 steps never start in the right order`() { val r = kotlin.random.Random(1); repeat(2000) { val n = r.nextInt(2, 9); val s = Shuffle.wrong(n, r); assertNotEquals((0 until n).toList(), s); assertEquals((0 until n).toSet(), s.toSet()) } }
+
+    @Test fun `GOAL-2 GOAL-3 GOAL-4 the clock stops after a minute without input and at once in the background`() {
+        val all = ArrayList<Triple<String, Long, Long>>(); val c = StudyClock { l, a, b -> all += Triple(l, a, b) }; fun sum(l: String) = all.filter { it.first == l }.sumOf { it.third - it.second }
+        c.input(5); assertFalse(c.isRunning, "Nothing is on the screen"); c.show("a", 1000); c.input(31_000); for (t in 32_000L..200_000L step 1000) c.tick(t); assertEquals(90_000, sum("a"), "30 seconds, and one minute more"); assertFalse(c.isRunning); assertEquals(0, c.open(200_000))
+        c.input(300_000); c.input(330_000); assertEquals(30_000, c.open(330_000)); c.show("b", 340_000); assertEquals(130_000, sum("a")); c.input(345_000); c.away(350_000); assertEquals(10_000, sum("b")); c.input(360_000); c.tick(365_000); assertFalse(c.isRunning); c.back(400_000); c.stop(405_000); assertEquals(15_000, sum("b"))
+        // Long work is saved in pieces, without gaps.
+        all.clear(); c.show("a", 1_000_000); for (t in 1_000_000L..1_600_000L step 5000) c.input(t); c.stop(1_600_000); assertEquals(600_000, sum("a")); assertTrue(all.size in 4..6); assertTrue(all.zipWithNext().all { (x, y) -> x.third == y.second })
+        // The clock of the device was set back.
+        all.clear(); c.show("a", 2_000_000); c.input(1_000_000); c.input(1_010_000); c.stop(1_020_000); assertEquals(20_000, sum("a"))
+    }
 }

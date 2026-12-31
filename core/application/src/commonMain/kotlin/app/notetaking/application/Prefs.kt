@@ -31,6 +31,10 @@ data class DeviceSettings(
     /** The version that ran last on this device. Empty before 0.9.1. */
     val lastVersion: String = "",
     val navigation: Navigation = Navigation(),
+    /** The study day on which "Goal done" was shown. It comes once a day (GOAL-5). */
+    val goalShown: Int = -1,
+    /** "Later" for the next lecture, by subject: quiet until the next study day (QUEUE-6). */
+    val offerLater: Map<Id, Int> = emptyMap(),
 )
 
 class Prefs(private val store: Store) {

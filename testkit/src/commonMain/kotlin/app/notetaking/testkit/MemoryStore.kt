@@ -49,6 +49,7 @@ class MemoryStore(val d: SimDevice) : Store {
             t.items.values.filter { it.exists }.map { i -> val c = i.made!!.value; StudyItem(i.id, i.lecture, i.deck, c.type, c.topic, c.atMs, maxOf(c.atMs, if (i.isBinned) 0 else i.bin?.value?.atMs ?: 0, back[c.import] ?: 0), !i.isBinned && c.import !in gone, c.place) },
             t.answers.values.filter { it.exists }.sortedWith(compareBy({ it.made!!.value.atMs }, { it.id })).groupBy({ it.item }) { PastAnswer(it.made!!.value.atMs, it.made!!.value.zone, it.outcome, it.isDone) },
             t.times.values.map { StudyPiece(it.lecture, it.fromMs, it.toMs, it.zone) }, t.goal()?.value?.minutes ?: StudyGoal.DEFAULT,
+            t.answers.values.filter { it.exists && it.made!!.value.tookMs > 0 && t.items[it.item]?.exists == true }.groupBy { t.items[it.item]!!.made!!.value.type }.mapValues { (_, l) -> l.size to l.sumOf { minOf(it.made!!.value.tookMs, 300_000) } },
         )
     }
     override suspend fun items(lecture: Id) = t.items.values.filter { it.lecture == lecture && it.exists }.sortedWith(compareBy({ it.made!!.value.atMs }, { it.made!!.value.import }, { it.made!!.value.place }))

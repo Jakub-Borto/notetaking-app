@@ -44,6 +44,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); app.scope.launch { app.model()?.let { it.s.quick.inUse(true); it.cameBack() } } }
     /** Leaving the app always saves (TXT-3). The process can be ended by the system at any time after this. */
-    override fun onStop() { super.onStop(); app.scope.launch { app.model()?.let { if (it.saveEverything()) it.s.sync.leaving(); if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) it.s.quick.inUse(false) } } }
+    override fun onStop() { super.onStop(); app.scope.launch { app.model()?.let { it.wentAway(); if (it.saveEverything()) it.s.sync.leaving(); if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) it.s.quick.inUse(false) } } }
     override fun onDestroy() { app.platform.detach(this); super.onDestroy() }
 }

@@ -24,9 +24,15 @@ class CheckedImport(val lecture: Id, val name: String, private val zip: Question
 }
 
 /** Everything that changes something in Study. What the screens show comes from [book]. */
-class Study(private val store: Store, private val files: FileStore, private val nowMs: () -> Long, /** Minutes ahead of UTC at a time. */ private val zone: (Long) -> Int) {
+class Study(private val store: Store, private val files: FileStore, private val clock: () -> Long, /** Minutes ahead of UTC at a time. */ private val zone: (Long) -> Int) {
     private val library get() = store.library.value
     private val mark get() = store.device.take(3)
+    /** Whole days that a test build is ahead of the clock (TEST-6). Always 0 in the real app. */
+    @kotlin.concurrent.Volatile var daysAhead = 0
+    /** Study has its own time, so that trying out the days changes nothing else. */
+    fun nowMs() = clock() + daysAhead * StudyDay.MS
+    fun day() = nowMs().let { StudyDay.of(it, zone(it)) }
+    fun outcomeNow(o: Outcome) = nowMs().let { PastAnswer(it, zone(it), o) }
 
     /** Calculated from the database. Call it on a background thread: it can be a lot. */
     suspend fun book(): StudyBook {
@@ -35,7 +41,7 @@ class Study(private val store: Store, private val files: FileStore, private val 
         for (s in l.subjects) { val queue = l.queue(s.id); (queue + (l.lecturesOf(s.id) - queue.toSet())).mapTo(out) { lecture(it, s.id) } }
         val done = out.mapTo(HashSet()) { it.id }; l.all.values.filter { it.type == NodeType.Lecture && it.id !in done && !l.isBinned(it) }.mapTo(out) { lecture(it, null) }
         val there = out.mapTo(HashSet()) { it.id }
-        return StudyBook(out, data.items.filter { it.lecture in there }, data.answers, data.pieces, data.goal, now, zone(now))
+        return StudyBook(out, data.items.filter { it.lecture in there }, data.answers, data.pieces, data.goal, now, zone(now), data.speeds)
     }
 
     // ---- subjects and prompts
@@ -94,7 +100,16 @@ class Study(private val store: Store, private val files: FileStore, private val 
     suspend fun wait(item: ItemState, answer: Id) { store.commit(listOf(about(item, AnswerUpdate(answer, waits = true)))) }
     private fun about(item: ItemState, c: StudyChange) = Draft(item.lecture, "", item.id, c)
 
-    suspend fun time(lecture: Id, fromMs: Long, toMs: Long) = if (toMs > fromMs) set(newId(), StudyTime(lecture, fromMs, toMs, zone(fromMs))) else Unit
+    /** Time that goes past 4:00 belongs to two days. */
+    suspend fun time(lecture: Id, fromMs: Long, toMs: Long) {
+        val out = ArrayList<Draft>(); var from = fromMs
+        while (from < toMs) { val z = zone(from); val to = minOf(toMs, StudyDay.startMs(StudyDay.of(from, z) + 1, z)); out += nodeDraft(newId(), StudyTime(lecture, from, to, z)); from = to }
+        if (out.isNotEmpty()) store.commit(out)
+    }
+
+    /** What was typed as an open answer and not checked yet. Only on this device (GRADE-12). */
+    suspend fun draft(item: Id): String = store.setting("draft:$item").orEmpty()
+    suspend fun keepDraft(item: Id, text: String) = store.setSetting("draft:$item", text.ifBlank { null })
 
     /** Everything in these decks is new again. The result undoes it. */
     suspend fun reset(lecture: Id, decks: Set<Deck>): List<DeckReset> { val all = decks.map { DeckReset(newId(), it.ordinal, nowMs()) }; store.commit(all.map { nodeDraft(lecture, it) }); return all }

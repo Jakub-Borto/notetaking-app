@@ -91,7 +91,7 @@ interface Store {
 }
 
 /** [answers]: by item, in the order of their time. */
-class StudyData(val items: List<StudyItem>, val answers: Map<Id, List<PastAnswer>>, val pieces: List<StudyPiece>, val goal: Int)
+class StudyData(val items: List<StudyItem>, val answers: Map<Id, List<PastAnswer>>, val pieces: List<StudyPiece>, val goal: Int, /** By type: how many answers, and how long they took together. */ val speeds: Map<Int, Pair<Int, Long>> = emptyMap())
 
 suspend fun Store.commit(drafts: List<Draft>): List<Op> = prepare(drafts).also { if (it.isNotEmpty()) write(it) }
 

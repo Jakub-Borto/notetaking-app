@@ -9,7 +9,7 @@ CREATE INDEX item_lecture ON item(lecture);
 CREATE TABLE item_batch (id TEXT NOT NULL PRIMARY KEY, lecture TEXT NOT NULL, binned INTEGER AS Boolean NOT NULL, binned_at INTEGER NOT NULL, state BLOB NOT NULL);
 CREATE TABLE answer (
   id TEXT NOT NULL PRIMARY KEY, item TEXT NOT NULL, lecture TEXT NOT NULL, at INTEGER NOT NULL, zone INTEGER NOT NULL,
-  outcome INTEGER NOT NULL, done INTEGER AS Boolean NOT NULL, state BLOB NOT NULL
+  outcome INTEGER NOT NULL, done INTEGER AS Boolean NOT NULL, took INTEGER NOT NULL, state BLOB NOT NULL
 );
 CREATE INDEX answer_item ON answer(item);
 CREATE INDEX answer_lecture ON answer(lecture);

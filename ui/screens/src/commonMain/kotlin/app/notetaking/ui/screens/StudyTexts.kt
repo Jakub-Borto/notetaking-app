@@ -1,6 +1,7 @@
 package app.notetaking.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -9,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -24,16 +27,18 @@ import app.notetaking.ui.design.*
 /** Any text of a question: Markdown with formulas and pictures (FILE-3, FILE-4). [small]: pictures in an option (PIC-4). */
 @Composable
 fun StudyText(m: AppModel, item: ItemState, text: String, modifier: Modifier = Modifier, size: TextUnit = 16.sp, weight: FontWeight = FontWeight.Normal, small: Boolean = false) =
-    CompositionLocalProvider(LocalTextPictures provides { name, words -> StudyPicture(m, item.made!!.value.pictures[Pictures.plain(name)], words, if (small) 120.dp else 360.dp) }) { MarkdownView(text, modifier, true, size, weight, 10) }
+    CompositionLocalProvider(LocalTextPictures provides { name, words -> StudyPicture(m, item.made!!.value.pictures[Pictures.plain(name)], words, if (small) 120.dp else 360.dp, !small) }) { MarkdownView(text, modifier, true, size, weight, 10) }
 
 /** On white, because pictures usually have dark lines. Pressing it opens it large. */
 @Composable
-private fun StudyPicture(m: AppModel, file: FileRef?, words: String, highest: Dp) {
+private fun StudyPicture(m: AppModel, file: FileRef?, words: String, highest: Dp, opens: Boolean) {
     // Read again when it arrives from the other device (PIC-3).
     var natural by remember(file) { mutableStateOf<IntSize?>(null) }; val here = file != null && remember(file, m.arrivals) { m.s.files.path(file.hash) } != null
     LaunchedEffect(file, m.arrivals) { val path = file?.let { m.s.files.path(it.hash) }; if (path != null) m.launchReporting("A picture could not be read.", "reading a picture of a question") { natural = m.read { pictureSize(path) } } }
     val size = natural
     if (file == null || !here || size == null) { Column(Modifier.testTag("picture-words")) { Quiet("Picture: $words", maxLines = 6); if (file == null || !here) Quiet("It is still waiting for OneDrive.") }; return }
+    // In an option, a press belongs to the option (PIC-4).
+    if (!opens) return Box(Modifier.testTag("picture").background(Colors.Page, RoundedCornerShape(10.dp)).semantics { contentDescription = words }) { Drawn(m, file, size, highest, Modifier.padding(8.dp)) }
     Pressable({ pictureDialog(m, file, words, size) }, Modifier.testTag("picture"), "Show larger: $words", background = Colors.Page, hover = Colors.Page, round = 10.dp) { Drawn(m, file, size, highest, Modifier.padding(8.dp)) }
 }
 

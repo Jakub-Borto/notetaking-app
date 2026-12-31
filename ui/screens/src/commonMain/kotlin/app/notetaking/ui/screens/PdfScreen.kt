@@ -134,7 +134,7 @@ fun PdfScreen(m: AppModel, id: Id) {
 private const val STEP = 1.25f
 
 @Composable
-private fun PdfPages(m: AppModel, tab: PdfTab, hash: String) {
+internal fun PdfPages(m: AppModel, tab: PdfTab, hash: String) {
     val density = LocalDensity.current.density
     val up = rememberScrollableState { d -> -tab.scroll(0f, -d).y }; val side = rememberScrollableState { d -> -tab.scroll(-d, 0f).x }
     // Pages that only pass by are not drawn. Otherwise the one where the scrolling ends would have to wait for all of them.

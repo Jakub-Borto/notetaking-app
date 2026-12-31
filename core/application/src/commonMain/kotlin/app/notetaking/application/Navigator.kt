@@ -13,6 +13,9 @@ sealed interface Place {
     @Serializable data object Help : Place
     /** A folder or a lecture. */
     @Serializable data class Inside(val id: Id) : Place
+    @Serializable data object Study : Place
+    /** A subject in Study, by its folder. */
+    @Serializable data class Subject(val id: Id) : Place
     /** What opens as a tab. */
     @Serializable sealed interface Tab : Place { val id: Id }
     @Serializable data class Note(override val id: Id) : Tab
@@ -33,6 +36,7 @@ data class Navigation(val place: Place = Place.Home, val tabs: List<Id> = emptyL
     /** Where Back leads: one level up, whatever was open before (NAV-5). */
     fun up(library: Library): Place = when (val p = place) {
         is Place.Inside -> library[p.id]?.let(library::parentOf)?.let { Place.Inside(it.id) } ?: Place.Home
+        is Place.Subject -> Place.Study
         is Place.Tab -> library[p.id]?.let(library::parentOf)?.let { Place.Inside(it.id) } ?: Place.Home
         else -> Place.Home
     }
@@ -52,7 +56,7 @@ data class Navigation(val place: Place = Place.Home, val tabs: List<Id> = emptyL
     fun repair(library: Library): Navigation {
         val tabs = tabs.filter { library[it] != null }
         if (exists(place, library)) return if (tabs.size == this.tabs.size) this else copy(tabs = tabs)
-        val now = place
+        val now = place; if (now is Place.Subject) return copy(place = Place.Study, tabs = tabs)
         if (now is Place.Tab) { val i = this.tabs.indexOf(now.id); val next = tabs.getOrNull(minOf(maxOf(i, 0), tabs.size - 1)); if (next != null) return copy(place = Place.tab(next, library), tabs = tabs) }
         // To the closest folder around it that still exists.
         val id = (now as? Place.Inside)?.id ?: (now as? Place.Tab)?.id
@@ -61,9 +65,9 @@ data class Navigation(val place: Place = Place.Home, val tabs: List<Id> = emptyL
     }
 
     companion object {
-        fun exists(p: Place, library: Library) = when (p) { is Place.Inside -> library[p.id] != null; is Place.Tab -> library[p.id] != null; else -> true }
+        fun exists(p: Place, library: Library) = when (p) { is Place.Inside -> library[p.id] != null; is Place.Tab -> library[p.id] != null; is Place.Subject -> library[p.id]?.isSubject == true; else -> true }
         fun name(p: Place, library: Library): String = when (p) {
-            Place.Home -> "Home"; Place.Bin -> "Bin"; Place.Settings -> "Settings"; Place.Help -> "Help"
+            Place.Home -> "Home"; Place.Bin -> "Bin"; Place.Settings -> "Settings"; Place.Help -> "Help"; Place.Study -> "Study"; is Place.Subject -> library[p.id]?.name ?: "Study"
             is Place.Inside -> library[p.id]?.shortName ?: "Home"; is Place.Tab -> library[p.id]?.shortName ?: "Home"
         }
     }

@@ -2,6 +2,7 @@ package app.notetaking.domain.study
 
 import app.notetaking.domain.model.Deck
 import app.notetaking.domain.model.Id
+import app.notetaking.domain.model.ItemType
 
 /** One question or flashcard, without its content. [since]: when it was last brought back from the bin, or [madeMs]. */
 class StudyItem(val id: Id, val lecture: Id, val deck: Deck, val type: Int, val topic: String, val madeMs: Long, val since: Long = madeMs, val isShown: Boolean = true, val place: Int = 0)
@@ -35,7 +36,7 @@ enum class QueueState { Learning, UpNext, Waiting }
  * Everything the Study screens show, calculated from the list of answers (LEARN-7). It never changes: after every answer
  * there is a new one. [lectures]: those of one subject are in the order of its queue. [answers]: in the order of their time.
  */
-class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, private val answers: Map<Id, List<PastAnswer>>, pieces: List<StudyPiece>, val goal: Int, nowMs: Long, private val zone: Int) {
+class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, private val answers: Map<Id, List<PastAnswer>>, pieces: List<StudyPiece>, val goal: Int, nowMs: Long, private val zone: Int, private val speeds: Map<Int, Pair<Int, Long>> = emptyMap()) {
     val today = StudyDay.of(nowMs, zone); val monday = StudyDay.monday(today)
     private val dayStart = StudyDay.startMs(today, zone)
     private val byId = lectures.associateBy { it.id }
@@ -123,6 +124,15 @@ class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, privat
     /** What is due or new in one lecture, also when it is not in Study (SES-5). */
     fun due(lecture: Id, deck: Deck) = items(lecture).filter { it.deck == deck && (resetOf(it) >= dayStart || before(it, today).isWanted(today)) && !isDone(past(it).filter { a -> a.day >= today && a.atMs > resetOf(it) }) }
 
+    /** First what was due earlier or today, the oldest first, then new items in the order of the queue. Shuffled inside each group (SES-1). */
+    fun inOrder(ids: Collection<Id>, rnd: kotlin.random.Random): List<Id> {
+        val wanted = ids.toSet(); val place = lectures.withIndex().associate { (i, l) -> l.id to i }
+        return shown.values.flatten().filter { it.id in wanted }.shuffled(rnd).map { it to if (resetOf(it) >= dayStart) null else before(it, today).takeIf { p -> !p.isNew } }
+            .sortedWith(compareBy<Pair<StudyItem, Progress?>>({ it.second == null }, { it.second?.due ?: Int.MAX_VALUE }, { if (it.second == null) place[it.first.lecture] ?: 0 else 0 })).map { it.first.id }
+    }
+    /** Wrong answers of today that still count. */
+    fun missesToday(id: Id): Int = shown.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == id } }?.let { i -> past(i).count { it.day >= today && it.atMs > resetOf(i) && it.outcome == Outcome.Wrong } } ?: 0
+
     // ---- known and learned
 
     private fun known(l: List<StudyItem>) = Share(l.count { progress(it).known }, l.size)
@@ -149,6 +159,16 @@ class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, privat
 
     fun ms(day: Int, lectures: Set<Id>? = null): Long = pieces[day].orEmpty().filter { lectures == null || it.lecture in lectures }.sumOf { it.ms }
     fun week(lectures: Set<Id>? = null): List<Long> = (monday..monday + 6).map { ms(it, lectures) }
+    /** About how many minutes these items take: the user's own average, or a usual time until there are 20 answers of a type. At least one minute. */
+    fun minutes(ids: Collection<Id>): Int {
+        val types = shown.values.flatten().associate { it.id to it.type }
+        val ms = ids.sumOf { id -> val t = types[id] ?: return@sumOf 0L; speeds[t]?.takeIf { it.first >= 20 }?.let { it.second / it.first } ?: when (t) { ItemType.SINGLE, ItemType.MULTIPLE -> 45_000L; ItemType.OPEN -> 120_000L; ItemType.CARD -> 15_000L; else -> 60_000L } }
+        return if (ids.isEmpty()) 0 else ((ms + 30_000) / 60_000).toInt().coerceAtLeast(1)
+    }
+
+    /** Where the user answered last, for "Continue" (GOAL-5). Null: nowhere yet. */
+    val lastSubject: Id? by lazy { val at = HashMap<Id, Long>(); for (l in lectures) if (l.subject != null) for (i in items(l.id)) past(i).lastOrNull()?.let { at[l.subject] = maxOf(at[l.subject] ?: 0, it.atMs) }; at.maxByOrNull { it.value }?.key }
+
     fun lecturesOf(subject: Id): Set<Id> = lectures.filter { it.subject == subject }.mapTo(HashSet()) { it.id }
 
     companion object { /** After so many wrong answers on a day an item is left alone until tomorrow (SES-3). */ const val MISSES = 3 }
