@@ -45,6 +45,8 @@ class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, privat
     private val pieces = pieces.groupBy { it.day }
 
     fun lecture(id: Id) = byId[id]
+    /** Does the slow part of everything that the screens ask for, so that they only have to count. Before anybody else uses this. */
+    fun prepare(): StudyBook { for (l in lectures) { members(l); for (i in items(l.id)) { progress(i); before(i, today); before(i, monday) } }; lastSubject; return this }
     fun items(lecture: Id): List<StudyItem> = shown[lecture].orEmpty()
     fun queue(subject: Id) = lectures.filter { it.subject == subject && it.inQueue }
 
@@ -54,7 +56,9 @@ class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, privat
     private fun resetOf(i: StudyItem) = resets(i).lastOrNull() ?: Long.MIN_VALUE
     private fun past(i: StudyItem) = answers[i.id].orEmpty()
     /** As it was when study day [day] began. */
-    private fun before(i: StudyItem, day: Int): Progress { val start = StudyDay.startMs(day, zone); val reset = resets(i).lastOrNull { it < start } ?: Long.MIN_VALUE; return Learning.of(past(i).filter { it.atMs > reset && it.day < day }) }
+    private fun before(i: StudyItem, day: Int): Progress = then.getOrPut(day) { HashMap() }.getOrPut(i.id) { calculateBefore(i, day) }
+    private val then = HashMap<Int, HashMap<Id, Progress>>()
+    private fun calculateBefore(i: StudyItem, day: Int): Progress { val start = StudyDay.startMs(day, zone); val reset = resets(i).lastOrNull { it < start } ?: Long.MIN_VALUE; return Learning.of(past(i).filter { it.atMs > reset && it.day < day }) }
     private val now = HashMap<Id, Progress>()
     fun progress(i: StudyItem): Progress = now.getOrPut(i.id) { val reset = resetOf(i); Learning.of(past(i).filter { it.atMs > reset }) }
     /** The answers that still count, for showing what the next one would do. */

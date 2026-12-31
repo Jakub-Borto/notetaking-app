@@ -165,8 +165,9 @@ class StudyStoreTest {
         for (part in ids.chunked(500)) d.store.commit(part.flatMap { (l, i) -> List(10) { k -> Draft(l, "", i, AnswerAdd(newId(), start + k * StudyDay.MS * 2 + r.nextLong(1000), 60, r.nextInt(1, 5))) } })
         // For scripts/try_big_study.py.
         System.getenv("BIG_DB")?.let { d.store.copyTo(it) }
-        d.t.now = start + 21 * StudyDay.MS; var best = Long.MAX_VALUE; repeat(5) { val t = System.nanoTime(); val b = d.study.book(); for (s in subjects) { b.today(s); b.ofSubject(s); b.ofSubject(s, b.monday); b.states(s); b.offer(s, 80); for (l in b.queue(s)) { b.ofLecture(l.id); b.today(listOf(l)) } }; best = minOf(best, System.nanoTime() - t) }
-        println("Study with 30,000 answers: ${best / 1_000_000} ms"); assertTrue(best < 500_000_000, "${best / 1_000_000} ms")
+        d.t.now = start + 21 * StudyDay.MS; var best = Long.MAX_VALUE; var screen = Long.MAX_VALUE
+        repeat(5) { val t = System.nanoTime(); val b = d.study.book().prepare(); val ready = System.nanoTime(); for (s in subjects) { b.today(s); b.ofSubject(s); b.ofSubject(s, b.monday); b.states(s); b.offer(s, 80); for (l in b.queue(s)) { b.ofLecture(l.id); b.today(listOf(l)) } }; val end = System.nanoTime(); best = minOf(best, end - t); screen = minOf(screen, end - ready) }
+        println("While the screen is drawn: ${screen / 1_000_000} ms, for all lectures at once"); println("Study with 30,000 answers: ${best / 1_000_000} ms"); assertTrue(best < 500_000_000, "${best / 1_000_000} ms")
     }
 
     @Test fun `GOAL-4 GRADE-12 TEST-6 time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped`() = test { d ->
