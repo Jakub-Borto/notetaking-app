@@ -13,6 +13,7 @@ import kotlin.concurrent.thread
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -49,24 +50,26 @@ class KillTest {
         val pool = java.util.concurrent.ForkJoinPool(maxOf(2, Runtime.getRuntime().availableProcessors() / 2))
         try {
             pool.submit { IntStream.range(0, folders.size).parallel().forEach { f ->
-                val rnd = Random(f); var promised = 0L
+                val rnd = Random(f); val promised = java.util.concurrent.atomic.AtomicLong()
                 repeat(perFolder) { round ->
                     val p = ProcessBuilder(javaExe, "-Xmx256m", "-XX:TieredStopAtLevel=1", "-cp", classpath, "app.notetaking.data.storage.Writer", folders[f].path, "${f * 100 + round}").redirectError(ProcessBuilder.Redirect.INHERIT).start()
-                    val reader = thread { p.inputStream.bufferedReader().forEachLine { it.toLongOrNull()?.let { n -> promised = n } } }
-                    val from = promised; val limit = System.nanoTime() + 20_000_000_000
-                    while (promised == from && System.nanoTime() < limit && p.isAlive) Thread.sleep(2)
+                    val reader = thread { p.inputStream.bufferedReader().forEachLine { it.toLongOrNull()?.let(promised::set) } }
+                    val from = promised.get(); val limit = System.nanoTime() + 120_000_000_000
+                    while (promised.get() == from && System.nanoTime() < limit && p.isAlive) Thread.sleep(2)
+                    // Killed before its first save, it would prove nothing. That happened when the computer was very busy.
+                    val saved = promised.get() > from
                     Thread.sleep(rnd.nextLong(0, 150))
                     p.destroyForcibly().waitFor(10, TimeUnit.SECONDS); reader.join()
+                    assertTrue(saved, "The other process saved nothing in two minutes, or ended by itself")
                     TestStoreAt(folders[f]) { t ->
                         assertNull(t.store.findDamage(), "The database must be healthy"); assertNull(t.opened.recovery)
-                        val own = t.store.seen.devices[t.store.device]!!
-                        assertEquals(1, own.count, "No gaps"); assertTrue(own.ends[1] >= promised, "Operation $promised was shown as saved, but only ${own.ends[1]} are there")
+                        val own = assertNotNull(t.store.seen.devices[t.store.device], "Everything is gone, although operation $promised was shown as saved")
+                        assertEquals(1, own.count, "No gaps"); assertTrue(own.ends[1] >= promised.get(), "Operation $promised was shown as saved, but only ${own.ends[1]} are there")
                         assertEquals(own.size, t.store.ownOps(1, 1_000_000).size.toLong())
                     }
                 }
-                assertTrue(promised > 0, "The other process never saved anything")
             } }.get()
-        } finally { pool.shutdown(); folders.forEach { it.deleteRecursively() } }
+        } finally { pool.shutdownNow(); pool.awaitTermination(150, TimeUnit.SECONDS); folders.forEach { it.deleteRecursively() } }
     }
 
     private fun TestStoreAt(folder: File, check: suspend (TestStore) -> Unit) { val t = TestStore(folder); try { runBlocking { check(t) } } finally { t.store.close(); t.writing.close(); t.reading.close() } }
