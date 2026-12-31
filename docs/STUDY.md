@@ -114,7 +114,7 @@ All decided by the user on 2026-12-30. Numbers 1 to 12 are from the planning cha
 | D5 | Split PDFs | The app translates the pages back | FILE-6 |
 | D6 | Back goes one level up | A quiz is a large window. Closing it with X shows the screen below | PLACE-3 |
 | D7 | Order of the two boxes | Quiz, then Flashcards | |
-| D8 | Home starts with Recent | The Study card is above it, only when a lecture is in Study | |
+| D8 | Home starts with Recent | The Study card is above it, always (changed 2026-12-31) | TODAY-4 |
 | D9 | Formulas | See 13 | MATH |
 | D10 | Text AI notes | No longer needed: text AI notes are removed, see 13 | MATH-6 |
 | D11 | Large error window | A broken question file uses the import window | IMP-4 |
@@ -132,6 +132,8 @@ All decided by the user on 2026-12-30. Numbers 1 to 12 are from the planning cha
 | 23 | "No source found" | Only without any source | IMP-2 |
 | 24 | Today's percentage | Never goes down | TODAY-3 |
 | 25 | A wrong answer later on the same day | Always counts | LEARN-1 |
+| 26 | Importing (2026-12-31, after trying 2.0.0) | Quiz and flashcards are imported on their own, from two files. One prompt makes both | IMP-1, MAKE-6 |
+| 27 | Where Study is (2026-12-31) | Its card is always on Home, also when it is empty | TODAY-4 |
 
 ---
 
@@ -181,7 +183,7 @@ All items have the same weight. There is nothing like "important" or "extra".
 
 **PLACE-3** A quiz or a deck fills the whole window, without the sidebar. An X at the top left closes it.
 
-**PLACE-4** Study is reached from its card on Home. It gets no entry in the sidebar.
+**PLACE-4** Study is reached from its card on Home, which is always there. It gets no entry in the sidebar.
 
 **PLACE-5** A subject shows a small book icon everywhere its folder appears: at the end of its row in the sidebar, in the sidebar that slides in over a note, on folder cards, left of the "..." menu. It must fit next to the speech bubble for prompts.
 
@@ -193,10 +195,12 @@ All items have the same weight. There is nothing like "important" or "extra".
 
 | Lecture | Text | Buttons |
 | --- | --- | --- |
-| No questions, not in Study | "No questions yet. Get the files, paste the prompt in the chat, then import the result." | Import questions, Add to Study |
-| Has questions, not in Study | "20 items. Not in Study." | Add to Study, More questions, Import questions |
-| In Study | "2nd in the Calculus queue. 95% known, 40% learned" | Open queue, More questions, Import questions |
-| Finished | "Learned. 100% known, 100% learned" | More questions, Import questions |
+| No questions, not in Study | "No questions yet. Press “Get files for AI”, paste the prompt in the chat, then import both files below." | Add to Study |
+| Has questions, not in Study | "20 items. Not in Study." | Add to Study, More questions |
+| In Study | "2nd in the Calculus queue. 95% known, 40% learned" | Open queue, More questions |
+| Finished | "Learned. 100% known, 100% learned" | More questions |
+
+The boxes "Quiz" and "Flashcards" each have their own "Import" (IMP-1). *(Changed by the user 2026-12-31.)*
 
 There is no separate "Get files for quiz". The blue "Get files for AI" does it, also in the queue. *(Decided 2026-12-30.)*
 
@@ -268,8 +272,11 @@ Files:
 {slides-1b = "Slides week 3, part 2.pdf", pages 1 to 18}
 {ai-note-1 = "Summary with exercises.pdf", pages 1 to 6}
 
-Give me one zip file. It contains questions.json and a folder img with the
-pictures as PNG. Follow this format exactly:
+Give me two zip files, one that ends with "Quiz.zip" and one that ends with
+"Flashcards.zip". The first has all questions, the second has only the items of
+the type card. If I want only one of the two, make only that one.
+Each zip contains its own questions.json and a folder img with the pictures
+that its own items name, as PNG. Follow this format exactly:
 {format description with one example of every type, from section 7}
 ```
 
@@ -285,7 +292,7 @@ I often get these topics wrong, so make more about them: {topics}
 
 `{topics}` holds the topics with the lowest known percentage, at most five. Leave the line out if there are none.
 
-**MAKE-8** After the files are ready, the list of next steps says: paste the prompt into Claude, add the files, download the zip, press "Import questions".
+**MAKE-8** After the files are ready, the list of next steps says: paste the prompt into Claude, add the files, download both files, press "Import" under "Quiz" and under "Flashcards". *(Changed by the user 2026-12-31.)*
 
 ---
 
@@ -390,7 +397,7 @@ So Claude decides whether a picture belongs to the question, to one option or to
 
 ### Import
 
-**IMP-1** "Import questions" opens the file dialog. On the laptop, dropping the zip on the lecture does the same.
+**IMP-1** "Import" in the box "Quiz" adds only questions, and "Import" in the box "Flashcards" adds only flashcards. If a file has both, the window says what is left out and where to import it. If it has nothing of the kind, a window says so. On the laptop, a zip can also be dropped on the lecture: then each kind goes into its box, as an import of its own. *(Changed by the user 2026-12-31.)*
 
 **IMP-2** The app checks everything first and changes nothing until the user confirms. A window shows:
 
@@ -403,7 +410,7 @@ So Claude decides whether a picture belongs to the question, to one option or to
 
 **IMP-4** If the file is broken, nothing is imported. The window says "This file can't be imported. Nothing was changed." and lists every problem with the item's number and ID. "Copy error for Claude" copies the list with this first line: "The question file has these problems. Please fix them and give me the whole zip again." `testdata/study/broken.zip` must give exactly the three problems in `expected-import-errors.json`.
 
-**IMP-5** An import is one undo step. After it, a message says "22 items added" with "Undo". Later, "..." on the quiz or deck shows "Imports" with date, number of items and "Remove this import".
+**IMP-5** An import is one undo step. After it, a message says "12 questions added" or "10 flashcards added" with "Undo". Later, "..." on the quiz or deck shows its own "Imports" with date, number of items and "Remove this import".
 
 **DEL-1** "Delete question" is in the "..." menu of a question, after answering and in the list of DEL-2. It shows "Question deleted" with "Undo" and goes to the bin for 30 days. Undone and removed imports go there too, as one entry. Its pictures go with it (PIC-9). Restoring brings back the pictures, the old answers and the progress. A deleted question does not count anywhere, and "More questions" tells Claude not to make it again.
 
@@ -511,7 +518,7 @@ for each answer after the last reset, in time order:
 
 This is the same for everything that is added during the day: imports, items that were reset, and items or lectures that come back from the bin or into the queue. What was done stays done, also when the item is deleted, reset, answered wrong later, or gets a lower score. *(Decided 2026-12-30.)*
 
-**TODAY-4** The Study card on Home says how many quizzes and decks still have something today: "3 quizzes and 2 flashcard decks for today". Count one per subject and kind. When nothing is left: "All done for today".
+**TODAY-4** The Study card is always on Home. While no lecture is in Study, it says "Nothing is in Study yet" and how to add the first lecture. *(Changed by the user 2026-12-31.)* Then it says how many quizzes and decks still have something today: "3 quizzes and 2 flashcard decks for today". Count one per subject and kind. When nothing is left: "All done for today".
 
 ### Goal
 
@@ -842,11 +849,11 @@ When to make updates for the tablet and the laptop is your decision.
 | Lecture 2: Subtraction | such as 9 - 5, never below zero |
 | Lecture 3: Multiplication | such as 2 x 3 |
 
-**TEST-2** Each lecture gets a small slides PDF (about 5 pages), a small AI note PDF (about 2 pages) and a question zip in the real format, with about 10 questions and 5 flashcards. All question types appear in every lecture, also one open question such as "Why is 3 + 4 the same as 4 + 3?", one question with a drawing, one with a table as a picture, one answer with a picture, and one formula.
+**TEST-2** Each lecture gets a small slides PDF (about 5 pages), a small AI note PDF (about 2 pages) and two zips in the real format, one with about 10 questions and one with 5 flashcards. All question types appear in every lecture, also one open question such as "Why is 3 + 4 the same as 4 + 3?", one question with a drawing, one with a table as a picture, one answer with a picture, and one formula.
 
 **TEST-3** Every source link points to a page that really shows the answer, so that "Show slide" can be checked. A program checks all results, because a wrong answer in a test subject is confusing.
 
-**TEST-4** Also make a second question zip for Lecture 1, to test "More questions" and that old progress stays.
+**TEST-4** Also make a second zip of each kind for Lecture 1, to test "More questions" and that old progress stays.
 
 **TEST-5** Have the files ready in step 2, in `testdata/study/test-subject/`. Tell the user step by step how to add them. The user makes the folder and imports the files by hand, because that tests the real way. The test subject is never part of the finished app, and it can be deleted like any other folder.
 

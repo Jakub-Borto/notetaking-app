@@ -220,7 +220,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | QS-4 Everything else goes through OneDrive only: new notes, folders, lectures, PDFs, … | QuickSyncTest: what was written before connecting is compared, and other things wait for OneDrive |
 | QS-5 Finished strokes and edits are sent as they happen. They arrive in under one second. … | QuickSyncTest: finished strokes, pictures and pages arrive in under a second |
 | QS-6 If a slide's PDF is missing on the other device, its page says "Slide 12, waiting for … | RequirementsTest: a slide whose PDF is not here yet says so and still shows the ink |
-| QS-7 Devices are paired once: the laptop shows a QR code and the tablet scans it. All … | QuickSyncTest: pairing with the picture of the code, and removing a device<br>QuickSyncTest: nobody else can read, change or repeat anything<br>QuickSyncUiTest: the laptop shows a code that stays the same, and says when it is paired<br>QuickSyncUiTest: the tablet reads the code from a photo or takes a typed one |
+| QS-7 Devices are paired once: the laptop shows a QR code and the tablet scans it. All … | QuickSyncTest: every code can be read from its picture, also turned, small or large<br>QuickSyncTest: pairing with the picture of the code, and removing a device<br>QuickSyncTest: nobody else can read, change or repeat anything<br>QuickSyncUiTest: the laptop shows a code that stays the same, and says when it is paired<br>QuickSyncUiTest: the tablet reads the code from a photo or takes a typed one |
 | QS-8 If the devices cannot reach each other, the app says so quietly and OneDrive takes … | QuickSyncTest: lost connections and restarts lose nothing, and being unreachable is said quietly<br>QuickSyncUiTest: the switch in a note works for the whole app and problems are said quietly<br>By hand: University Wi-Fi: HUMAN_TODO.md |
 | QS-9 Do not build an internet relay. | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
 
@@ -273,7 +273,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | Requirement | Tests |
 | --- | --- |
 | PERF-1 The pen is measured on a page with 5,000 strokes while a sync and a PDF export run. | By hand: Measured with `scripts/measure_tablet.py`, see docs/performance.md. The real tablet: HUMAN_TODO.md |
-| PERF-2 Only the current page, the one above and the one below are kept in RAM at full … | RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview<br>StudyRulesTest: writing in a note does not calculate Study again, and a new day does |
+| PERF-2 Only the current page, the one above and the one below are kept in RAM at full … | RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview<br>StudyPageTest: the numbers shown are always those of the last change<br>StudyRulesTest: writing in a note does not calculate Study again, and a new day does |
 | PERF-3 Pages are drawn in tiles. Large pages keep only the visible tiles and a ring around … | EditLogicTest: the table of squares finds the same as looking at everything |
 | PERF-4 Every page has a small preview stored on the device. A page or tile that is not ready … | ProgressUiTest: the small picture of a page has its images in it, also when one arrives later<br>RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview<br>SpeedUiTest: a note with 100 pages opens at once, and a page gets sharp quickly |
 | PERF-5 Level of detail: when zoomed out or scrolling fast, strokes and images are simplified … | BoardTest: the board looks the same far from the middle, and the grid gets wider from far away<br>RequirementsTest: drawing detail simplifies only while something moves |
@@ -288,7 +288,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | PLACE-1 There are two ways in. From the lecture: all its questions and cards, at any time. … | StudyPageTest: the card on Home, the Study page and its numbers |
 | PLACE-2 Study uses the normal frame with sidebar and top bar. The path is Study > Calculus, … | StudyPageTest: the card on Home, the Study page and its numbers<br>StudyPageTest: an empty Study explains how to start, and Back goes one level up |
 | PLACE-3 A quiz or a deck fills the whole window, without the sidebar. An X at the top left … | StudySessionTest: a whole quiz with every type of question |
-| PLACE-4 Study is reached from its card on Home. It gets no entry in the sidebar. | StudyPageTest: the card on Home, the Study page and its numbers |
+| PLACE-4 Study is reached from its card on Home, which is always there. It gets no entry in the … | StudyPageTest: the card on Home, the Study page and its numbers |
 | PLACE-5 A subject shows a small book icon everywhere its folder appears: at the end of its row … | StudyPageTest: a folder becomes a subject and shows it everywhere |
 
 ## MAKE
@@ -362,11 +362,11 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| IMP-1 "Import questions" opens the file dialog. On the laptop, dropping the zip on the … | StudyStoreTest: an import adds questions with their pictures and changes nothing else<br>StudyImportTest: questions are checked, added and taken back |
+| IMP-1 "Import" in the box "Quiz" adds only questions, and "Import" in the box "Flashcards" … | StudyStoreTest: an import adds questions with their pictures and changes nothing else<br>StudyImportTest: questions are checked, added and taken back<br>StudyImportTest: each box takes only its own kind, also from a file that has both |
 | IMP-2 The app checks everything first and changes nothing until the user confirms. A window … | StudyStoreTest: pages lead to the PDFs that were sent, and what is unclear is asked<br>StudyImportTest: questions are checked, added and taken back<br>StudyImportTest: with several PDFs the user says which one is meant, and missing pages are listed |
 | IMP-3 Similar questions are not looked for. All questions of a file are added, and the user … | StudyRulesTest: the same file twice gives new items and mixes nothing up |
 | IMP-4 If the file is broken, nothing is imported. The window says "This file can't be … | QuestionFileTest: the broken file gives exactly the three problems<br>QuestionFileTest: every kind of mistake is named with its item<br>StudyImportTest: a broken file changes nothing and says exactly what is wrong |
-| IMP-5 An import is one undo step. After it, a message says "22 items added" with "Undo". … | StudyImportTest: questions are checked, added and taken back |
+| IMP-5 An import is one undo step. After it, a message says "12 questions added" or "10 … | StudyImportTest: questions are checked, added and taken back<br>StudyImportTest: each box takes only its own kind, also from a file that has both<br>StudyImportTest: an import of both kinds from version 2_0_0 says so in both boxes |
 
 ## DEL
 
@@ -412,13 +412,13 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | TODAY-1 A subject's list for today holds everything due today or earlier, and all new items of … | LearningRulesTest: the example with 25 items<br>LearningRulesTest: without a started lecture the first one with questions counts<br>StudyStoreTest: the first answer starts a lecture, and a grade counts from the time of its answer |
 | TODAY-2 An item is done for today when it was right today, also on a second try, when a card … | LearningRulesTest: three misses finish an item for today |
 | TODAY-3 Today's percentage is done items divided by the list. It never goes down during the … | LearningRulesTest: what comes later on the same day is extra, and the rest joins the next day<br>LearningRulesTest: today's percentage never goes down, whatever the user does |
-| TODAY-4 The Study card on Home says how many quizzes and decks still have something today: "3 … | StudyPageTest: the card on Home, the Study page and its numbers |
+| TODAY-4 The Study card is always on Home. While no lecture is in Study, it says "Nothing is in … | StudyPageTest: the card on Home, the Study page and its numbers |
 
 ## GOAL
 
 | Requirement | Tests |
 | --- | --- |
-| GOAL-1 The goal is minutes per day for all subjects together. It starts at 30 and changes in … | StudyPageTest: the goal and the limits are changed in Study and in Settings |
+| GOAL-1 The goal is minutes per day for all subjects together. It starts at 30 and changes in … | StudyPageTest: the goal and the limits are changed in Study and in Settings<br>StudyPageTest: the numbers shown are always those of the last change |
 | GOAL-2 Time counts only inside a quiz or a deck, also while looking at a slide from there. … | LearningRulesTest: the clock stops after a minute without input and at once in the background<br>StudySessionTest: time counts only in a quiz and is saved for the lecture |
 | GOAL-3 After one minute without touch, pen, mouse or key, the clock stops until the next … | LearningRulesTest: the clock stops after a minute without input and at once in the background<br>StudySessionTest: time counts only in a quiz and is saved for the lecture |
 | GOAL-4 Time can be split over the day and over both devices. More than the goal is shown as … | LearningRulesTest: the clock stops after a minute without input and at once in the background<br>StudyStoreTest: time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped |
@@ -522,6 +522,6 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | TEST-1 Make a subject that is so easy that the user can test the module without thinking. The … | TestSubject: every answer of the test subject is right and on the page that is linked |
 | TEST-2 Each lecture gets a small slides PDF (about 5 pages), a small AI note PDF (about 2 … | TestSubject: every answer of the test subject is right and on the page that is linked |
 | TEST-3 Every source link points to a page that really shows the answer, so that "Show slide" … | TestSubject: every answer of the test subject is right and on the page that is linked |
-| TEST-4 Also make a second question zip for Lecture 1, to test "More questions" and that old … | TestSubject: every answer of the test subject is right and on the page that is linked |
+| TEST-4 Also make a second zip of each kind for Lecture 1, to test "More questions" and that … | TestSubject: every answer of the test subject is right and on the page that is linked |
 | TEST-5 Have the files ready in step 2, in testdata/study/test-subject/. Tell the user step by … | GradingUiTest: the key is in no database, backup, export, error report or clipboard<br>By hand: The files are in testdata/study/test-subject: HUMAN_TODO.md |
 | TEST-6 Waiting for days makes testing slow. Give the user a way to try the learning rules … | StudyStoreTest: time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped |

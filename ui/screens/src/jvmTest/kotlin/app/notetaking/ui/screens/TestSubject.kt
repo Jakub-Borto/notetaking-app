@@ -137,9 +137,13 @@ class TestSubject {
         for ((n, i) in q.second) put("img/$n.png", png(i))
     }
 
+    /** One file for each box, with its own pictures only (IMP-1). */
+    private fun both(l: Lecture, quiz: String, cards: String, q: Pair<List<JsonObject>, Map<String, BufferedImage>>) { val (c, o) = q.first.partition { it["type"] == JsonPrimitive("card") }
+        for ((name, items) in listOf(quiz to o, cards to c)) zip(File(home, "${l.file} - $name.zip"), l, items to q.second.filterKeys { "(img/$it.png)" in items.toString() }) }
+
     private fun write() { home.mkdirs(); for (l in lectures) {
-        File(home, "${l.file} - Slides.pdf").writeBytes(pdf(slides(l), true, dots(l.facts[0]))); File(home, "${l.file} - AI note.pdf").writeBytes(pdf(aiNote(l), false, null)); zip(File(home, "${l.file} - Questions.zip"), l, questions(l))
-        if (l.nr == 1) zip(File(home, "${l.file} - More questions.zip"), l, more(l))
+        File(home, "${l.file} - Slides.pdf").writeBytes(pdf(slides(l), true, dots(l.facts[0]))); File(home, "${l.file} - AI note.pdf").writeBytes(pdf(aiNote(l), false, null)); both(l, "Quiz", "Flashcards", questions(l))
+        if (l.nr == 1) both(l, "More quiz", "More flashcards", more(l))
     } }
 
     // ---- the check, only from what is in the files
@@ -149,12 +153,13 @@ class TestSubject {
 
     @Test fun `TEST-1 TEST-2 TEST-3 TEST-4 every answer of the test subject is right and on the page that is linked`() {
         if (System.getenv("WRITE_SUBJECT") != null) write()
-        val tmp = java.nio.file.Files.createTempDirectory("subject").toFile(); val zips = home.listFiles()!!.filter { it.name.endsWith(".zip") }.sorted(); assertEquals(4, zips.size)
+        val tmp = java.nio.file.Files.createTempDirectory("subject").toFile(); val zips = home.listFiles()!!.filter { it.name.endsWith(".zip") }.sorted(); assertEquals(8, zips.size)
         try { for (z in zips) {
             val stem = z.name.substringBefore(" - "); val f = runBlocking { QuestionReader.read(app.notetaking.data.files.ZipReader(tmp, Dispatchers.IO).open(z.path)) }; assertEquals(emptyList(), f.problems, z.name)
             val pages = mapOf("slides-1" to "$stem - Slides.pdf", "ai-note-1" to "$stem - AI note.pdf").mapValues { (_, n) -> Loader.loadPDF(File(home, n)).use { d -> (1..d.numberOfPages).map { p -> PDFTextStripper().apply { startPage = p; endPage = p }.getText(d).replace(Regex("\\s+"), " ") } } }; assertEquals(5, pages.getValue("slides-1").size); assertEquals(2, pages.getValue("ai-note-1").size)
             for (p in pages.values.flatten()) for (m in EQUATION.findAll(p)) assertEquals(value(m.groupValues[1]), m.groupValues[2].toInt(), "${z.name}: ${m.value}")
-            if ("More" !in z.name) { assertEquals((1..7).toSet(), f.items.map { it.type }.toSet(), "Every type"); assertEquals(5, f.items.count { it.type == ItemType.CARD }); assertTrue(f.items.any { i -> i.content.options.any { "![" in it } } && f.items.any { "![" in it.content.explanation } && f.items.any { "$$" in it.content.question }) }
+            val cards = "lashcards" in z.name; assertTrue(f.items.isNotEmpty() && f.items.all { (it.type == ItemType.CARD) == cards }, z.name)
+            if ("More" !in z.name && cards) assertEquals(5, f.items.size) else if ("More" !in z.name) { assertEquals((1..6).toSet(), f.items.map { it.type }.toSet(), "Every type"); assertTrue(f.items.any { i -> i.content.options.any { "![" in it } } && f.items.any { "![" in it.content.explanation } && f.items.any { "$$" in it.content.question }) }
             for (i in f.items) {
                 val c = i.content; val at = "${z.name}, ${i.label}"; val asked = calc(c.question)
                 /** What must be on the linked pages, so that "Show slide" helps. */

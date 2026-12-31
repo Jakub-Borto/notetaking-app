@@ -37,25 +37,26 @@ fun StudyBar(m: AppModel, n: NodeState) {
         FlowRow(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).widthIn(min = 220.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Icon(Icons.BookOpen, 24.dp, Colors.Text)
-                Column { Label("Study", weight = FontWeight.Bold); Quiet(if (inQueue) "${nth(b!!.queue(subject!!.id).indexOfFirst { it.id == n.id } + 1)} in the ${subject.name} queue. ${if (count == 0) "No questions yet" else numbers}" else if (count == 0) "No questions yet. Get the files, paste the prompt in the chat, then import the result." else if (l?.isFinished == true) "Learned. $numbers" else "${plural(count, "item")}. Not in Study.", maxLines = 3) }
+                Column { Label("Study", weight = FontWeight.Bold); Quiet(if (inQueue) "${nth(b!!.queue(subject!!.id).indexOfFirst { it.id == n.id } + 1)} in the ${subject.name} queue. ${if (count == 0) "No questions yet" else numbers}" else if (count == 0) "No questions yet. Press “Get files for AI”, paste the prompt in the chat, then import both files below." else if (l?.isFinished == true) "Learned. $numbers" else "${plural(count, "item")}. Not in Study.", maxLines = 3) }
             }
             if (count > 0) AppButton("More questions", { aiFilesDialog(m, n, PromptUse.More) }, icon = Icons.Sparkles)
-            AppButton("Import questions", { importQuestions(m, n) }, icon = Icons.Upload)
             if (inQueue) AppButton("Open queue", { m.go(app.notetaking.application.Place.Subject(subject!!.id)) }) else if (l?.isFinished != true) AppButton("Add to Study", { addToStudy(m, n) }, icon = Icons.Plus)
         }
     }
 }
 
-/** The quiz or the flashcards of a lecture with their numbers. */
+/** The quiz or the flashcards of a lecture with their numbers, and their own import (IMP-1). [wide]: there is room for the word on its button. */
 @Composable
-fun DeckBox(m: AppModel, n: NodeState, deck: Deck, modifier: Modifier) = CardBox(modifier.testTag("deck-${deck.name}")) {
+fun DeckBox(m: AppModel, n: NodeState, deck: Deck, wide: Boolean, modifier: Modifier) = CardBox(modifier.testTag("deck-${deck.name}")) {
     val book = m.book; val items = book?.items(n.id).orEmpty().filter { it.deck == deck }; var at by remember { mutableStateOf(Rect.Zero) }; val quiz = deck == Deck.Quiz
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp)) {
         Row(Modifier.heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Label(if (quiz) "Quiz" else "Flashcards", Modifier.weight(1f), 17.sp, FontWeight.Bold, maxLines = 1)
+            if (wide || items.isEmpty()) AppButton("Import", { importQuestions(m, n, deck) }, Modifier.testTag("import-${deck.name}"), icon = Icons.Upload)
+            else IconButton(Icons.Upload, if (quiz) "Import questions" else "Import flashcards", { importQuestions(m, n, deck) }, Modifier.testTag("import-${deck.name}"))
             if (items.isNotEmpty()) StartButton(m, n, deck, items.size)
             if (items.isNotEmpty()) IconButton(Icons.Ellipsis, if (quiz) "More for the quiz" else "More for the flashcards", { m.menu = AppModel.Menu(at, listOf(
-                MenuItem(Icons.List, if (quiz) "Show all questions" else "Show all flashcards") { itemsDialog(m, n, deck) }, MenuItem(Icons.History, "Imports") { importsDialog(m, n) }, MenuItem(Icons.RotateCcw, "Reset progress") { resetDialog(m, n, deck) })) }, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, 20.dp)
+                MenuItem(Icons.List, if (quiz) "Show all questions" else "Show all flashcards") { itemsDialog(m, n, deck) }, MenuItem(Icons.History, "Imports") { importsDialog(m, n, deck) }, MenuItem(Icons.RotateCcw, "Reset progress") { resetDialog(m, n, deck) })) }, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, 20.dp)
         }
         Line()
         if (book == null || items.isEmpty()) Label(if (quiz) "Questions show up here after you import them." else "Cards show up here after you import them.", Modifier.padding(vertical = 12.dp), color = Colors.Quiet, lineHeight = 22.sp)
@@ -97,17 +98,29 @@ private fun ItemState.typeName() = made!!.value.let { typeName(it.type, it.conte
 
 // ---- importing (IMP-1 to IMP-6)
 
-fun importQuestions(m: AppModel, n: NodeState) = m.run("The questions could not be imported.", "choosing a question file") { m.choose(Pick.Questions).firstOrNull()?.let { readQuestions(m, n, it) } }
+fun importQuestions(m: AppModel, n: NodeState, deck: Deck) = m.run("The questions could not be imported.", "choosing a question file") { m.choose(Pick.Questions).firstOrNull()?.let { readQuestions(m, n, it, deck) } }
 
-fun readQuestions(m: AppModel, n: NodeState, file: PickedFile) = m.run("The questions could not be read.", "reading a question file") {
+/** [deck]: the box whose "Import" was pressed. Null: the file was dropped on the lecture, and each kind goes into its box. */
+fun readQuestions(m: AppModel, n: NodeState, file: PickedFile, deck: Deck?) = m.run("The questions could not be read.", "reading a question file") {
     val zip = m.toasts.during("Reading “${file.name}”…", 300) { m.s.unpacker.open(file.path) }
     // Whether formulas can be drawn is only known when their letters are there.
-    m.toasts.during("Checking the questions…", 500) { Formulas.prepare() }; importDialog(m, n, file.name, zip, emptyMap())
+    m.toasts.during("Checking the questions…", 500) { Formulas.prepare() }; importDialog(m, n, file.name, zip, emptyMap(), deck)
 }
 
-private fun importDialog(m: AppModel, n: NodeState, name: String, zip: QuestionZip, chosen: Map<String, Id>) {
-    val c = m.s.study.check(n.id, name, zip, chosen)
-    if (c.problems.isNotEmpty()) brokenDialog(m, c.problems) else if (c.unclear.isNotEmpty()) whichPdfDialog(m, c) { importDialog(m, n, name, zip, chosen + it) } else readyDialog(m, n, c)
+private fun importDialog(m: AppModel, n: NodeState, name: String, zip: QuestionZip, chosen: Map<String, Id>, deck: Deck?) {
+    val c = m.s.study.check(n.id, name, zip, chosen).let { if (deck == null) it else it.only(deck) }
+    if (c.problems.isNotEmpty()) brokenDialog(m, c.problems) else if (deck != null && c.file.items.isEmpty()) otherKindDialog(m, c, deck) else if (c.unclear.isNotEmpty()) whichPdfDialog(m, c) { importDialog(m, n, name, zip, chosen + it, deck) } else readyDialog(m, n, c)
+}
+
+private fun things(deck: Deck?, n: Int) = plural(n, when (deck) { Deck.Quiz -> "question"; Deck.Cards -> "flashcard"; null -> "item" })
+private fun Deck.box() = if (this == Deck.Quiz) "Quiz" else "Flashcards"
+private fun Deck.other() = if (this == Deck.Quiz) Deck.Cards else Deck.Quiz
+
+/** The file of the other box was chosen (IMP-1). */
+private fun otherKindDialog(m: AppModel, c: CheckedImport, deck: Deck): Unit = m.show { close ->
+    AppDialog(if (deck == Deck.Quiz) "There are no questions in this file" else "There are no flashcards in this file", close, buttons = { AppButton("OK", close, kind = ButtonKind.Primary) }) {
+        Quiet(c.name); Label("It has ${things(deck.other(), c.leftOut)}. Press “Import” in the box “${deck.other().box()}” to add ${if (c.leftOut == 1) "it" else "them"}.", lineHeight = 24.sp)
+    }
 }
 
 private const val FIX = "The question file has these problems. Please fix them and give me the whole zip again."
@@ -144,24 +157,25 @@ private fun summary(c: CheckedImport): String {
 private fun texts(c: ItemContent) = listOf(c.question, c.explanation, c.answer) + c.options + c.steps + c.pairs.flatMap { listOf(it.term, it.meaning) }
 
 private fun readyDialog(m: AppModel, n: NodeState, c: CheckedImport): Unit = m.show { close ->
-    val count = c.file.items.size; var busy by remember { mutableStateOf(false) }
+    val count = c.file.items.size; val decks = c.file.items.map { Deck.of(it.type) }.distinct(); val deck = decks.singleOrNull(); val what = things(deck, count); var busy by remember { mutableStateOf(false) }
     // Formulas that cannot be drawn are shown as they are written, so they do not stop the import (MATH-3).
     val formulas = remember { c.file.items.flatMap { i -> texts(i.content).flatMap(Markdown::formulas).distinct().mapNotNull { f -> Formulas.problem(f)?.let { "${i.label}: $f\n  $it" } } } }
     fun add() { busy = true; m.run("The questions could not be imported.", "importing questions") {
         try {
-            val finished = m.library[n.id]?.queueSet?.value?.let { !it.on && it.learned } == true; val id = m.toasts.during("Adding ${plural(count, "item")}…", 400) { m.s.study.add(c) }; close()
-            m.toasts.show("${plural(count, "item")} added", "Undo") { undoImport(m, id) }
+            val finished = m.library[n.id]?.queueSet?.value?.let { !it.on && it.learned } == true; val ids = m.toasts.during("Adding $what…", 400) { m.s.study.addAll(c.parts()) }; close()
+            m.toasts.show("$what added", "Undo") { undoImport(m, ids) }
             if (finished) studyNewDialog(m, n)
         } finally { busy = false }
     } }
-    AppDialog("Import questions", close, 640.dp, buttons = { AppButton("Cancel", close); AppButton("Add ${plural(count, "item")}", ::add, icon = Icons.Plus, kind = ButtonKind.Primary, enabled = !busy) }) {
+    AppDialog(if (deck == Deck.Cards) "Import flashcards" else "Import questions", close, 640.dp, buttons = { AppButton("Cancel", close); AppButton("Add $what", ::add, icon = Icons.Plus, kind = ButtonKind.Primary, enabled = !busy) }) {
         Quiet(c.name)
         Column {
-            Found(Icons.Check, if (count == 1) "1 item is ready" else "$count items are ready", summary(c), null)
+            Found(Icons.Check, "$what ${if (count == 1) "is" else "are"} ready", summary(c), null)
             Lacking(c.withoutSlide, "page in the slides"); Lacking(c.withoutAiNote, "page in the AI note")
             if (formulas.isNotEmpty()) Found(Icons.TriangleAlert, "${plural(formulas.size, "formula")} can’t be drawn", "They will be shown as LaTeX text.") { Exact(formulas.joinToString("\n")); AppButton("Copy for Claude", { m.s.platform.copyText("These formulas can’t be drawn. Please write them in another way and give me the whole zip again.\n\n" + formulas.joinToString("\n")); m.toasts.show("Copied. Paste it in the same chat.") }, icon = Icons.Copy) }
         }
-        Quiet("They join this lecture’s quiz and flashcards. Your answers and progress stay as they are.", maxLines = 3)
+        if (deck != null && c.leftOut > 0) Label("${things(deck.other(), c.leftOut)} in this file ${if (c.leftOut == 1) "is" else "are"} left out. Press “Import” in the box “${deck.other().box()}” for ${if (c.leftOut == 1) "it" else "them"}.", lineHeight = 24.sp)
+        Quiet("They join this lecture’s ${when (deck) { Deck.Quiz -> "quiz"; Deck.Cards -> "flashcards"; null -> "quiz and flashcards" }}. Your answers and progress stay as they are.", maxLines = 3)
     }
 }
 
@@ -177,7 +191,7 @@ private fun Found(icon: androidx.compose.ui.graphics.vector.ImageVector, title: 
     if (open && more != null) Column(Modifier.padding(start = 32.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp), content = more)
 }
 
-fun undoImport(m: AppModel, id: Id) = m.run("The import could not be taken back.", "undoing an import") { m.s.study.removeImport(id); m.toasts.show("The import was taken back. It is in the bin for 30 days.") }
+fun undoImport(m: AppModel, ids: List<Id>) = m.run("The import could not be taken back.", "undoing an import") { for (id in ids) m.s.study.removeImport(id); m.toasts.show("The import was taken back. It is in the bin for 30 days.") }
 
 /** The lecture had left the queue, because everything in it was learned (IMP-6). */
 private fun studyNewDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
@@ -186,16 +200,16 @@ private fun studyNewDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     }
 }
 
-/** All imports of a lecture, newest first (IMP-5). */
-private fun importsDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
-    var list by remember { mutableStateOf<List<Pair<ImportState, Int>>?>(null) }
-    LaunchedEffect(m.book) { list = m.read { val items = m.store.items(n.id).filter { !it.isBinned }.groupingBy { it.made!!.value.import }.eachCount(); m.store.imports().filter { it.lecture == n.id && !it.isBinned }.sortedByDescending { it.made!!.value.atMs }.map { it to (items[it.id] ?: 0) } } }
+/** All imports of one box, newest first (IMP-5). Version 2.0.0 made one import of both kinds: it is in both lists, and says so. */
+private fun importsDialog(m: AppModel, n: NodeState, deck: Deck): Unit = m.show { close ->
+    var list by remember { mutableStateOf<List<Pair<ImportState, String>>?>(null) }
+    LaunchedEffect(m.book) { list = m.read { val items = m.store.items(n.id).filter { !it.isBinned }.groupBy { it.made!!.value.import }.mapValues { (_, l) -> l.groupingBy { it.deck }.eachCount() }; m.store.imports().filter { it.lecture == n.id && !it.isBinned }.sortedByDescending { it.made!!.value.atMs }.filter { items[it.id]?.containsKey(deck) == true }.map { i -> val c = items.getValue(i.id); i to Deck.entries.filter { it in c }.joinToString(" and ") { things(it, c.getValue(it)) } } } }
     AppDialog("Imports", close, buttons = { AppButton("Close", close, kind = ButtonKind.Primary) }) {
         Column { for ((i, count) in list.orEmpty()) key(i.id) { Line(); Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Label(i.made!!.value.name, weight = FontWeight.Bold, maxLines = 1); Quiet("${dayAndClock(i.made!!.value.atMs, m.s.nowMs())}, ${plural(count, "item")}") }
+            Column(Modifier.weight(1f)) { Label(i.made!!.value.name, weight = FontWeight.Bold, maxLines = 1); Quiet("${dayAndClock(i.made!!.value.atMs, m.s.nowMs())}, $count") }
             AppButton("Remove this import", { m.run("The import could not be removed.", "removing an import") { m.s.study.removeImport(i.id); m.toasts.show("The import is in the bin", "Undo") { m.run("The import could not be restored.", "restoring an import") { m.s.study.restoreImport(i.id); m.toasts.show("The import was restored") } } } }, icon = Icons.Trash2)
         } } }
-        if (list?.isEmpty() == true) Label("There are no imports in this lecture.", color = Colors.Quiet)
+        if (list?.isEmpty() == true) Label("There are no imports here.", color = Colors.Quiet)
     }
 }
 

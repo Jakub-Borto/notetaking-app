@@ -36,7 +36,7 @@ class StudyPageTest {
         val l = easyLecture(); go(l); sees("16 items. Not in Study."); press("Add to Study"); sees("Which folder is the subject?"); picture("which-subject"); press("Easy math"); toast("Lecture 1 is in the Easy math queue"); until("queued") { library[l.id]!!.isQueued && math().isSubject }; sees("1st in the Easy math queue. 0% known, 0% learned"); picture("lecture-in-study")
         press("Open queue"); assertEquals(Place.Subject(math().id), model.nav.place); go(l); runBlocking { services.study.remove(l.id) }; sees("16 items. Not in Study.")
         // Without questions, and without any folder.
-        val e = easyLecture(2, math().id, questions = false); go(e); sees("No questions yet. Get the files, paste the prompt in the chat, then import the result."); press("Add to Study"); sees("1st in the Easy math queue. No questions yet")
+        val e = easyLecture(2, math().id, questions = false); go(e); sees("No questions yet. Press “Get files for AI”, paste the prompt in the chat, then import both files below."); press("Add to Study"); sees("1st in the Easy math queue. No questions yet")
         val alone = runBlocking { services.organizer.lecture("Alone", null) }; until("alone") { library[alone] != null }; open(Place.Inside(alone)); press("Add to Study"); sees("The lecture needs a folder first"); press("Cancel"); assertFalse(library[alone]!!.isQueued)
     }
 
@@ -63,7 +63,7 @@ class StudyPageTest {
     }
 
     @Test fun `TODAY-4 PLACE-1 PLACE-2 PLACE-4 PROG-1 PROG-2 PROG-4 PROG-5 PROG-7 the card on Home, the Study page and its numbers`() = appTest {
-        open(Place.Home); seesNot("Study"); assertEquals(0, test.onAllNodesWithText("Study").fetchSemanticsNodes().size, "No entry in the sidebar"); val ls = subjects(); open(Place.Home); sees("2 quizzes and 2 flashcard decks for today"); sees("Easy math, Number games"); picture("home-study"); press("Open"); assertEquals(Place.Study, model.nav.place)
+        open(Place.Home); assertEquals(1, test.onAllNodesWithText("Study").fetchSemanticsNodes().size, "Only above the card, no entry in the sidebar"); sees("Nothing is in Study yet"); sees("Open a lecture with questions and press “Add to Study”."); picture("home-study-empty"); press("Open"); assertEquals(Place.Study, model.nav.place); sees("First mark a folder as a subject", true); val ls = subjects(); open(Place.Home); sees("2 quizzes and 2 flashcard decks for today"); sees("Easy math, Number games"); picture("home-study"); press("Open"); assertEquals(Place.Study, model.nav.place)
         sees("Start Easy math"); sees("16 left, about", true); assertTrue(test.onAllNodesWithText("0%").fetchSemanticsNodes().size >= 4); picture("study")
         work(ls[0], leave = 8); sees("Continue Easy math"); sees("50%"); sees("8 of 16"); sees("was 0%"); picture("study-half"); sees("Known: your last answer was right. Learned: right on two different days in a row. The light part of a bar is what you gained."); work(ls[0]); work(ls[3]); sees("Done for today"); seesNot("Continue Easy math"); open(Place.Home); sees("All done for today"); open(Place.Study)
         // The next day nothing is lost, and "was" is the value at its start.
@@ -74,6 +74,13 @@ class StudyPageTest {
     @Test fun `GOAL-1 QUEUE-8 the goal and the limits are changed in Study and in Settings`() = appTest {
         subjects(); open(Place.Study); press("Five minutes more"); until("35") { model.book!!.goal == 35 }; open(Place.Settings); sees("35 min"); press("Five minutes less"); press("Five minutes less"); until("25") { model.book!!.goal == 25 }; sees("Easy math 80%, Number games 80% known"); picture("settings-study")
         test.onNodeWithTag("limits").performScrollTo().performClick(); press("Less for Easy math"); until("75") { math().limit == 75 }; picture("limits"); press("Done")
+    }
+
+    /** Two calculations at the same time: the older one could be ready last, and its old numbers stayed. */
+    @Test fun `GOAL-1 PERF-2 the numbers shown are always those of the last change`() = appTest {
+        subjects(); val latch = java.util.concurrent.CountDownLatch(1); var first = false; slow.set(latch); test.runOnIdle { model.launchHere { services.study.goal(40); model.refreshStudy(); first = true } }; until("it has read 40 and waits") { slow.get() == null }
+        var second = false; test.runOnIdle { model.launchHere { services.study.goal(50); model.refreshStudy(); second = true } }; until("the second is ready") { second }; assertFalse(first); assertEquals(50, model.book!!.goal)
+        latch.countDown(); until("the first is ready") { first }; assertEquals(50, model.book!!.goal)
     }
 
     @Test fun `GOAL-5 the goal is said once a day, after the item, and Stop goes Home`() = appTest {

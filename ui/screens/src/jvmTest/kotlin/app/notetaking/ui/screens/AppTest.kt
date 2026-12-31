@@ -61,12 +61,15 @@ class FakeGrader : app.notetaking.application.study.Grader {
 class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, private val tips: Boolean = false) {
     /** Lets the clock of the app run ahead. */
     var ahead = 0L
+    /** What the next question for the time waits for, when it comes from a calculation in the background. */
+    val slow = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CountDownLatch?>()
+    private fun now(): Long { if ("DefaultDispatcher" in Thread.currentThread().name) slow.getAndSet(null)?.await(10, java.util.concurrent.TimeUnit.SECONDS); return System.currentTimeMillis() + ahead }
     val writing = Executors.newSingleThreadExecutor().asCoroutineDispatcher(); private val reading = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     val errors = ErrorCenter(AppInfo("1.0.0", "1", "Test", "Test"), FileReportStore(File(folder, "errors")), nowMs = System::currentTimeMillis, formatTime = ::formatLocalTime, newId = { newId().take(8) }, lock = JvmLock())
     val store = StoreFiles(File(folder, "notes"), ::JdbcConnections, writing, reading, System::currentTimeMillis).open().store
     val platform = FakePlatform(tablet)
     val grader = FakeGrader(); val secrets = app.notetaking.application.MemorySecrets()
-    val services = Services(store, Prefs(store), errors, platform, platform, { System.currentTimeMillis() + ahead }, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, app.notetaking.data.files.FolderCache(File(folder, "cache"), Dispatchers.IO), workers = Dispatchers.Default, workerCount = 4, sync = sync, updates = updates, placeWarning = warning, audio = audio, packer = app.notetaking.data.files.FilePacker(folder, Dispatchers.IO), quick = quick, notesFolder = File(folder, "notes").path, unpacker = app.notetaking.data.files.ZipReader(File(folder, "zips"), Dispatchers.IO), grader = grader, secrets = secrets)
+    val services = Services(store, Prefs(store), errors, platform, platform, ::now, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, app.notetaking.data.files.FolderCache(File(folder, "cache"), Dispatchers.IO), workers = Dispatchers.Default, workerCount = 4, sync = sync, updates = updates, placeWarning = warning, audio = audio, packer = app.notetaking.data.files.FilePacker(folder, Dispatchers.IO), quick = quick, notesFolder = File(folder, "notes").path, unpacker = app.notetaking.data.files.ZipReader(File(folder, "zips"), Dispatchers.IO), grader = grader, secrets = secrets)
     lateinit var model: AppModel
     val cache get() = services.cache
     val library get() = store.library.value

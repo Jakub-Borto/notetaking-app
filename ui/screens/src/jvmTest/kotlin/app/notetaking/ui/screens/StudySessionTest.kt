@@ -18,7 +18,7 @@ internal fun TestApp.easyLecture(nr: Int = 1, parent: Id? = null, questions: Boo
     val stem = "Lecture $nr ${listOf("Addition", "Subtraction", "Multiplication")[nr - 1]}"
     val id = runBlocking { val f = parent ?: services.organizer.folder("Easy math", null, "yellow"); val l = services.organizer.lecture(stem.replaceFirst(Regex(" (\\D)"), ": $1").replace("Lecture: ", "Lecture "), f)
         for ((name, type) in listOf("Slides" to NodeType.Pdf, "AI note" to NodeType.AiNote)) { val p = File(subjectFiles, "$stem - $name.pdf"); val pages = Loader.loadPDF(p).use { it.numberOfPages }; services.organizer.file(type, name, l, services.files.add(p.path, "pdf").copy(pages = pages)) }
-        if (questions) services.study.run { add(check(l, "q.zip", services.unpacker.open(File(subjectFiles, "$stem - Questions.zip").path))) }; l }
+        if (questions) services.study.run { addAll(listOf("Quiz", "Flashcards").map { check(l, "$it.zip", services.unpacker.open(File(subjectFiles, "$stem - $it.zip").path)) }) }; l }
     until("the lecture") { library[id] != null && model.book?.lecture(id) != null && (!questions || model.book!!.items(id).size == 16) }; return library[id]!!
 }
 internal fun TestApp.go(n: NodeState) { test.runOnIdle { model.go(Place.Inside(n.id)) }; test.waitForIdle() }

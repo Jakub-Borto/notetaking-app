@@ -7,7 +7,11 @@ import app.notetaking.domain.model.*
 import app.notetaking.domain.study.*
 
 /** A question file that was checked against its lecture. Nothing is changed before the user says yes (IMP-2). */
-class CheckedImport(val lecture: Id, val name: String, private val zip: QuestionZip, val file: QuestionFile, private val map: SourceMap, private val hasSlides: Boolean, private val hasAiNotes: Boolean) {
+class CheckedImport(val lecture: Id, val name: String, private val zip: QuestionZip, val file: QuestionFile, private val map: SourceMap, private val hasSlides: Boolean, private val hasAiNotes: Boolean, /** What the file has besides, for the other box (IMP-1). */ val leftOut: Int = 0) {
+    /** Only the questions or only the flashcards of the file. */
+    fun only(deck: Deck): CheckedImport { val (mine, other) = file.items.partition { Deck.of(it.type) == deck }; return CheckedImport(lecture, name, zip, QuestionFile(mine, file.problems), map, hasSlides, hasAiNotes, other.size) }
+    /** One import for each box that gets something. */
+    fun parts(): List<CheckedImport> = Deck.entries.map(::only).filter { it.file.items.isNotEmpty() }
     /** Keys for which the user has to say which PDF is meant. */
     val unclear: List<String> = file.items.flatMap { i -> i.sources.map { it.key } }.distinct().filter(map::isUnclear)
     fun candidates(key: String) = map.candidates(key)
@@ -136,13 +140,17 @@ class Study(private val store: Store, private val files: FileStore, private val 
     }
 
     /** Adds everything in one step and returns the ID of the import. Existing questions, answers and progress are never touched (IMP-7). */
-    suspend fun add(c: CheckedImport): Id {
-        check(c.isReady) { "A file with problems must not be imported" }
-        // The pictures are safely on the disk before anything names them.
-        val stored = c.pictures.mapValues { (_, p) -> files.add(p.path, p.extension!!) }; val id = newId(); val now = nowMs()
-        store.commit(listOf(Draft(c.lecture, "", id, ImportCreate(c.name, now, c.file.items.size))) + c.file.items.mapIndexed { i, x ->
-            Draft(c.lecture, "", newId(), ItemCreate(id, x.type, x.topic, x.content, now, i, c.sources(x), stored.filterKeys { it in x.pictures }, x.onlyInNotes))
-        })
-        return id
+    suspend fun add(c: CheckedImport): Id = addAll(listOf(c)).single()
+    /** The same for several imports, as one step. */
+    suspend fun addAll(all: List<CheckedImport>): List<Id> {
+        check(all.all { it.isReady }) { "A file with problems must not be imported" }; val now = nowMs()
+        val made = all.map { c ->
+            // The pictures are safely on the disk before anything names them.
+            val stored = c.pictures.mapValues { (_, p) -> files.add(p.path, p.extension!!) }; val id = newId()
+            id to listOf(Draft(c.lecture, "", id, ImportCreate(c.name, now, c.file.items.size))) + c.file.items.mapIndexed { i, x ->
+                Draft(c.lecture, "", newId(), ItemCreate(id, x.type, x.topic, x.content, now, i, c.sources(x), stored.filterKeys { it in x.pictures }, x.onlyInNotes))
+            }
+        }
+        store.commit(made.flatMap { it.second }); return made.map { it.first }
     }
 }

@@ -30,7 +30,7 @@ class MenusTest {
         assertEquals(named("Lecture 1: Force").id, named("Newton").parent)
     }
 
-    @Test fun `NAV-3 a note without a folder is on Home under Recent and under Notes`() = appTest { kotlinx.coroutines.runBlocking { services.organizer.note("Loose", null, app.notetaking.domain.model.PageType.A4); services.organizer.lecture("Alone", null) }; until("both") { test.onAllNodesWithTag("card-Loose").fetchSemanticsNodes().size == 2 }; sees("Alone") }
+    @Test fun `NAV-3 a note without a folder is on Home under Recent and under Notes`() = appTest(height = 1200) { kotlinx.coroutines.runBlocking { services.organizer.note("Loose", null, app.notetaking.domain.model.PageType.A4); services.organizer.lecture("Alone", null) }; until("both") { test.onAllNodesWithTag("card-Loose").fetchSemanticsNodes().size == 2 }; sees("Alone") }
 
     @Test fun `NAV-11 UI-6 ORG-3 ORG-5 ORG-6 renaming, coloring, prompts and moving`() = appTest {
         samples(); press("More for Projects"); press("Rename"); type("Name", "Work"); press("Rename"); until("renamed") { library.all.values.any { it.name == "Work" } }

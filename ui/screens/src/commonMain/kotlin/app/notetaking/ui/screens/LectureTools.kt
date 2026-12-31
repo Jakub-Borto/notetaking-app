@@ -148,7 +148,7 @@ private fun aiReadyDialog(m: AppModel, prompt: String?, made: ForAi, quiz: Boole
         AppButton("Done", close, kind = ButtonKind.Primary)
     }) {
         if (made.files.isNotEmpty()) Label(if (m.s.platform.isTablet) "The share menu opens with ${plural(made.files.size, "file")}." else "The folder with your files opens: ${plural(made.files.size, "file")}, and all of them again as one zip.", lineHeight = 24.sp)
-        val steps = listOfNotNull(if (prompt != null) "Paste the prompt into Claude" else null, if (made.files.isNotEmpty()) "Add the files" else null, if (quiz) "Download the zip that Claude makes, come back and press “Import questions”" else "Save Claude’s answer as a PDF, come back and press “PDF” under “AI notes”")
+        val steps = listOfNotNull(if (prompt != null) "Paste the prompt into Claude" else null, if (made.files.isNotEmpty()) "Add the files" else null, if (quiz) "Download the files that Claude makes, come back and press “Import” under “Quiz” and under “Flashcards”" else "Save Claude’s answer as a PDF, come back and press “PDF” under “AI notes”")
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { steps.forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
         if (made.files.size > AiPlan.MAX_FILES) Quiet("Claude takes at most 20 files in one chat, and these are ${made.files.size}. Send the rest in a second chat.", maxLines = 3)
         if (made.missing.isNotEmpty()) Quiet("Not included, because they are still waiting for OneDrive: ${made.missing.joinToString()}", maxLines = 4)

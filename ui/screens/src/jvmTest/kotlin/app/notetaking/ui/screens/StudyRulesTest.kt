@@ -29,8 +29,8 @@ class StudyRulesTest {
     }
 
     @Test fun `FILE-5 IMP-3 the same file twice gives new items and mixes nothing up`() = appTest {
-        val l = easyLecture(); val before = runBlocking { store.items(l.id) }; runBlocking { services.study.answer(before[0], Outcome.Right) }; val path = File(System.getProperty("repo.root"), "testdata/study/test-subject").listFiles()!!.first { it.name.startsWith("Lecture 1") && it.name.endsWith("- Questions.zip") }.path; add(l, path)
-        val all = runBlocking { store.items(l.id) }; assertEquals(32, all.size); assertEquals(32, all.map { it.id }.toSet().size); assertEquals(1, runBlocking { all.sumOf { store.answers(it.id).size } }); until("shown") { model.book!!.items(l.id).size == 32 }
+        val l = easyLecture(); val before = runBlocking { store.items(l.id) }; runBlocking { services.study.answer(before[0], Outcome.Right) }; val path = File(System.getProperty("repo.root"), "testdata/study/test-subject").listFiles()!!.first { it.name.startsWith("Lecture 1") && it.name.endsWith("- Quiz.zip") }.path; add(l, path)
+        val all = runBlocking { store.items(l.id) }; assertEquals(27, all.size); assertEquals(27, all.map { it.id }.toSet().size); assertEquals(1, runBlocking { all.sumOf { store.answers(it.id).size } }); until("shown") { model.book!!.items(l.id).size == 27 }
     }
 
     @Test fun `PIC-3 DATA-4 a picture that is not there yet is described, and the quiz works`() = appTest {

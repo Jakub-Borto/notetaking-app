@@ -37,8 +37,11 @@ def go_home():
         d.tap("Home", wait=.8); break
 
 def prepare():
+    global l
     for w in ("FakeCloud", "FakeHaikuMain", "desktop.Driver"): kill(w)
-    shutil.rmtree(DATA, ignore_errors=True); shutil.rmtree(os.path.join(ROOT, "data/onedrive/build/fake-cloud"), ignore_errors=True)
+    # Windows lets go of the files a moment after the programs are gone. What stays from an earlier run would count as real notes.
+    for folder in (DATA, os.path.join(ROOT, "data/onedrive/build/fake-cloud")):
+        assert wait_for(lambda: shutil.rmtree(folder, ignore_errors=True) or not os.path.exists(folder), 20), f"{folder} could not be deleted"
     run(":data:onedrive:fakeCloud"); open_port(PORT); run(":data:grading:fakeHaiku"); open_port(HAIKU)
 
     # ---- the tablet: connect, a lecture with its files and questions, a subject
@@ -46,7 +49,7 @@ def prepare():
     for p in (PORT, HAIKU): d.adb("reverse", f"tcp:{p}", f"tcp:{p}")
     uid = d.sh(f"stat -c %u /data/data/{P}").strip().splitlines()[-1]; F = f"/data/data/{P}/files"
     d.sh(f"mkdir -p {F}", f"echo http://127.0.0.1:{PORT} > {F}/fake-cloud.txt", f"echo http://127.0.0.1:{HAIKU} > {F}/fake-haiku.txt", f"chown -R {uid}:{uid} {F}", f"restorecon -R {F}")
-    FILES = {"Slides1.pdf": "Lecture 1 Addition - Slides.pdf", "Note1.pdf": "Lecture 1 Addition - AI note.pdf", "Quiz1.zip": "Lecture 1 Addition - Questions.zip"}
+    FILES = {"Slides1.pdf": "Lecture 1 Addition - Slides.pdf", "Note1.pdf": "Lecture 1 Addition - AI note.pdf", "Quiz1.zip": "Lecture 1 Addition - Quiz.zip", "Cards1.zip": "Lecture 1 Addition - Flashcards.zip"}
     for to, name in FILES.items(): d.adb("push", os.path.join(T, name), f"/sdcard/Download/{to}"); d.sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/{to}")
     d.start(3); d.tap("Connect OneDrive", wait=1); d.type(ID); d.tap("Save", wait=3)
     d.tap("New", wait=.6); d.tap("Folder", wait=.8); d.type("Math"); d.tap("Create folder", wait=1.5)
@@ -54,13 +57,13 @@ def prepare():
     d.tap("Mark as subject", wait=1); check("the folder is a subject", has("This folder is a subject")); d.tap("New", wait=.6); d.tap("Lecture", wait=.8); d.type("Lecture 1"); d.tap("Create lecture", wait=1.5)
     if "Got it" in d.texts(): d.tap("Got it")
     d.tap("PDF", nth=0, wait=1); d.tap("Choose a PDF", wait=0); pick("Slides1.pdf"); has("5 slides"); d.tap("PDF", nth=1, wait=0); pick("Note1.pdf"); has("2 pages")
-    d.tap("Import questions", wait=0); pick("Quiz1.zip"); has("16 items are ready"); d.tap("Add 16 items", wait=1); d.tap("Add to Study", wait=1); check("the lecture is in the queue", has("1st in the Math queue")); d.shot("study-1")
+    d.tap("Import", wait=0, nth=1); pick("Quiz1.zip"); has("11 questions are ready"); d.tap("Add 11 questions", wait=7); d.tap("Import", wait=0, nth=2); pick("Cards1.zip"); has("5 flashcards are ready"); d.tap("Add 5 flashcards", wait=1); d.tap("Add to Study", wait=1); check("the lecture is in the queue", has("1st in the Math queue")); d.shot("study-1")
     d.tap("Sync lecture", wait=1); check("the tablet is up to date", has("Up to date", 30))
 
     # ---- the laptop: gets everything, does the flashcards
     run(":app:desktop:drive", f"-Pfake=http://127.0.0.1:{PORT}", f"-Phaiku=http://127.0.0.1:{HAIKU}"); l = Laptop(); time.sleep(3)
     if "Use it offline" in l.names(): l.tap("Use it offline", 1)
-    if not has_l("Study", 3): l.tap("Sync all", 1)
+    if not has_l("1 quiz and 1 flashcard deck for today", 3): l.tap("Sync all", 1)
     check("the laptop shows Study on Home", has_l("1 quiz and 1 flashcard deck for today", 40)); l.shot("study-l1"); l.tap("Open", 1); check("the numbers on the laptop", has_l("0 of 16"))
     l.do("tap start-Math-Cards") if "start-Math-Cards" in l.names() else l.tap("Open Math", 1) or l.tap("Start flashcards", 1.5); has_l("0 of 5 done"); l.shot("study-l2")
     for i in range(5): l.tap("Show answer", .5); l.tap("3 Knew it", .6)

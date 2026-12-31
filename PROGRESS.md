@@ -65,6 +65,10 @@ Quizzes, flashcards and the Study module are built on the branch `study` only, f
 
 **Versions (2026-12-31):** `main` is 1.0.0: the tablet fix for a damaged database, the three sync fixes and a pairing code that could rarely not be read from a photo. The user wanted one download only, so 1.0.0 is not published on its own. `study` is 2.0.0 and has all of it. It is published with the tag `v2.0.0` **from the branch `study`, which is not merged into `main` until the user has tested it**. A fix that is needed before that: on `main` if it concerns the normal app, then into `study`, and publish from `study` as 2.0.1, because the devices never go back to a smaller version.
 
+**2.0.0 is published (2026-12-31)**, and an own copy of 0.15.3 updated itself from the real GitHub page. The user has it: "the notes are fine".
+
+**For the next version (2.0.1), on `study`, not published:** after trying 2.0.0 the user wanted that quiz and flashcards are imported on their own, from two files that one prompt makes, and that the Study card is always on Home (STUDY.md, decisions 26 and 27, IMP-1, TODAY-4). Also fixed: two calculations of Study at the same time could leave old numbers on the screen (`AppModel.refreshStudy`). The test subject has one zip per box now.
+
 **Example files of the formats of 2.0.0** are stored for OldFormatsTest (format-3, with every type of question) and OldOpFilesTest (format-2). `python scripts/try_release.py <version> <old zip> local` tries an update of the published app before it is published.
 
 ## Real notes

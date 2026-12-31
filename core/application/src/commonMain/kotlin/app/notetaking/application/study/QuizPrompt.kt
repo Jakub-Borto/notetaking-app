@@ -67,8 +67,12 @@ object QuizPrompt {
     )
 
     private val FORMAT = """
-        Give me one zip file. It contains questions.json and a folder img with the
-        pictures as PNG. Follow this format exactly. Here is one example of every type:
+        Give me two zip files, one that ends with "Quiz.zip" and one that ends with
+        "Flashcards.zip". The first has all questions, the second has only the items of
+        the type card. If I want only one of the two, make only that one.
+        Each zip contains its own questions.json and a folder img with the pictures
+        that its own items name, as PNG. Follow this format exactly. Here is one example
+        of every type:
 
         { "format": 1, "lecture": "Name of the lecture", "items": [
     """.trimIndent() + "\n" + EXAMPLES.joinToString(",\n") + "\n] }\n\n" + """

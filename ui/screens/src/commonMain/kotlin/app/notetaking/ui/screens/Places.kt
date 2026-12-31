@@ -96,7 +96,7 @@ fun HomeScreen(m: AppModel) {
     Column {
         TopBar(m, { Title("Home") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
         Cards { notes, folders ->
-            if (m.book != null && library.studied().isNotEmpty()) { heading("Study"); whole("study") { StudyCard(m, library) } }
+            if (m.book != null) { heading("Study"); whole("study") { StudyCard(m, library) } }
             val recent = library.recentNotes.take(if (notes == 3) 4 else if (notes == 4) 3 else 4)
             if (recent.isNotEmpty()) { heading("Recent"); cards("recent", recent, notes) { NoteCard(m, library, it) } }
             heading("Folders"); cards("f", library.children(null, NodeType.Folder), folders) { FolderCard(m, library, it) }
@@ -232,8 +232,8 @@ fun LectureScreen(m: AppModel, n: NodeState) {
         LaunchedEffect(Unit) { m.showTip("lecture") }; DisposableEffect(Unit) { onDispose { if (m.tip == "lecture") m.tip = null } }
         TipLine(m)
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val two = maxWidth > 720.dp
-            Column(Modifier.fillMaxSize().dropFiles { files, _ -> files.firstOrNull { it.name.substringAfterLast('.').lowercase() in listOf("zip", "json") }?.let { readQuestions(m, n, it) } ?: m.toasts.show("Only a zip with questions can be dropped here") }.verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
+            val two = maxWidth > 720.dp; /* Their buttons need more room. */ val twoDecks = two && maxWidth / 2 > 470.dp; val wide = twoDecks || maxWidth > 470.dp
+            Column(Modifier.fillMaxSize().dropFiles { files, _ -> files.firstOrNull { it.name.substringAfterLast('.').lowercase() in listOf("zip", "json") }?.let { readQuestions(m, n, it, null) } ?: m.toasts.show("Only a zip with questions can be dropped here") }.verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
                 PromptBar(m, library, n) { AppButton("Get files for AI", { aiFilesDialog(m, n) }, icon = Icons.Sparkles, kind = ButtonKind.Primary) }
                 StudyBar(m, n)
                 val sections = listOf<@Composable (Modifier) -> Unit>(
@@ -243,8 +243,8 @@ fun LectureScreen(m: AppModel, n: NodeState) {
                     { mod -> Section("AI notes", mod, { AppButton("PDF", { importAiNotes(m, n) }, icon = Icons.Plus) }, "No AI notes yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, x.file?.let { plural(it.pages, "page") + ", " }.orEmpty() + relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { m.open(x) } } },
                 )
                 for (row in sections.chunked(if (two) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
-                val decks = listOf<@Composable (Modifier) -> Unit>({ mod -> DeckBox(m, n, Deck.Quiz, mod) }, { mod -> DeckBox(m, n, Deck.Cards, mod) })
-                for (row in decks.chunked(if (two) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
+                val decks = listOf<@Composable (Modifier) -> Unit>({ mod -> DeckBox(m, n, Deck.Quiz, wide, mod) }, { mod -> DeckBox(m, n, Deck.Cards, wide, mod) })
+                for (row in decks.chunked(if (twoDecks) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
             }
         }
     }

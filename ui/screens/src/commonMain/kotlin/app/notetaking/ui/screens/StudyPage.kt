@@ -61,10 +61,17 @@ fun LimitStepper(m: AppModel, s: NodeState) = Stepper(m, s.limit, 50..100, "%", 
 
 // ---- on Home
 
-/** Above Recent, and only when at least one lecture is in Study (TODAY-4). */
+/** Above Recent, always. While nothing is in Study, it says how to begin (TODAY-4). */
 @Composable
 fun StudyCard(m: AppModel, library: Library) {
     val b = m.book ?: return; val subjects = library.studied(); val open = Deck.entries.associateWith { d -> subjects.count { b.today(it.id, d).left.isNotEmpty() } }; val quizzes = open.getValue(Deck.Quiz); val decks = open.getValue(Deck.Cards)
+    if (subjects.isEmpty()) return CardBox(Modifier.fillMaxWidth().testTag("study-card")) { FlowRow(Modifier.fillMaxWidth().padding(18.dp, 14.dp), Arrangement.spacedBy(20.dp), Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).widthIn(min = 260.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).background(Colors.Line, RoundedCornerShape(11.dp)), Alignment.Center) { Icon(Icons.BookOpen, 24.dp) }
+            Column { Label("Nothing is in Study yet", size = 17.sp, weight = FontWeight.Bold); Quiet("Open a lecture with questions and press “Add to Study”.", maxLines = 3) }
+        }
+        AppButton("Open", { m.go(Place.Study) })
+    } }
     val nothing = subjects.all { s -> b.queue(s.id).all { b.items(it.id).isEmpty() } }
     val text = if (nothing) "No questions yet" else if (quizzes + decks == 0) "All done for today" else listOfNotNull(if (quizzes > 0) if (quizzes == 1) "1 quiz" else "$quizzes quizzes" else null, if (decks > 0) plural(decks, "flashcard deck") else null).joinToString(" and ") + " for today"
     CardBox(Modifier.fillMaxWidth().testTag("study-card")) { FlowRow(Modifier.fillMaxWidth().padding(18.dp, 14.dp), Arrangement.spacedBy(20.dp), Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {

@@ -91,11 +91,11 @@ fun exportEverythingDialog(m: AppModel): Unit = m.show { close ->
     }
 }
 
-/** The questions of a lecture in the format of an import, and its answers for the table (DATA-7). Null: it has none. */
-private suspend fun AppModel.exportQuestions(x: NodeState, answered: MutableList<app.notetaking.application.study.StudyExport.Answered>): app.notetaking.application.study.StudyExport.Questions? {
-    val removed = store.imports().filter { it.isBinned }.map { it.id }.toSet(); val items = store.items(x.id).filter { !it.isBinned && it.made!!.value.import !in removed }; if (items.isEmpty()) return null
+/** The questions and the flashcards of a lecture, each in the format of an import, and the answers for the table (DATA-7). */
+private suspend fun AppModel.exportQuestions(x: NodeState, answered: MutableList<app.notetaking.application.study.StudyExport.Answered>): Map<Deck, app.notetaking.application.study.StudyExport.Questions> {
+    val removed = store.imports().filter { it.isBinned }.map { it.id }.toSet(); val items = store.items(x.id).filter { !it.isBinned && it.made!!.value.import !in removed }
     for (i in items) for (a in store.answers(i.id)) answered += app.notetaking.application.study.StudyExport.Answered(x.name, i, a)
-    return app.notetaking.application.study.StudyExport.questions(x.name, items, library.inside(x).associate { it.id to (it.name to (it.type == NodeType.AiNote)) })
+    val files = library.inside(x).associate { it.id to (it.name to (it.type == NodeType.AiNote)) }; return items.groupBy { it.deck }.mapValues { (_, l) -> app.notetaking.application.study.StudyExport.questions(x.name, l, files) }
 }
 
 suspend fun AppModel.exportEverything(step: (String, Float) -> Unit): OutFile {
@@ -112,9 +112,9 @@ suspend fun AppModel.exportEverything(step: (String, Float) -> Unit): OutFile {
             NodeType.Folder, NodeType.Lecture -> {
                 val here = place(base); x.prompt?.let { text("$here/Prompt.txt", it) }
                 for (c in l.inside(x).filter { l.parentOf(it)?.id == x.id && !it.isBinned }.sortedBy { it.type != NodeType.Pdf }) go(c, "$here/")
-                if (x.type == NodeType.Lecture) exportQuestions(x, answered)?.let { q ->
-                    text("$here/Questions/questions.json", q.json)
-                    for ((name, f) in q.pictures) { val path = s.files.path(f.hash); if (path == null) missing += "a picture of a question in ${x.name}" else out += OutFile("$here/Questions/$name", path) }
+                if (x.type == NodeType.Lecture) for ((deck, q) in exportQuestions(x, answered)) {
+                    val at = "$here/${if (deck == Deck.Quiz) "Quiz" else "Flashcards"}"; text("$at/questions.json", q.json)
+                    for ((name, f) in q.pictures) { val path = s.files.path(f.hash); if (path == null) missing += "a picture of a question in ${x.name}" else out += OutFile("$at/$name", path) }
                 }
             }
             NodeType.Pdf, NodeType.Recording, NodeType.AiNote -> if (x.file == null) text(place(base, ".md"), x.text.sorted.joinToString("\n\n---\n\n") { it.value.text }) else { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else { val name = place(base.removeSuffix(".${f.extension}"), ".${f.extension}"); names[f.hash] = name.substringAfterLast('/'); out += OutFile(name, path) } }

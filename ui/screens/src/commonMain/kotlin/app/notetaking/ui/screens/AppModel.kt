@@ -136,7 +136,9 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
 
     private suspend fun refreshBin() { binItems = s.bin.items() }
     /** Calculated in the background, because it can be thousands of answers (DATA-9). */
-    suspend fun refreshStudy() { val t = kotlin.time.TimeSource.Monotonic.markNow(); book = withContext(Dispatchers.Default) { s.study.book().prepare() }; /* For measuring on a device (DATA-9). */ if (s.isTest) println("Study calculated in ${t.elapsedNow().inWholeMilliseconds} ms") }
+    private var calculations = 0; private var shownCalculation = 0
+    /** Several can run at the same time. One that began earlier knows less, so it never replaces a later one. */
+    suspend fun refreshStudy() { val t = kotlin.time.TimeSource.Monotonic.markNow(); val mine = ++calculations; val b = withContext(Dispatchers.Default) { s.study.book().prepare() }; if (mine > shownCalculation) { shownCalculation = mine; book = b }; /* For measuring on a device (DATA-9). */ if (s.isTest) println("Study calculated in ${t.elapsedNow().inWholeMilliseconds} ms") }
     suspend fun nextDay() { s.study.daysAhead++; store.setSetting("test-days", "${s.study.daysAhead}"); refreshStudy() }
     private val studyChanged = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
