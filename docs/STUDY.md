@@ -416,6 +416,8 @@ So Claude decides whether a picture belongs to the question, to one option or to
 
 **DEL-2** "..." on a quiz or a deck has "Show all questions": a simple list with type, known and learned, where questions can be read and deleted.
 
+**DEL-3** "..." on a quiz or a deck has "Delete all questions" or "Delete all flashcards". It empties only that box, shows "11 questions deleted" with "Undo", and everything goes to the bin for 30 days, a whole import as one entry. *(Asked for by the user 2026-12-31.)*
+
 **IMP-6** If the lecture had finished and left the queue, ask "Study the new ones?" with "Yes" and "Not now". Only the new items come back, because the others are learned.
 
 **IMP-7** An import never changes existing items, answers or progress. A test must prove it.

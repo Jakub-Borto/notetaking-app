@@ -56,7 +56,8 @@ fun DeckBox(m: AppModel, n: NodeState, deck: Deck, wide: Boolean, modifier: Modi
             else IconButton(Icons.Upload, if (quiz) "Import questions" else "Import flashcards", { importQuestions(m, n, deck) }, Modifier.testTag("import-${deck.name}"))
             if (items.isNotEmpty()) StartButton(m, n, deck, items.size)
             if (items.isNotEmpty()) IconButton(Icons.Ellipsis, if (quiz) "More for the quiz" else "More for the flashcards", { m.menu = AppModel.Menu(at, listOf(
-                MenuItem(Icons.List, if (quiz) "Show all questions" else "Show all flashcards") { itemsDialog(m, n, deck) }, MenuItem(Icons.History, "Imports") { importsDialog(m, n, deck) }, MenuItem(Icons.RotateCcw, "Reset progress") { resetDialog(m, n, deck) })) }, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, 20.dp)
+                MenuItem(Icons.List, if (quiz) "Show all questions" else "Show all flashcards") { itemsDialog(m, n, deck) }, MenuItem(Icons.History, "Imports") { importsDialog(m, n, deck) }, MenuItem(Icons.RotateCcw, "Reset progress") { resetDialog(m, n, deck) },
+                MenuItem(Icons.Trash2, if (quiz) "Delete all questions" else "Delete all flashcards", true) { deleteAll(m, n, deck) })) }, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, 20.dp)
         }
         Line()
         if (book == null || items.isEmpty()) Label(if (quiz) "Questions show up here after you import them." else "Cards show up here after you import them.", Modifier.padding(vertical = 12.dp), color = Colors.Quiet, lineHeight = 22.sp)
@@ -235,6 +236,12 @@ private fun itemsDialog(m: AppModel, n: NodeState, deck: Deck): Unit = m.show { 
 }
 
 fun deleteQuestion(m: AppModel, i: ItemState) = m.run("The question could not be deleted.", "deleting a question") { m.s.study.delete(i); m.toasts.show("Question deleted", "Undo") { m.run("The question could not be restored.", "restoring a question") { m.s.study.restore(i); m.toasts.show("Question restored") } } }
+
+/** Empties one box (DEL-3). Like every deletion it can be undone, and it is in the bin for 30 days. */
+private fun deleteAll(m: AppModel, n: NodeState, deck: Deck) = m.run("They could not be deleted.", "deleting all questions of a lecture") {
+    val d = m.s.study.deleteAll(n.id, deck); val what = things(deck, d.count)
+    if (d.count > 0) m.toasts.show("$what deleted", "Undo") { m.run("They could not be restored.", "restoring all questions of a lecture") { m.s.study.undoDeleteAll(d); m.toasts.show("$what restored") } }
+}
 
 /** A question with its solution, for reading. */
 @Composable

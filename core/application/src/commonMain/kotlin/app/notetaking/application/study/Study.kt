@@ -124,6 +124,16 @@ class Study(private val store: Store, private val files: FileStore, private val 
     /** To the bin, or back with its answers and pictures (DEL-1). */
     suspend fun delete(item: ItemState) { store.commit(listOf(about(item, ItemBin(true, nowMs())))) }
     suspend fun restore(item: ItemState) { store.commit(listOf(about(item, ItemBin(false, nowMs()))) + lectureBack(item.lecture)) }
+    /** What [deleteAll] put into the bin: whole imports, and single questions of imports that have something else too. */
+    class Deleted(val lecture: Id, val imports: List<Id>, val items: List<Id>, val count: Int)
+    /** Everything of one box goes to the bin, as one step (DEL-3). The other box stays as it is. */
+    suspend fun deleteAll(lecture: Id, deck: Deck): Deleted {
+        val gone = store.imports().filter { it.isBinned }.mapTo(HashSet()) { it.id }; val all = store.items(lecture).filter { it.made!!.value.import !in gone }; val there = all.filter { !it.isBinned && it.deck == deck }
+        val mixed = all.filter { it.deck != deck }.mapTo(HashSet()) { it.made!!.value.import }; val (single, whole) = there.partition { it.made!!.value.import in mixed }
+        val d = Deleted(lecture, whole.map { it.made!!.value.import }.distinct(), single.map { it.id }, there.size); if (d.count > 0) bin(d, true); return d
+    }
+    suspend fun undoDeleteAll(d: Deleted) = bin(d, false)
+    private suspend fun bin(d: Deleted, on: Boolean) { val now = nowMs(); store.commit(d.imports.map { Draft(d.lecture, "", it, ImportBin(on, now)) } + d.items.map { Draft(d.lecture, "", it, ItemBin(on, now)) } + if (on) emptyList() else lectureBack(d.lecture)) }
     suspend fun removeImport(id: Id) = importBin(id, true)
     suspend fun restoreImport(id: Id) = importBin(id, false)
     private suspend fun importBin(id: Id, binned: Boolean) { val i = store.imports().firstOrNull { it.id == id } ?: return; store.commit(listOf(Draft(i.lecture, "", id, ImportBin(binned, nowMs()))) + if (binned) emptyList() else lectureBack(i.lecture)) }

@@ -372,8 +372,9 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| DEL-1 "Delete question" is in the "..." menu of a question, after answering and in the list … | QuizPromptTest: more questions name what is there and what is often wrong<br>StudyStoreTest: pictures go when nothing uses them any more, not before<br>StudyStoreTest: after 30 days a question is gone, and restoring before brings back its progress<br>StudyImportTest: all questions can be read, with pictures and formulas, and deleted<br>StudySessionTest: resetting asks, can be undone, and a question can be deleted after answering |
+| DEL-1 "Delete question" is in the "..." menu of a question, after answering and in the list … | QuizPromptTest: more questions name what is there and what is often wrong<br>StudyStoreTest: pictures go when nothing uses them any more, not before<br>StudyStoreTest: after 30 days a question is gone, and restoring before brings back its progress<br>StudyImportTest: all questions or all flashcards are deleted at once, undone, and restored from the bin<br>StudyImportTest: all questions can be read, with pictures and formulas, and deleted<br>StudySessionTest: resetting asks, can be undone, and a question can be deleted after answering |
 | DEL-2 "..." on a quiz or a deck has "Show all questions": a simple list with type, known and … | StudyImportTest: all questions can be read, with pictures and formulas, and deleted |
+| DEL-3 "..." on a quiz or a deck has "Delete all questions" or "Delete all flashcards". It … | StudyImportTest: all questions or all flashcards are deleted at once, undone, and restored from the bin<br>StudyImportTest: an import of both kinds loses only the kind that was deleted |
 
 ## IMP
 

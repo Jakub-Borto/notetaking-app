@@ -2,10 +2,13 @@
 
 The text of a version is shown in the app when the update is ready.
 
-## Next
+## 2.0.1
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
 
 - "Quiz" and "Flashcards" in a lecture each have their own "Import". One prompt still makes both, but Claude gives you two files now. Files with both that you already have still work: each button takes only its own kind.
 - "Imports" of the quiz and of the flashcards are separate too, so you can remove one without the other.
+- "..." on the quiz and on the flashcards has "Delete all". It empties only that box, and you can undo it.
 - Study is always on Home, also before a lecture is in it.
 - Fixed: after quick changes one after the other, Study could go on showing the numbers from before the last one.
 

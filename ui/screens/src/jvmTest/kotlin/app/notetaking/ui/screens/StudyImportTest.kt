@@ -52,6 +52,22 @@ class StudyImportTest {
         press("More for the flashcards"); press("Imports"); sees("8 questions and 2 flashcards", true); press("Close"); press("More for the quiz"); press("Imports"); sees("8 questions and 2 flashcards", true); press("Remove this import"); until("removed") { count(l) == 0 }
     }
 
+    @Test fun `DEL-3 DEL-1 all questions or all flashcards are deleted at once, undone, and restored from the bin`() = appTest {
+        val l = lecture(); importBoth(l); import("test-subject/Lecture 1 Addition - More quiz.zip"); press("Add 3 questions"); until("more") { count(l) == 19 }; fun kinds() = model.book?.items(l.id).orEmpty().groupingBy { it.deck }.eachCount()
+        // One was deleted on its own before: it stays deleted when all others come back.
+        val alone = runBlocking { store.items(l.id).first { it.deck == Deck.Quiz } }; runBlocking { services.study.answer(store.items(l.id).last { it.deck == Deck.Quiz }, Outcome.Right); services.study.delete(alone) }; until("one less") { count(l) == 18 }
+        press("More for the quiz"); picture("study-menu"); press("Delete all questions"); toast("13 questions deleted"); until("only cards") { kinds() == mapOf(Deck.Cards to 5) }; sees("Questions show up here after you import them."); press("Undo"); toast("13 questions restored"); until("back") { kinds() == mapOf(Deck.Quiz to 13, Deck.Cards to 5) }; assertEquals(1, runBlocking { store.items(l.id).sumOf { store.answers(it.id).size } })
+        press("More for the flashcards"); press("Delete all flashcards"); toast("5 flashcards deleted"); until("only questions") { kinds() == mapOf(Deck.Quiz to 13) }
+        press("Bin"); sees("Import from Lecture 1: Addition, 5 items"); press("Restore", 0); until("restored") { kinds() == mapOf(Deck.Quiz to 13, Deck.Cards to 5) }
+    }
+
+    @Test fun `DEL-3 an import of both kinds loses only the kind that was deleted`() = appTest {
+        val l = lecture(false); runBlocking { services.study.run { add(check(l.id, "Old.zip", services.unpacker.open(copy("good.zip").path))) } }; until("there") { count(l) == 10 }; fun kinds() = model.book?.items(l.id).orEmpty().groupingBy { it.deck }.eachCount()
+        press("More for the flashcards"); press("Delete all flashcards"); toast("2 flashcards deleted"); until("questions stay") { kinds() == mapOf(Deck.Quiz to 8) }; press("Undo"); until("back") { kinds() == mapOf(Deck.Quiz to 8, Deck.Cards to 2) }
+        // In Study, a lecture without questions is empty and not learned.
+        runBlocking { services.study.mark(services.organizer.folder("Other", null, "blue"), true); services.study.mark(l.parent!!, true); services.study.add(listOf(l.id)) }; press("More for the quiz"); press("Delete all questions"); press("More for the flashcards"); press("Delete all flashcards"); until("empty") { count(l) == 0 }; assertEquals(emptyList(), runBlocking { services.study.finish() }); assertTrue(library[l.id]!!.isQueued); sees("No questions yet", true)
+    }
+
     @Test fun `IMP-4 a broken file changes nothing and says exactly what is wrong`() = appTest {
         val l = lecture(false); import("broken.zip"); sees("This file can’t be imported"); sees("item 4 (q4): \"steps\" is missing", true); picture("study-broken"); press("Copy error for Claude"); assertTrue(platform.clipboard.startsWith("The question file has these problems. Please fix them and give me the whole zip again.\n\nitem 1 (q1): picture")); press("Close"); assertEquals(0, count(l))
         platform.picks = listOf(PickedFile("x.zip", File(tmp, "x.zip").apply { writeText("PK nothing") }.path)); test.onNodeWithTag("import-Quiz").performClick(); toast("This zip is damaged")
