@@ -66,7 +66,7 @@ class StudySessionTest {
         val b = runBlocking { services.study.book() }; val p = b.items(l.id).filter { it.deck == Deck.Cards }.map { b.progress(it) }; assertEquals(2, p.count { it.learned }); assertEquals(3, p.count { it.known }); assertEquals(b.today + 1, b.progress(b.items(l.id).first { it.id == first }).due); press("Start 11 questions"); until("the quiz") { model.session?.deck == Deck.Quiz }; press("Close the quiz")
     }
 
-    @Test fun `SRC-1 SRC-2 SRC-3 the slides open on the right page over the quiz, and nothing in it changes`() = appTest {
+    @Test fun `SRC-1 SRC-2 SRC-3 SRC-4 the slides open on the right page over the quiz, and nothing in it changes`() = appTest {
         val l = easyLecture(); go(l); test.onNodeWithTag("start-Quiz").performClick(); until("open") { model.session?.ask != null }; while (ask().type == ItemType.OPEN || ask().item.made!!.value.sources[0].page < 2) { answer(); next() }
         seesNot("No source found"); val page = ask().item.made!!.value.sources[0].page + 1; val note = ask().item.made!!.value.sources[1].page + 1; answer(); test.onNodeWithText("Show slide $page").performScrollTo().performClick(); until("the page") { model.session!!.slides?.tabs?.get(0)?.let { it.pages != null && it.current == page - 1 } == true }; sees("Slide $page of 5"); until("drawn") { model.pictures.version > 0 }; test.waitForIdle(); picture("slide-window")
         // The whole PDF can be scrolled, and a button leads back.

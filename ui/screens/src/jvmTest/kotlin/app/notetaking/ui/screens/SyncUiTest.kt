@@ -31,7 +31,7 @@ class SyncUiTest {
     private val sync = FakeSync()
 
     @Test fun `SET-1 SET-2 entering the client ID, connecting, and signing out`() = appTest(sync = sync) {
-        press("Settings"); sees("The Microsoft app ID is missing"); press("Connect"); type("Microsoft application (client) ID", "hello"); press("Save"); sees("That is not a client ID.")
+        press("Settings"); sees("The Microsoft app ID is missing", true); press("Connect"); type("Microsoft application (client) ID", "hello"); press("Save"); sees("That is not a client ID.")
         type("Microsoft application (client) ID", "11111111-2222-3333-4444-555555555555"); press("Test connection"); sees("Microsoft knows this ID."); picture("keys"); press("Save")
         // The browser is open now. Cancelling is possible, and nothing is stuck.
         sees("Sign in on the Microsoft page", true); press("Cancel"); seesNot("Sign in on the Microsoft page that opens in your browser. Then come back here.")

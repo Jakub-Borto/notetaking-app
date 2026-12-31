@@ -166,7 +166,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **AI-4** PDFs over 100 pages are split. If there would be more than 20 separate files, notes are combined first. Claude accepts at most 20 files per chat.
 - **AI-5** Without any prompt, the user can write one and choose where to save it, or continue with just the files.
 - **AI-6** AI notes are PDFs that the user adds to a lecture with "Add PDF". They are kept apart from the user's own notes and open in the viewer (PDF-11). They can be renamed, moved and deleted. Text notes from earlier versions of the app stay: they are shown formatted (Markdown, tables, code and formulas) and can be edited.
-- **AI-7** The app never contacts an AI service and needs no API key.
+- **AI-7** The app needs no API key and never contacts an AI service, with one exception: Claude Haiku grades open answers in Study, when the user has added a key for it (GRADE-1 in [STUDY.md](STUDY.md)).
 
 ## 10. Saving, status, history and the bin
 
@@ -321,4 +321,4 @@ Do not build: search, highlighter, ruler, flowing text, handwriting recognition,
 
 Design the page and shape code so that paper types can be added later without a rewrite, but write no code for them.
 
-Quizzes, flashcards and the Study module are described in `docs/STUDY.md`.
+Quizzes, flashcards and the Study module are part of the app. They are described in `docs/STUDY.md`, with their own requirement IDs. Its section 17 says what does not belong to them.

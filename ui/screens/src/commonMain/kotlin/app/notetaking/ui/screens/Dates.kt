@@ -15,3 +15,7 @@ fun size(bytes: Long): String = when { bytes < 1_000_000 -> "${(bytes + 999) / 1
 
 /** Minutes ahead of UTC where the device is, at a moment. Study days begin at 4:00 there. */
 expect fun zoneMinutes(ms: Long): Int
+/** "31 Dec 2026" */
+expect fun dayDate(ms: Long): String
+/** When the month of a moment began. */
+expect fun monthStart(ms: Long): Long

@@ -76,14 +76,14 @@ private fun Top(m: AppModel, s: SessionModel) = Column {
 private fun ColumnScope.Question(m: AppModel, s: SessionModel, a: Ask, field: FocusRequester, onTyping: (Boolean) -> Unit) {
     val scroll = rememberScrollState()
     // The result appears below, and on a small screen nobody would see it.
-    LaunchedEffect(a.isChecked, a.isTurned) { if (a.isChecked || a.isTurned) { withFrameNanos {}; withFrameNanos {}; scroll.animateScrollTo(scroll.maxValue) } }
+    LaunchedEffect(a.isChecked, a.isTurned, a.reading) { if (a.isChecked || a.isTurned || a.reading != null) { withFrameNanos {}; withFrameNanos {}; scroll.animateScrollTo(scroll.maxValue) } }
     Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) { Column(Modifier.verticalScroll(scroll).widthIn(max = WIDE).fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp).testTag("question"), Arrangement.spacedBy(18.dp)) {
         About(m, s, a, typeName(a.type, a.content.options.size, a.content.fixedOrder).let { if (a.type == ItemType.MULTIPLE) "Choose all that apply" else it })
         StudyText(m, a.item, a.content.question, Modifier.fillMaxWidth(), 21.sp, FontWeight.Bold)
         when (a.type) {
             ItemType.SINGLE, ItemType.MULTIPLE -> Options(m, a); ItemType.ORDER -> Steps(m, a); ItemType.MATCH -> Pairs(m, a)
             ItemType.TYPED -> TextInput(a.text, { s.type(a, it) }, Modifier.widthIn(max = 420.dp).fillMaxWidth().focusRequester(field).onFocusChanged { onTyping(it.hasFocus) }, label = "Your answer", onEnter = s::check, numbers = (a.content.number?.value ?: -1.0) >= 0, enabled = !a.isChecked)
-            else -> TextInput(a.text, { s.type(a, it) }, Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { onTyping(it.hasFocus) }, label = "Your answer", singleLine = false, minHeight = 130.dp, enabled = !a.isChecked && !a.isTurned)
+            else -> TextInput(a.text, { s.type(a, it) }, Modifier.fillMaxWidth().focusRequester(field).onFocusChanged { onTyping(it.hasFocus) }, label = "Your answer", singleLine = false, minHeight = 130.dp, enabled = !a.isChecked && !a.isTurned && a.reading == null)
         }
         if (a.type == ItemType.OPEN) OpenResult(m, s, a) else if (a.isChecked) Result(m, s, a)
     } }
@@ -95,7 +95,7 @@ private fun ColumnScope.Question(m: AppModel, s: SessionModel, a: Ask, field: Fo
 private fun MainButton(m: AppModel, s: SessionModel, a: Ask) {
     val last = s.done + 1 >= s.total && a.isChecked && (a.outcome!!.isDone || !s.comesAgain)
     if (a.isChecked) AppButton(if (last) "Finish" else "Next", s::next, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary, enabled = !a.busy)
-    else if (a.isTurned) OpenButton(m, s, a)
+    else if (a.isTurned || a.reading != null) OpenButton(s, a)
     else AppButton("Check answer", s::check, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary, enabled = a.isAnswered && !a.busy)
 }
 

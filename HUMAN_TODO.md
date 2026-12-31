@@ -15,7 +15,22 @@ Claude Code worked on steps 3 to 6 alone during the night of 2026-12-31. This li
 
 **Try**
 
-(filled below by every step)
+Everything here is in the test apps in `builds/`. They have their own data and a "Next day" button at the end of the Study page. The files are in `testdata/study/test-subject/`.
+
+1. - [ ] **Prepare (5 min).** New folder "Easy math", in it "Lecture 1: Addition". Add the slides, the AI note and "Lecture 1 Addition - Questions.zip" with "Import questions". The same for Lecture 2 and 3.
+2. - [ ] **A quiz.** Press "Start" in the box "Quiz". Every type of question comes once. Is it clear each time what to do? Answer one wrong on purpose: it must come back at the end.
+3. - [ ] **Dragging on the tablet.** In "Put in order", hold a step and drag it, with a finger and with the pen.
+4. - [ ] **Slides.** After an answer, press "Show slide". Scroll, zoom, go back, close it. Is the page the right one, and is the quiz still as it was?
+5. - [ ] **Flashcards.** Are the four buttons and the "?" clear?
+6. - [ ] **Subject and queue.** Open the folder, "Mark as subject", then "Add to Study" in all three lectures. Open Study from Home. Move a lecture in the queue by dragging and with the arrows.
+7. - [ ] **Days.** Finish everything for today, press "Next day", then again. Do Known, Learned and "was" make sense? After two days with 80% known, is Lecture 2 offered at the end of a quiz?
+8. - [ ] **Goal.** Set it to 5 minutes and study until the window comes. Does the time stop after a minute without doing anything?
+9. - [ ] **More questions.** Import "Lecture 1 Addition - More questions.zip". The old progress must stay.
+10. - [ ] **A key for Haiku.** Settings, "Keys and IDs", paste your key from <https://platform.claude.com>, "Test key". Then answer an open question. Is the grade fair, and are the texts short and clear? Claude Code tested this only against a pretended server. Never paste the key into the chat.
+11. - [ ] **Without internet.** Flight mode, answer an open question, press "Next". Go online again: does Study say "1 answer was graded"?
+12. - [ ] **A real lecture.** "Get files for AI", "Quiz and flashcards", in the chat, then import. Are the questions good?
+13. - [ ] **The upright tablet and a small window** on the laptop: does everything fit?
+14. - [ ] **Later, with the real app on both devices:** start a quiz on the tablet, sync, go on on the laptop. Update both devices before the first import, because 0.15.3 removes files from OneDrive that it does not know.
 
 ## Done
 

@@ -55,6 +55,7 @@ class MemoryStore(val d: SimDevice) : Store {
     override suspend fun items(lecture: Id) = t.items.values.filter { it.lecture == lecture && it.exists }.sortedWith(compareBy({ it.made!!.value.atMs }, { it.made!!.value.import }, { it.made!!.value.place }))
     override suspend fun item(id: Id) = t.items[id]?.takeIf { it.exists }
     override suspend fun answers(item: Id) = t.answers.values.filter { it.item == item && it.exists }.sortedBy { it.made!!.value.atMs }
+    override suspend fun answersOf(type: Int) = t.answers.values.filter { it.exists && t.items[it.item]?.made?.value?.type == type }.sortedBy { it.made!!.value.atMs }
     override suspend fun imports() = t.imports.values.filter { it.exists }
     override suspend fun binnedItems() = t.items.values.filter { it.exists && it.isBinned }
     override suspend fun purges() = t.log.values.filter { it.change is Change.Purge }.map { it.id }

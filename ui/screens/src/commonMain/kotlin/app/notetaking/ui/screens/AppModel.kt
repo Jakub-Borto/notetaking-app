@@ -23,10 +23,12 @@ import kotlinx.coroutines.*
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
     val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, /** The database and its backups. */ val notesFolder: String = "", val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4, /** Opens question files. */ val unpacker: Unpacker = NoUnpacker, /** A development build, in which the days of Study can be skipped (TEST-6). */ val isTest: Boolean = false,
+    /** Reads open answers, the only thing that ever contacts an AI service (GRADE-1). */ grader: Grader = NoGrader, secrets: Secrets = MemorySecrets(),
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
     val study = Study(store, files, nowMs, ::zoneMinutes)
+    val grading = Grading(store, study, grader, secrets)
 }
 
 /** A note with a tab, together with its pages on the screen. Undo lives here, so it survives switching tabs (INK-9). */
@@ -100,6 +102,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
             ready = true
             shown()
             s.bin.purgeOld(); refreshBin()
+            s.grading.load(); scope.launch { s.grading.keepTrying { errors.report(it, "Answers could not be graded.", "grading open answers", "They are saved, and grading is tried again later.") } }
             if (!s.prefs.settings.value.firstStartDone) welcomeDialog(this@AppModel)
             sayUpdated(this@AppModel)
             s.placeWarning?.let { w -> show { close -> PlaceWarning(w, close) } }
@@ -153,7 +156,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
 
     /** The user has come back to the app: look for changes to what is on the screen (SYNC-3). */
-    fun cameBack() { session?.back(); if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Tab)?.id) }
+    fun cameBack() { session?.back(); s.grading.wake(); if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Tab)?.id) }
 
     /** The app is in the background, or another window is used: study time does not go on (GOAL-3). */
     fun wentAway() { session?.away() }

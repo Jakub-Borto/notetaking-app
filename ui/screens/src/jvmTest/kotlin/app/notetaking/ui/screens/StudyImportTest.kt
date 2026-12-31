@@ -44,7 +44,7 @@ class StudyImportTest {
         val slides = library.children(l.id, NodeType.Pdf).first { it.name == "Slides" }.id; assertTrue(runBlocking { store.items(l.id) }.flatMap { it.made!!.value.sources }.any { it.file == slides })
     }
 
-    @Test fun `DEL-2 DEL-1 PIC-4 MATH-1 all questions can be read, with pictures and formulas, and deleted`() = appTest(height = 1400) {
+    @Test fun `DEL-2 DEL-1 PIC-1 PIC-4 MATH-1 MATH-2 SRC-5 all questions can be read, with pictures and formulas, and deleted`() = appTest(height = 1400) {
         val l = lecture(); import(); press("Add 16 items"); until("added") { count(l) == 16 }; test.runOnIdle { model.toasts.current = null }; press("More for the quiz"); press("Show all questions"); sees("Lecture 1: Addition, 11 questions")
         press("What is the result?"); until("the formula") { test.onAllNodesWithContentDescription("\\sum_{i=1}^{3} i = 1 + 2 + 3").fetchSemanticsNodes().isNotEmpty() }; until("fonts") { Formulas.isReady }
         // Letters, not only lines: RaTeX draws nothing for them as long as its fonts are missing.
@@ -59,7 +59,7 @@ class StudyImportTest {
         assertNull(library[l.id]!!.prompt); sees("Quiz and flashcards: own"); sees("No prompt yet"); press("Edit prompt"); type("Quiz and flashcards", ""); press("Save prompts"); until("removed") { library[l.id]!!.quizPrompt == null }
     }
 
-    @Test fun `MAKE-2 MAKE-4 MAKE-6 MAKE-7 files for a quiz, and for more questions later`() = appTest {
+    @Test fun `MAKE-2 MAKE-3 MAKE-4 MAKE-6 MAKE-7 MAKE-8 files for a quiz, and for more questions later`() = appTest {
         val l = lecture(); runBlocking { services.organizer.prompt(l.parent!!, "Explain it"); services.study.prompt(l.parent!!, PromptOf.QUIZ, "Easy questions please") }; fun on(name: String, yes: Boolean) = test.onNodeWithContentDescription(name).let { if (yes) it.assertIsOn() else it.assertIsOff() }
         press("Get files for AI"); sees("Prompt from: Easy math"); sees("Explain it"); on("AI notes", false); press("Quiz and flashcards"); sees("Easy questions please"); on("AI notes", true); on("Slides", true); picture("study-files"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); sees("Download the zip that Claude makes, come back and press “Import questions”"); picture("study-files-ready")
         val text = platform.clipboard; assertTrue(text.startsWith("Easy questions please\n")); assertTrue("slides-1 = \"Slides.pdf\", pages 1 to 5" in text); assertTrue("ai-note-1 = \"AI note.pdf\", pages 1 to 2" in text); assertFalse(QuizPrompt.EXISTING in text); assertEquals(setOf("Slides.pdf", "AI note.pdf"), platform.handedOver.map { it.name }.toSet()); assertEquals(2, library[l.id]!!.keys.size); press("Done")

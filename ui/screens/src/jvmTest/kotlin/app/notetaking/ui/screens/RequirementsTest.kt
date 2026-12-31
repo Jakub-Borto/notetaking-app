@@ -22,9 +22,10 @@ class RequirementsTest {
     private fun sources() = listOf("core", "data", "ui", "app").flatMap { File(root, it).walkTopDown().onEnter { d -> d.name != "build" }.filter { it.extension == "kt" && "Main" in it.path || it.extension == "kt" && "jvmShared" in it.path || it.extension == "kt" && "/main/" in it.path.replace('\\', '/') } }
     private fun TestApp.note(name: String) { test.runOnIdle { model.go(app.notetaking.application.Place.Note(named(name).id)) }; settled() }
 
-    @Test fun `AI-7 QS-9 the app talks to Microsoft and the releases page only`() {
+    @Test fun `AI-7 QS-9 GRADE-1 DATA-5 the app talks to Microsoft and the releases page only, and to Anthropic from one place`() {
         val hosts = sources().flatMap { f -> Regex("https?://([A-Za-z0-9.-]+)").findAll(f.readText()).map { it.groupValues[1] } }.toSet()
-        assertEquals(setOf("graph.microsoft.com", "login.microsoftonline.com", "localhost"), hosts - "github.com")
+        assertEquals(setOf("graph.microsoft.com", "login.microsoftonline.com", "localhost", "api.anthropic.com"), hosts - "github.com")
+        assertEquals(listOf("HaikuGrader.kt"), sources().filter { "api.anthropic.com" in it.readText() }.map { it.name })
     }
 
     @Test fun `UI-1 UI-2 UI-4 the colors of the SPEC, always dark, with enough contrast`() {

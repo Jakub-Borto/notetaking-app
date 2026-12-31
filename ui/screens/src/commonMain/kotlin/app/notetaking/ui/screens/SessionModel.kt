@@ -6,12 +6,14 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.notetaking.application.shortName
+import app.notetaking.application.study.GradeProblem
 import app.notetaking.domain.model.*
 import app.notetaking.domain.study.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
@@ -29,6 +31,7 @@ class Ask(val item: ItemState, rnd: Random, val shownMs: Long) {
     /** Null until it was checked and saved. */ var outcome by mutableStateOf<Outcome?>(null)
     /** Of an open answer. */ var score by mutableStateOf(-1); /** What was enough once stays done (TODAY-3). */ var best = -1; var answer: Id? = null
     /** What is known about it now, for "It comes back in 2 days". */ var after by mutableStateOf<Progress?>(null)
+    /** An open answer that was sent and has no score yet. */ var reading by mutableStateOf<Reading?>(null); var grade by mutableStateOf<Grade?>(null); /** Why there is no grade, when only the user can help. */ var said by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false); val isChecked get() = outcome != null
 
     val isAnswered get() = when (type) { ItemType.SINGLE, ItemType.MULTIPLE -> chosen.isNotEmpty(); ItemType.ORDER -> true; ItemType.MATCH -> matched.size == content.pairs.size; else -> text.isNotBlank() }
@@ -42,6 +45,10 @@ class Ask(val item: ItemState, rnd: Random, val shownMs: Long) {
     /** For the list of answers and the export. */
     fun given(): String = when (type) { ItemType.SINGLE, ItemType.MULTIPLE -> chosen.sorted().joinToString("; ") { content.options[it] }; ItemType.ORDER -> steps.joinToString("; ") { content.steps[it] }; ItemType.MATCH -> matched.toSortedMap().entries.joinToString("; ") { (t, x) -> "${content.pairs[t].term} = ${content.pairs[x].meaning}" }; ItemType.CARD -> ""; else -> text.trim() }
 }
+
+enum class Reading { Now, Later }
+/** So long the user waits for a grade. */
+private const val PATIENCE = 20_000L
 
 /** A quiz or flashcards that are open. They fill the window (PLACE-3). Every answer is saved at once (SES-4). */
 class SessionModel(val m: AppModel, val title: String, val deck: Deck, val lecture: Id?, val subject: Id?, private val items: Map<Id, ItemState>, ids: List<Id>, private val rnd: Random = Random.Default) {
@@ -60,7 +67,7 @@ class SessionModel(val m: AppModel, val title: String, val deck: Deck, val lectu
     fun input() { now = m.s.study.nowMs(); clock.input(now) }
     fun away() = clock.away(m.s.study.nowMs()); fun back() = clock.back(m.s.study.nowMs())
 
-    fun start() { show(); ticking = m.launchHere { while (isActive) { /* Real seconds, whatever the clock of the screen does. */ withContext(Dispatchers.Default) { delay(1000) }; now = m.s.study.nowMs(); clock.tick(now) } } }
+    fun start() { show(); ticking = m.launchHere { while (isActive) { /* Real seconds, whatever the clock of the screen does. */ withContext(Dispatchers.Default) { delay(1000) }; now = m.s.study.nowMs(); clock.tick(now); lookForGrade() } } }
 
     private fun show() {
         done = session.done; val id = session.current
@@ -74,7 +81,7 @@ class SessionModel(val m: AppModel, val title: String, val deck: Deck, val lectu
     /** Kept while typing, as quickly as other texts (GRADE-12). */
     fun type(a: Ask, text: String) { a.text = text; if (a.type != ItemType.OPEN) return; typing?.cancel(); typing = m.run("What you typed could not be saved.", "saving a draft") { delay(500); m.s.study.keepDraft(a.item.id, text) } }
 
-    fun check() { val a = ask ?: return; if (a.isChecked || a.busy || !a.isAnswered) return; if (a.type == ItemType.OPEN) checkOpen(this, a) else save(a, if (a.isRight()) Outcome.Right else Outcome.Wrong) }
+    fun check() { val a = ask ?: return; if (a.isChecked || a.busy || !a.isAnswered || a.isTurned && a.type == ItemType.OPEN) return; if (a.reading != null) { if (a.reading == Reading.Later) goOn(); return }; if (a.type == ItemType.OPEN) checkOpen(this, a) else save(a, if (a.isRight()) Outcome.Right else Outcome.Wrong) }
     fun turn() { ask?.let { if (it.type == ItemType.CARD && !it.isTurned) it.isTurned = true } }
     fun rate(o: Outcome) { val a = ask ?: return; if (a.type == ItemType.CARD && a.isTurned && !a.busy && !a.isChecked) save(a, o) { next() } }
     /** The user scored an open answer alone (GRADE-9). */
@@ -83,7 +90,7 @@ class SessionModel(val m: AppModel, val title: String, val deck: Deck, val lectu
         if (old == null) save(a, if (score >= Outcome.ENOUGH) Outcome.Right else Outcome.Wrong, score) else rescore(a, score)
     }
     /** "Not fair? Change it" (GRADE-7). */
-    fun rescore(a: Ask, score: Int) { val id = a.answer ?: return; if (a.busy || score !in 0..10) return; a.busy = true; m.run("The score could not be changed.", "changing a score") { try { m.s.study.score(a.item, id, score); scored(a, score) } finally { a.busy = false } } }
+    fun rescore(a: Ask, score: Int) { val id = a.answer ?: return; if (a.busy || score !in 0..10) return; a.busy = true; m.run("The score could not be changed.", "changing a score") { try { m.s.study.score(a.item, id, score); m.s.grading.scored(id); scored(a, score) } finally { a.busy = false } } }
     fun scored(a: Ask, score: Int) { a.score = score; a.best = maxOf(a.best, score); val o = if (score >= Outcome.ENOUGH) Outcome.Right else Outcome.Wrong; a.outcome = o; a.after = after(a, o) }
 
     private fun after(a: Ask, o: Outcome): Progress? { val b = m.book ?: return null; val i = b.items(a.item.lecture).firstOrNull { it.id == a.item.id } ?: return null; return Learning.after(b.counted(i).filter { it.atMs < a.shownMs }, m.s.study.outcomeNow(o)) }
@@ -99,16 +106,34 @@ class SessionModel(val m: AppModel, val title: String, val deck: Deck, val lectu
         } finally { a.busy = false }; then() }
     }
 
+    /** Saves an open answer, and only then asks for a grade. After 20 seconds the user can go on without it (GRADE-8). */
+    fun send(a: Ask) {
+        if (a.busy) return; a.busy = true; typing?.cancel(); val given = a.given()
+        m.run("The answer could not be saved.", "saving an open answer") {
+            val id = try { m.s.study.answer(a.item, Outcome.Open, given, -1, m.s.study.nowMs() - a.shownMs).also { a.answer = it; m.s.study.keepDraft(a.item.id, "") } } finally { a.busy = false }
+            a.reading = Reading.Now; val patience = launch { withContext(Dispatchers.Default) { delay(PATIENCE) }; if (a.reading == Reading.Now) a.reading = Reading.Later }
+            try { val g = m.s.grading.grade(a.item, id, given); if (ask === a && !isOver) { a.grade = g; a.reading = null; if (a.outcome == null) scored(a, g.score) } else m.s.grading.isNew(id) }
+            catch (e: GradeProblem.Temporary) { a.reading = Reading.Later; m.s.grading.wake() }
+            catch (e: GradeProblem) { a.said = e.text; a.isTurned = true; a.reading = null }
+            catch (e: Exception) { if (a.reading != null) a.reading = Reading.Later; throw e }
+            finally { patience.cancel() }
+        }
+    }
+    /** The grade came after all, while the question is still on the screen. */
+    private suspend fun lookForGrade() { val a = ask ?: return; val id = a.answer ?: return; if (a.reading != Reading.Later || id !in m.s.grading.news.value) return; val g = m.store.answers(a.item.id).firstOrNull { it.id == id }?.grade?.value ?: return; m.s.grading.looked(id); if (ask === a) { a.grade = g; a.reading = null; scored(a, g.score) } }
+    /** Going on without a grade finishes the item for today, whatever the grade will be. */
+    private fun waits(a: Ask) { val id = a.answer ?: return; if (a.reading != null && !a.isChecked) m.run("The answer could not be saved.", "going on without a grade") { m.s.study.wait(a.item, id) } }
+
     val comesAgain get() = session.comesAgain
     fun next() { val a = ask ?: return; val o = a.outcome ?: return; if (a.busy) return; session.answered(o.isDone || a.best >= Outcome.ENOUGH); show(); if (ask != null) afterItem(this) }
     /** Goes on before there is a grade. It counts as done for today (GRADE-8). */
-    fun goOn() { session.answered(true); show(); if (ask != null) afterItem(this) }
+    fun goOn() { ask?.let(::waits); session.answered(true); show(); if (ask != null) afterItem(this) }
     fun delete() { val a = ask ?: return; session.remove(a.item.id); deleteQuestion(m, a.item); show() }
 
     /** X, Escape or Back: closes the slide first, then the quiz. What was not checked is still there next time. */
     fun close() { if (slides != null) { slides = null; return }; leave() }
     private var isOver = false
-    fun leave() { if (isOver) return; isOver = true; val a = ask; if (a != null && a.type == ItemType.OPEN && !a.isChecked) { typing?.cancel(); m.run("What you typed could not be saved.", "saving a draft") { m.s.study.keepDraft(a.item.id, a.text) } }; ticking?.cancel(); clock.stop(m.s.study.nowMs()); if (m.session === this) m.session = null }
+    fun leave() { if (isOver) return; isOver = true; val a = ask; if (a != null) waits(a); if (a != null && a.type == ItemType.OPEN && a.answer == null) { typing?.cancel(); m.run("What you typed could not be saved.", "saving a draft") { m.s.study.keepDraft(a.item.id, a.text) } }; ticking?.cancel(); clock.stop(m.s.study.nowMs()); if (m.session === this) m.session = null }
     private fun end() { val s = this; leave(); sessionEnded(s) }
 }
 

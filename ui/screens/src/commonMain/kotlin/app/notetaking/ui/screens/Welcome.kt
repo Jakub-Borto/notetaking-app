@@ -85,10 +85,17 @@ fun exportEverythingDialog(m: AppModel): Unit = m.show { close ->
         val f = m.exportEverything { text, part -> step = text to part }; close(); m.s.platform.deliver(listOf(f), "Export everything")?.let { m.toasts.show(it) }
     } finally { job = null } } }
     AppDialog("Export everything", ::stop, buttons = { AppButton("Cancel", ::stop); AppButton("Export", ::start, icon = Icons.FileDown, kind = ButtonKind.Primary, enabled = job == null) }) {
-        Label("Makes one zip with all your folders. Every note is in it as a PDF and as data, with its images, slides, recordings and AI notes.", lineHeight = 24.sp)
+        Label("Makes one zip with all your folders. Every note is in it as a PDF and as data, with its images, slides, recordings and AI notes. Questions and your answers are in it too.", lineHeight = 24.sp)
         Quiet("Anything can open these files, even without this app. With many recordings it can take some minutes.", maxLines = 3)
         if (job != null) Doing(step.first.ifEmpty { "Preparing…" }, step.second)
     }
+}
+
+/** The questions of a lecture in the format of an import, and its answers for the table (DATA-7). Null: it has none. */
+private suspend fun AppModel.exportQuestions(x: NodeState, answered: MutableList<app.notetaking.application.study.StudyExport.Answered>): app.notetaking.application.study.StudyExport.Questions? {
+    val removed = store.imports().filter { it.isBinned }.map { it.id }.toSet(); val items = store.items(x.id).filter { !it.isBinned && it.made!!.value.import !in removed }; if (items.isEmpty()) return null
+    for (i in items) for (a in store.answers(i.id)) answered += app.notetaking.application.study.StudyExport.Answered(x.name, i, a)
+    return app.notetaking.application.study.StudyExport.questions(x.name, items, library.inside(x).associate { it.id to (it.name to (it.type == NodeType.AiNote)) })
 }
 
 suspend fun AppModel.exportEverything(step: (String, Float) -> Unit): OutFile {
@@ -97,7 +104,7 @@ suspend fun AppModel.exportEverything(step: (String, Float) -> Unit): OutFile {
     /** Names can repeat in the app, but not in a zip. */
     fun place(path: String, end: String = ""): String { var p = "$path$end"; var i = 2; while (!used.add(p.lowercase())) p = "$path ${i++}$end"; return p }
     suspend fun text(name: String, text: String) { val f = "$folder/${n++}"; s.packer.text(f, text); out += OutFile(name, f) }
-    val names = HashMap<String, String>()
+    val names = HashMap<String, String>(); val answered = ArrayList<app.notetaking.application.study.StudyExport.Answered>()
     suspend fun go(x: NodeState, at: String) {
         val base = "$at${fileName(x.name)}"; done++; val part = done.toFloat() / all; fun say(page: String) = step("${done.coerceAtMost(all)} of $all: “${x.name}”$page", (part * .8f).coerceAtMost(.8f))
         say("")
@@ -105,6 +112,10 @@ suspend fun AppModel.exportEverything(step: (String, Float) -> Unit): OutFile {
             NodeType.Folder, NodeType.Lecture -> {
                 val here = place(base); x.prompt?.let { text("$here/Prompt.txt", it) }
                 for (c in l.inside(x).filter { l.parentOf(it)?.id == x.id && !it.isBinned }.sortedBy { it.type != NodeType.Pdf }) go(c, "$here/")
+                if (x.type == NodeType.Lecture) exportQuestions(x, answered)?.let { q ->
+                    text("$here/Questions/questions.json", q.json)
+                    for ((name, f) in q.pictures) { val path = s.files.path(f.hash); if (path == null) missing += "a picture of a question in ${x.name}" else out += OutFile("$here/Questions/$name", path) }
+                }
             }
             NodeType.Pdf, NodeType.Recording, NodeType.AiNote -> if (x.file == null) text(place(base, ".md"), x.text.sorted.joinToString("\n\n---\n\n") { it.value.text }) else { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else { val name = place(base.removeSuffix(".${f.extension}"), ".${f.extension}"); names[f.hash] = name.substringAfterLast('/'); out += OutFile(name, path) } }
             NodeType.Note -> {
@@ -123,6 +134,7 @@ suspend fun AppModel.exportEverything(step: (String, Float) -> Unit): OutFile {
     }
     for (x in l.children(null, NodeType.Folder, NodeType.Lecture, NodeType.Note)) go(x, "")
     for (x in l.bin.filter { it.type != NodeType.Shape }) go(x, "Bin/")
+    if (answered.isNotEmpty()) text("Study answers.html", app.notetaking.application.study.StudyExport.answers(answered) { ms, _ -> "${dayDate(ms)}, ${clock(ms)}" })
     if (missing.isNotEmpty()) text("Missing.txt", "These files are not on this device yet. Sync first and export again to get them.\n\n" + missing.joinToString("\n"))
     if (problems.isNotEmpty()) text("Problems.txt", problems.joinToString("\n"))
     step("Packing everything into one file…", .8f); val zip = "${s.outFolder}/${newId()}.zip"; s.packer.zip(out, zip) { step("Packing everything into one file…", .8f + .2f * it) }; s.packer.folder("export"); return OutFile("Notetaking App export.zip", zip)

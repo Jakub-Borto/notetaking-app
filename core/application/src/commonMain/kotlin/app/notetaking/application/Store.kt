@@ -82,6 +82,8 @@ interface Store {
     suspend fun items(lecture: Id): List<ItemState>
     suspend fun item(id: Id): ItemState?
     suspend fun answers(item: Id): List<AnswerState>
+    /** All answers to items of one type, the oldest first. */
+    suspend fun answersOf(type: Int): List<AnswerState>
     suspend fun imports(): List<ImportState>
     /** Deleted by themselves, not with their import. */
     suspend fun binnedItems(): List<ItemState>

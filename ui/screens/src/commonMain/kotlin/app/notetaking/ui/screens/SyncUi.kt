@@ -1,11 +1,7 @@
 package app.notetaking.ui.screens
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -131,15 +127,25 @@ private fun signOutDialog(m: AppModel, a: CloudAccount): Unit = m.show { close -
 }
 
 /** The client ID is typed or pasted once. Afterwards only its end is shown (SET-2). */
-fun keysDialog(m: AppModel, a: CloudAccount, after: () -> Unit = {}): Unit = m.show { close ->
+fun keysDialog(m: AppModel, a: CloudAccount?, after: (() -> Unit)? = null): Unit = m.show { close ->
+    AppDialog("Keys and IDs", close, buttons = { if (after == null) AppButton("Done", close, kind = ButtonKind.Primary) else AppButton("Cancel", close) }) {
+        if (a != null) MicrosoftId(m, a) { if (after != null) { close(); after() } }
+        // Only what is needed right now, when the way to OneDrive leads here.
+        if (after == null) { if (a != null) Line(); HaikuKey(m) }
+    }
+}
+
+@Composable
+private fun MicrosoftId(m: AppModel, a: CloudAccount, after: () -> Unit) {
     val saved by a.clientId.collectAsState(); var text by remember { mutableStateOf("") }; var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }; var busy by remember { mutableStateOf(false) }
     fun act(then: suspend () -> Unit) { busy = true; m.run("The ID could not be saved.", "saving the client ID") { try { if (text.isNotBlank()) { a.setClientId(text); text = "" }; then() } catch (e: app.notetaking.application.errors.ExpectedProblem) { result = false to e.userMessage } finally { busy = false } } }
-    AppDialog("Keys and IDs", close, buttons = {
-        AppButton(if (busy) "Testing…" else "Test connection", { if (!busy) act { result = a.test() } })
-        AppButton("Save", { act { if (a.clientId.value.isNotEmpty()) { close(); after() } else result = false to "Enter the client ID first." } }, kind = ButtonKind.Primary)
-    }) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FirstInput(text, { text = it; result = null }, "Microsoft application (client) ID", saved.ifEmpty { "00000000-0000-0000-0000-000000000000" })
         Quiet("Encrypted and saved only on this device. It’s never sent to GitHub.", maxLines = 2)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppButton("Save", { act { if (a.clientId.value.isNotEmpty()) { result = true to "Saved."; after() } else result = false to "Enter the client ID first." } })
+            AppButton(if (busy) "Testing…" else "Test connection", { if (!busy) act { result = a.test() } })
+        }
         result?.let { (ok, t) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Icon(if (ok) Icons.CircleCheck else Icons.TriangleAlert, 20.dp, if (ok) Colors.Ok else Colors.Text); Label(t, lineHeight = 22.sp) } }
         a.redirect?.let { r -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Label("Redirect address of this tablet", weight = FontWeight.Bold)

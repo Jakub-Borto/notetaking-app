@@ -17,6 +17,7 @@ dependencies {
     implementation(project(":data:update"))
     implementation(project(":data:recording"))
     implementation(project(":data:quicksync"))
+    implementation(project(":data:grading"))
     testImplementation(kotlin("test"))
     implementation(libs.ktor.client.java)
     implementation(libs.compose.foundation)
@@ -57,6 +58,7 @@ tasks.register<JavaExec>("drive") {
     dependsOn("testClasses"); classpath(sourceSets["test"].runtimeClasspath); mainClass.set("app.notetaking.desktop.Driver"); args("8790")
     jvmArgs("-Xmx2g", "-Dfile.encoding=UTF-8", "-Dapp.version=$appVersion", "-Dapp.data=${layout.buildDirectory.dir("drive-data").get().asFile.path}")
     providers.gradleProperty("fake").orNull?.let { environment("NOTES_FAKE_CLOUD", it) }
+    providers.gradleProperty("haiku").orNull?.let { environment("NOTES_FAKE_HAIKU", it) }
 }
 
 /**

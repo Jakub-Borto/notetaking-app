@@ -35,7 +35,7 @@ A new session continues from here. Read CLAUDE.md first.
 
 Quizzes, flashcards and the Study module are built on the branch `study` only, following [docs/STUDY.md](docs/STUDY.md). It is not merged into `main` until the user says so. Small fixes of the normal app go to `main` first and then into `study`.
 
-**State on 2026-12-31:** steps 0, 1 and 2 are done. All answers are in STUDY.md.
+**State on 2026-12-31:** steps 0 to 5 are done, and step 6 up to what only the user can check. All answers are in STUDY.md.
 
 **Step 1, foundation:**
 
@@ -50,9 +50,16 @@ Quizzes, flashcards and the Study module are built on the branch `study` only, f
 - Formulas are drawn by RaTeX (`Formula.kt`, decision 11). The user chose it.
 - The test subject is in `testdata/study/test-subject`. `TestSubject.kt` makes it (`WRITE_SUBJECT=1`) and checks every answer and page.
 - Tests: `StudyImportTest`, `QuizPromptTest`, `TestSubject`. `scripts/try_questions.py` does it in the tablet app on the emulator.
-- Not there on purpose, because they lead to later steps: "Start" and "Reset" in the boxes (step 3), "Add to Study" and "Open queue" (step 4).
 
-**Waiting for the user:** what they think of the first screens (STUDY.md section 12). And whether the tablet shows "Up to date": then no old text notes exist there either (MATH-6), and `aiNoteDialog`, `Organizer.aiNote` and what belongs to it can go. Lists and tables of `Markdown.kt` stay. **Next:** step 3 (learning).
+**Step 3, learning:** `domain/study/Session.kt` (order, repeating, study clock), `SessionModel.kt`, `StudyWindow.kt` (quiz and cards), `SlidesWindow.kt`, `StudyEnd.kt` (reset, goal, end of a session). Tests: `StudySessionTest`.
+
+**Step 4, Study:** `StudyPage.kt` (Study, one subject, tables), `StudyQueue.kt` (queue, subjects, limits). "Next day" is there when `Services.isTest`. Tests: `StudyPageTest`.
+
+**Step 5, Haiku:** `application/study/Grading.kt` (key, tries, waiting answers, costs), module `data/grading` (`HaikuGrader`), `StudyGrades.kt`. Decision 12. Tests: `GradingTest` against `FakeHaiku`, `GradingUiTest`. Never tried with a real key. A pretended Haiku for the apps: `./gradlew :data:grading:fakeHaiku`, then `NOTES_FAKE_HAIKU=http://127.0.0.1:8788` for the laptop, or the file `files/fake-haiku.txt` in the tablet app.
+
+**Step 6, finish:** export (`StudyExport`), help topics, tips, `StudyRulesTest`, STUDY.md in `docs/test-coverage.md`.
+
+**Waiting for the user:** what they think of the first screens (STUDY.md section 12). And whether the tablet shows "Up to date": then no old text notes exist there either (MATH-6), and `aiNoteDialog`, `Organizer.aiNote` and what belongs to it can go. Lists and tables of `Markdown.kt` stay. **Next:** what the user finds with the list in HUMAN_TODO.md.
 
 **The tablet fix** (a damaged database was deleted by Android, and not copied before its format changes) is on `main` since 2026-12-31, for the next version of the normal app. Not published yet.
 

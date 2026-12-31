@@ -22,4 +22,6 @@ actual fun relativeDay(ms: Long, nowMs: Long): String {
 
 actual fun clock(ms: Long): String = CLOCK.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
+actual fun dayDate(ms: Long): String = DATE.format(day(ms))
+actual fun monthStart(ms: Long): Long = day(ms).withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 actual fun zoneMinutes(ms: Long): Int = java.util.TimeZone.getDefault().getOffset(ms) / 60_000

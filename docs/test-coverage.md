@@ -10,8 +10,8 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | UI-1 Always dark, with white pages. No light mode and no setting for it. | RequirementsTest: the colors of the SPEC, always dark, with enough contrast |
 | UI-2 Colors: | RequirementsTest: the colors of the SPEC, always dark, with enough contrast |
 | UI-3 Font: Figtree, bundled. Icons: Lucide, bundled. Include both licenses in the app and … | RequirementsTest: font, icons and libraries come with their licenses |
-| UI-4 Text has a contrast of at least 4.5:1. Touch targets are at least 44 dp. | RequirementsTest: the colors of the SPEC, always dark, with enough contrast<br>RequirementsTest: everything that can be pressed is large enough for a finger and has a name |
-| UI-5 Works in landscape and portrait, and in a resized Windows window. When the toolbar … | MenusTest: nothing is cut off in portrait and in small windows<br>StudyImportTest: the lecture page fits on the tablet, upright and across, and in a small window |
+| UI-4 Text has a contrast of at least 4.5:1. Touch targets are at least 44 dp. | RequirementsTest: the colors of the SPEC, always dark, with enough contrast<br>RequirementsTest: everything that can be pressed is large enough for a finger and has a name<br>StudyPageTest: Study on the upright tablet and in a small window<br>StudySessionTest: a quiz on the tablet, upright and in a small window |
+| UI-5 Works in landscape and portrait, and in a resized Windows window. When the toolbar … | MenusTest: nothing is cut off in portrait and in small windows<br>StudyImportTest: the lecture page fits on the tablet, upright and across, and in a small window<br>StudyPageTest: Study on the upright tablet and in a small window<br>StudySessionTest: a quiz on the tablet, upright and in a small window |
 | UI-6 Every folder has its own color, chosen from: blue #8FB0FF, green #6FD6A0, yellow … | MenusTest: pictures of every place<br>MenusTest: creating a folder, a lecture and a note where the user is<br>MenusTest: renaming, coloring, prompts and moving |
 | UI-7 The tab bar and the toolbar are low, together less than 96 dp, so that the page gets … | WritingTest: the tab bar and the toolbar leave most of the height to the page |
 | UI-8 Nothing works silently. Whatever takes longer than a moment says what it does until it … | ProgressUiTest: work that takes longer stays visible until it is over, short work shows nothing<br>ProgressUiTest: importing, files for AI and the big export say what they do and how far they are<br>ProgressUiTest: a picture that has not arrived says so in its place, and a PDF shows what OneDrive does |
@@ -153,7 +153,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | AI-4 PDFs over 100 pages are split. If there would be more than 20 separate files, notes … | AiPlanTest: long PDFs are split at 100 pages without losing one<br>AiPlanTest: with more than 20 files notes are combined first<br>AiPlanTest: AI notes are PDFs, split like others and combined under their own name<br>PdfTest: joining and splitting keeps every page |
 | AI-5 Without any prompt, the user can write one and choose where to save it, or continue … | LectureToolsTest: files for AI with a prompt, without one, and what is missing |
 | AI-6 AI notes are PDFs that the user adds to a lecture with "Add PDF". They are kept apart … | LectureToolsTest: Markdown, tables, code and formulas are understood<br>LectureToolsTest: a version of an AI note that arrives while it is being edited is not replaced<br>LectureToolsTest: an AI note from before they were PDFs can still be read, edited, renamed and deleted<br>PdfScreenTest: AI notes are a PDF that opens in a tab, and the file stays as it is<br>PdfScreenTest: a damaged PDF gives a message and adds nothing |
-| AI-7 The app never contacts an AI service and needs no API key. | RequirementsTest: the app talks to Microsoft and the releases page only |
+| AI-7 The app needs no API key and never contacts an AI service, with one exception: Claude … | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
 
 ## SAVE
 
@@ -222,13 +222,13 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | QS-6 If a slide's PDF is missing on the other device, its page says "Slide 12, waiting for … | RequirementsTest: a slide whose PDF is not here yet says so and still shows the ink |
 | QS-7 Devices are paired once: the laptop shows a QR code and the tablet scans it. All … | QuickSyncTest: pairing with the picture of the code, and removing a device<br>QuickSyncTest: nobody else can read, change or repeat anything<br>QuickSyncUiTest: the laptop shows a code that stays the same, and says when it is paired<br>QuickSyncUiTest: the tablet reads the code from a photo or takes a typed one |
 | QS-8 If the devices cannot reach each other, the app says so quietly and OneDrive takes … | QuickSyncTest: lost connections and restarts lose nothing, and being unreachable is said quietly<br>QuickSyncUiTest: the switch in a note works for the whole app and problems are said quietly<br>By hand: University Wi-Fi: HUMAN_TODO.md |
-| QS-9 Do not build an internet relay. | RequirementsTest: the app talks to Microsoft and the releases page only |
+| QS-9 Do not build an internet relay. | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
 
 ## ERR
 
 | Requirement | Tests |
 | --- | --- |
-| ERR-1 Every unexpected error opens a big pop-up with the exact error. The prototype shows it … | ErrorCenterTest: an unexpected error opens the pop-up with everything in it<br>ErrorPopUpTest: the pop-up shows the exact error, copies it, saves it and closes<br>MenusTest: the test in Settings opens the real pop-up and it is listed afterwards |
+| ERR-1 Every unexpected error opens a big pop-up with the exact error. The prototype shows it … | ErrorCenterTest: an unexpected error opens the pop-up with everything in it<br>ErrorPopUpTest: the pop-up shows the exact error, copies it, saves it and closes<br>GradingUiTest: an unexpected error opens the pop-up, and the answer waits<br>MenusTest: the test in Settings opens the real pop-up and it is listed afterwards |
 | ERR-2 It contains, in this order: | ErrorCenterTest: an unexpected error opens the pop-up with everything in it |
 | ERR-3 Buttons: Copy error (everything, as text), Save report (a text file), Try again where … | ErrorCenterTest: try again closes the pop-up and repeats the action<br>ErrorPopUpTest: the pop-up shows the exact error, copies it, saves it and closes<br>ErrorPopUpTest: try again is offered where it makes sense |
 | ERR-4 If the app crashes completely, the error is written to disk first, and the pop-up … | ErrorCenterTest: a crash is on disk first and appears at the next start, once<br>ErrorCenterTest: the pop-up still opens when the report cannot be written<br>FileReportStoreTest: a crash stays unseen until the pop-up was closed<br>FileReportStoreTest: a damaged report never stops the start<br>FileReportStoreTest: errors on background threads reach the pop-up and the app keeps running |
@@ -278,3 +278,250 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | PERF-4 Every page has a small preview stored on the device. A page or tile that is not ready … | ProgressUiTest: the small picture of a page has its images in it, also when one arrives later<br>RequirementsTest: only pages near the view are kept, and a page that is not ready shows its preview<br>SpeedUiTest: a note with 100 pages opens at once, and a page gets sharp quickly |
 | PERF-5 Level of detail: when zoomed out or scrolling fast, strokes and images are simplified … | BoardTest: the board looks the same far from the middle, and the grid gets wider from far away<br>RequirementsTest: drawing detail simplifies only while something moves |
 | PERF-6 Leaving a note saves it, then removes it from RAM. If saving fails, it stays in RAM … | SpeedUiTest: a note with 100 pages opens at once, and a page gets sharp quickly<br>WritingTest: when saving fails the note stays in memory, the error opens, and trying again saves it |
+
+# Study (docs/STUDY.md)
+
+## PLACE
+
+| Requirement | Tests |
+| --- | --- |
+| PLACE-1 There are two ways in. From the lecture: all its questions and cards, at any time. … | StudyPageTest: the card on Home, the Study page and its numbers |
+| PLACE-2 Study uses the normal frame with sidebar and top bar. The path is Study > Calculus, … | StudyPageTest: the card on Home, the Study page and its numbers<br>StudyPageTest: an empty Study explains how to start, and Back goes one level up |
+| PLACE-3 A quiz or a deck fills the whole window, without the sidebar. An X at the top left … | StudySessionTest: a whole quiz with every type of question |
+| PLACE-4 Study is reached from its card on Home. It gets no entry in the sidebar. | StudyPageTest: the card on Home, the Study page and its numbers |
+| PLACE-5 A subject shows a small book icon everywhere its folder appears: at the end of its row … | StudyPageTest: a folder becomes a subject and shows it everywhere |
+
+## MAKE
+
+| Requirement | Tests |
+| --- | --- |
+| MAKE-1 A lecture has a Study bar below the prompt bar. Its content depends on the lecture: | StudyImportTest: questions are checked, added and taken back<br>StudyPageTest: a lecture is added to Study, and its bar says where it is<br>StudyPageTest: a learned lecture leaves the queue, and Keep it puts it back |
+
+## PROMPT
+
+| Requirement | Tests |
+| --- | --- |
+| PROMPT-1 There are three prompts. (Decided 2026-12-30.) | StudyStoreTest: each prompt is inherited on its own<br>StudyImportTest: three prompts in one window, each inherited on its own |
+
+## MAKE
+
+| Requirement | Tests |
+| --- | --- |
+| MAKE-2 "Get files for AI" first asks which prompt the user wants, shows it, and then selects … | StudyImportTest: files for a quiz, and for more questions later |
+| MAKE-3 PDFs are always sent complete with their pictures, never as text only. | StudyImportTest: files for a quiz, and for more questions later |
+| MAKE-4 What the app copies has two parts: the quiz prompt, which the user can edit, and the … | StudyImportTest: files for a quiz, and for more questions later |
+| MAKE-5 The first quiz prompt, used until the user writes one: | StudyRulesTest: the first quiz prompt is there until the user writes one |
+| MAKE-6 The fixed part. Fill in the braces. Keep this text in one place in the code and test … | QuizPromptTest: the examples in the prompt are read by the same code as a real file<br>StudyImportTest: files for a quiz, and for more questions later |
+| MAKE-7 "More questions" works at any time. It also sends the existing questions as … | LearningRulesTest: what is due in a lecture, weak topics, and starting again<br>QuizPromptTest: more questions name what is there and what is often wrong<br>QuestionFileTest: the second file works, and has the picture it names<br>StudyImportTest: files for a quiz, and for more questions later |
+| MAKE-8 After the files are ready, the list of next steps says: paste the prompt into Claude, … | StudyImportTest: files for a quiz, and for more questions later |
+
+## FILE
+
+| Requirement | Tests |
+| --- | --- |
+| FILE-1 The app accepts a zip with questions.json and img/, and also a single .json file … | QuestionFileTest: a folder around everything and a file without pictures are fine |
+| FILE-2 The whole format. testdata/study/good.zip has one valid example of every type. | QuestionFileTest: the good file has one item of every type |
+| FILE-3 Texts may contain Markdown as in the app today: bold, italic, code, code blocks, line … | StudyRulesTest: HTML is plain text, and a broken formula is shown as it is written |
+| FILE-4 All of this works in every text the user reads: question, options, steps, pairs, … | StudyRulesTest: HTML is plain text, and a broken formula is shown as it is written |
+
+## PIC
+
+| Requirement | Tests |
+| --- | --- |
+| PIC-1 A picture stands in the text exactly where it should appear, written as in Markdown: | StudyImportTest: all questions can be read, with pictures and formulas, and deleted |
+| PIC-2 Pictures can be anything that helps: a drawing, a diagram, a graph, a table or a part … | By hand: The import accepts PNG and JPG only: QuestionFileTest, broken.zip |
+| PIC-3 The words in the square brackets describe the picture. The app shows them if the … | StudyRulesTest: a picture that is not there yet is described, and the quiz works |
+| PIC-4 Pictures are shown on a white card with rounded corners, because they usually have … | StudyImportTest: all questions can be read, with pictures and formulas, and deleted |
+| PIC-5 A picture must not give away the answer. If the picture shows the solution, it belongs … | By hand: A rule for Claude, in the prompt (QuizPrompt) |
+| PIC-6 A picture that is named but missing in the zip is an import problem (IMP-4). A picture … | QuestionFileTest: the broken file gives exactly the three problems |
+| PIC-7 File names never decide where a picture is stored. Two lectures, or two imports into … | StudyStoreTest: an import adds questions with their pictures and changes nothing else<br>StudyExportTest: two pictures with the same name keep apart in the export |
+| PIC-8 The same picture used several times is stored once. | StudyStoreTest: an import adds questions with their pictures and changes nothing else |
+| PIC-9 Pictures follow their question. When a question goes to the bin, its pictures go with … | StudyStoreTest: pictures go when nothing uses them any more, not before |
+| PIC-10 Test: two lectures with different img/graph.png; one lecture with two imports that … | StudyStoreTest: pictures go when nothing uses them any more, not before |
+| PIC-11 If the app stores files in another way today, that is a difference: tell the user … | By hand: Files are stored by their hash already |
+
+## MATH
+
+| Requirement | Tests |
+| --- | --- |
+| MATH-1 The app draws LaTeX in Study: $formula$ inside a line and $$formula$$ on its own line. … | StudyImportTest: all questions can be read, with pictures and formulas, and deleted |
+| MATH-2 Use an existing library. Two candidates made for Compose Multiplatform on Android and … | StudyImportTest: all questions can be read, with pictures and formulas, and deleted |
+| MATH-3 If a formula cannot be drawn, show its LaTeX text and go on. Never crash and never … | StudyRulesTest: HTML is plain text, and a broken formula is shown as it is written |
+| MATH-4 If no library is good enough, tell the user. The way out is that Claude makes pictures … | By hand: Not needed: a library was found, docs/decisions/0011-formulas.md |
+| MATH-5 Formulas are only for Study now. Text boxes in notes stay as they are. | StudyRulesTest: a text box in a note shows dollars and braces as they are typed |
+| MATH-6 The app's own formula drawing (Formula.kt) is removed, and so are AI notes that are … | By hand: The own drawing is gone. The text notes stay until the user has looked on the tablet: HUMAN_TODO.md |
+
+## FILE
+
+| Requirement | Tests |
+| --- | --- |
+| FILE-5 The app gives every item its own permanent ID. IDs from the file are only used inside … | StudyRulesTest: the same file twice gives new items and mixes nothing up |
+| FILE-6 The app remembers which key such as slides-1 stood for which PDF, also for split … | QuizPromptTest: every file gets a key, parts of one file belong together, and own notes get none<br>QuizPromptTest: a key keeps its meaning when files are added later<br>QuestionFileTest: a page in a split or combined file leads to the page of the original<br>StudyStoreTest: pages lead to the PDFs that were sent, and what is unclear is asked<br>StudyImportTest: with several PDFs the user says which one is meant, and missing pages are listed |
+
+## IMP
+
+| Requirement | Tests |
+| --- | --- |
+| IMP-1 "Import questions" opens the file dialog. On the laptop, dropping the zip on the … | StudyStoreTest: an import adds questions with their pictures and changes nothing else<br>StudyImportTest: questions are checked, added and taken back |
+| IMP-2 The app checks everything first and changes nothing until the user confirms. A window … | StudyStoreTest: pages lead to the PDFs that were sent, and what is unclear is asked<br>StudyImportTest: questions are checked, added and taken back<br>StudyImportTest: with several PDFs the user says which one is meant, and missing pages are listed |
+| IMP-3 Similar questions are not looked for. All questions of a file are added, and the user … | StudyRulesTest: the same file twice gives new items and mixes nothing up |
+| IMP-4 If the file is broken, nothing is imported. The window says "This file can't be … | QuestionFileTest: the broken file gives exactly the three problems<br>QuestionFileTest: every kind of mistake is named with its item<br>StudyImportTest: a broken file changes nothing and says exactly what is wrong |
+| IMP-5 An import is one undo step. After it, a message says "22 items added" with "Undo". … | StudyImportTest: questions are checked, added and taken back |
+
+## DEL
+
+| Requirement | Tests |
+| --- | --- |
+| DEL-1 "Delete question" is in the "..." menu of a question, after answering and in the list … | QuizPromptTest: more questions name what is there and what is often wrong<br>StudyStoreTest: pictures go when nothing uses them any more, not before<br>StudyStoreTest: after 30 days a question is gone, and restoring before brings back its progress<br>StudyImportTest: all questions can be read, with pictures and formulas, and deleted<br>StudySessionTest: resetting asks, can be undone, and a question can be deleted after answering |
+| DEL-2 "..." on a quiz or a deck has "Show all questions": a simple list with type, known and … | StudyImportTest: all questions can be read, with pictures and formulas, and deleted |
+
+## IMP
+
+| Requirement | Tests |
+| --- | --- |
+| IMP-6 If the lecture had finished and left the queue, ask "Study the new ones?" with "Yes" … | StudyImportTest: when everything was learned, the app asks whether to study the new ones |
+| IMP-7 An import never changes existing items, answers or progress. A test must prove it. | StudyStoreTest: an import adds questions with their pictures and changes nothing else |
+| IMP-8 Treat the file as untrusted: limit size and number of files, ignore paths that leave … | QuestionFileTest: a zip can neither write outside its folder nor fill the disk |
+
+## LEARN
+
+| Requirement | Tests |
+| --- | --- |
+| LEARN-1 For every item, the first answer of a study day changes its state, and a wrong answer … | LearningRulesTest: every case of the file<br>LearningRulesTest: the example with 25 items<br>LearningRulesTest: a day ends at 4 in the morning, also when the clocks change and when travelling<br>LearningRulesTest: a wrong answer counts at any time of the day, a right one only first<br>StudySessionTest: a wrong answer comes back at the end, and the next start goes on with what is left |
+| LEARN-2 A right answer before the item is due does not count as the second one. Practicing on … | LearningRulesTest: every case of the file |
+| LEARN-3 Days are counted from the real answer. Skipped days are harmless: the item waits, and … | LearningRulesTest: every case of the file |
+| LEARN-4 A learned item stays learned until a wrong answer in later practice. Then it is due … | LearningRulesTest: every case of the file |
+| LEARN-5 What counts as right: | LearningRulesTest: numbers and texts that are typed<br>StudySessionTest: a whole quiz with every type of question |
+| LEARN-6 If the user changes the score of an open answer, the new score counts from the time of … | StudyStoreTest: the first answer starts a lecture, and a grade counts from the time of its answer |
+| LEARN-7 The state is always calculated from the list of answers. Never store a percentage or a … | LearningRulesTest: every case of the file |
+
+## SES
+
+| Requirement | Tests |
+| --- | --- |
+| SES-1 First everything that was due earlier or today, oldest first. Then new items, lecture … | LearningRulesTest: due items come first, the oldest at the beginning, then new ones by lecture |
+| SES-2 Options, pairs and steps are shuffled each time, except with fixedOrder. Steps never … | LearningRulesTest: steps never start in the right order<br>StudySessionTest: steps are dragged, and with the arrows moved |
+| SES-3 A wrong item goes to the end of the session and repeats until it is right. After three … | LearningRulesTest: a wrong item goes to the end until it is right, and after three misses it leaves<br>StudySessionTest: a whole quiz with every type of question<br>StudySessionTest: a wrong answer comes back at the end, and the next start goes on with what is left |
+| SES-4 Leaving is possible at any time. Every answer is saved at once. The next start … | StudySessionTest: a whole quiz with every type of question |
+| SES-5 Starting from a lecture asks nothing if something is due: it starts with that. If … | LearningRulesTest: what is due in a lecture, weak topics, and starting again<br>StudySessionTest: the keyboard is enough for a whole quiz and for cards |
+
+## TODAY
+
+| Requirement | Tests |
+| --- | --- |
+| TODAY-1 A subject's list for today holds everything due today or earlier, and all new items of … | LearningRulesTest: the example with 25 items<br>LearningRulesTest: without a started lecture the first one with questions counts<br>StudyStoreTest: the first answer starts a lecture, and a grade counts from the time of its answer |
+| TODAY-2 An item is done for today when it was right today, also on a second try, when a card … | LearningRulesTest: three misses finish an item for today |
+| TODAY-3 Today's percentage is done items divided by the list. It never goes down during the … | LearningRulesTest: what comes later on the same day is extra, and the rest joins the next day<br>LearningRulesTest: today's percentage never goes down, whatever the user does |
+| TODAY-4 The Study card on Home says how many quizzes and decks still have something today: "3 … | StudyPageTest: the card on Home, the Study page and its numbers |
+
+## GOAL
+
+| Requirement | Tests |
+| --- | --- |
+| GOAL-1 The goal is minutes per day for all subjects together. It starts at 30 and changes in … | StudyPageTest: the goal and the limits are changed in Study and in Settings |
+| GOAL-2 Time counts only inside a quiz or a deck, also while looking at a slide from there. … | LearningRulesTest: the clock stops after a minute without input and at once in the background<br>StudySessionTest: time counts only in a quiz and is saved for the lecture |
+| GOAL-3 After one minute without touch, pen, mouse or key, the clock stops until the next … | LearningRulesTest: the clock stops after a minute without input and at once in the background<br>StudySessionTest: time counts only in a quiz and is saved for the lecture |
+| GOAL-4 Time can be split over the day and over both devices. More than the goal is shown as … | LearningRulesTest: the clock stops after a minute without input and at once in the background<br>StudyStoreTest: time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped |
+| GOAL-5 When the goal is reached, wait until the current item is finished, then show "Goal … | StudyPageTest: the goal is said once a day, after the item, and Stop goes Home |
+| GOAL-6 If everything is finished before the goal, the goal counts as done: "All done for … | StudyPageTest: a finished subject, everything finished, and the next lecture |
+| GOAL-7 When a subject is finished and others are not, ask: "Databases is done for today. Go … | StudyPageTest: a finished subject, everything finished, and the next lecture |
+
+## PROG
+
+| Requirement | Tests |
+| --- | --- |
+| PROG-1 Study shows four numbers for every subject, always visible: | LearningRulesTest: the example with 25 items<br>StudyPageTest: the card on Home, the Study page and its numbers |
+| PROG-2 The same numbers appear on three levels: all subjects, the lectures of one subject, … | StudyPageTest: the card on Home, the Study page and its numbers |
+| PROG-3 The percentages of a subject cover all items of lectures that were started, including … | LearningRulesTest: a subject counts started and finished lectures, not removed ones |
+| PROG-4 When a lecture starts, the subject's percentages drop because of unseen items. Mark it … | LearningRulesTest: a subject counts started and finished lectures, not removed ones<br>StudyPageTest: the card on Home, the Study page and its numbers |
+| PROG-5 "Today" and "This week" switch the table. This week shows time, and known and learned … | StudyPageTest: the card on Home, the Study page and its numbers |
+| PROG-6 Show 100% only if really everything is reached, and 0% only if nothing is. | LearningRulesTest: 100 percent only for everything and 0 only for nothing |
+| PROG-7 Below the table: "Known: your last answer was right. Learned: right on two different … | StudyPageTest: the card on Home, the Study page and its numbers |
+
+## SUB
+
+| Requirement | Tests |
+| --- | --- |
+| SUB-1 "Mark as subject" and "Remove subject mark" are in the "..." menu of folders and in a … | StudyPageTest: a folder becomes a subject and shows it everywhere |
+| SUB-2 A lecture belongs to the nearest marked folder above it. | StudyStoreTest: the queue keeps its order, and a lecture that moves goes to the end<br>StudyPageTest: a folder becomes a subject and shows it everywhere |
+| SUB-3 "Add to Study" on a lecture without a subject asks "Which folder is the subject?" and … | StudyPageTest: a lecture is added to Study, and its bar says where it is |
+
+## QUEUE
+
+| Requirement | Tests |
+| --- | --- |
+| QUEUE-1 Lectures are added by hand, one from the lecture or several from the subject in Study. … | StudyStoreTest: the queue keeps its order, and a lecture that moves goes to the end<br>StudyPageTest: lectures are added, moved and removed |
+| QUEUE-2 The queue is on the subject's page in Study. Each row has a handle, name, numbers, … | StudyStoreTest: the queue keeps its order, and a lecture that moves goes to the end<br>StudyPageTest: lectures are added, moved and removed |
+| QUEUE-3 States: Learning (started), Up next (the first one not started), Waiting (the others). … | LearningRulesTest: without a started lecture the first one with questions counts<br>StudyPageTest: lectures are added, moved and removed |
+| QUEUE-4 Removing shows "Removed. Progress is kept." with "Undo". | StudyStoreTest: the queue keeps its order, and a lecture that moves goes to the end<br>StudyPageTest: lectures are added, moved and removed |
+| QUEUE-5 "Start now" works on every lecture. If the last started lecture is below the limit, … | StudyPageTest: starting early gives advice and never locks |
+| QUEUE-6 The app offers the next lecture when the lecture started last is at least 80% known … | LearningRulesTest: the next lecture is offered at 80 percent and after two days<br>StudyPageTest: a finished subject, everything finished, and the next lecture |
+| QUEUE-7 If two or more lectures wait although the limit is reached, the subject says "2 … | LearningRulesTest: the next lecture is offered at 80 percent and after two days |
+| QUEUE-8 80% is a setting per subject. | StudyPageTest: the goal and the limits are changed in Study and in Settings |
+| QUEUE-9 A lecture leaves the queue when all its items are learned. 100% known is not enough. A … | LearningRulesTest: the next lecture is offered at 80 percent and after two days<br>StudyPageTest: a learned lecture leaves the queue, and Keep it puts it back |
+
+## RESET
+
+| Requirement | Tests |
+| --- | --- |
+| RESET-1 Every quiz and every deck has "Reset". It asks first, offers to include the other one, … | LearningRulesTest: what is due in a lecture, weak topics, and starting again<br>StudySessionTest: resetting asks, can be undone, and a question can be deleted after answering |
+
+## SRC
+
+| Requirement | Tests |
+| --- | --- |
+| SRC-1 "Show slide 34" opens a simple viewer in a window on top of the quiz. (Decided … | StudySessionTest: the slides open on the right page over the quiz, and nothing in it changes |
+| SRC-2 The source buttons appear only after answering, and for cards only on the back. The … | StudySessionTest: the slides open on the right page over the quiz, and nothing in it changes |
+| SRC-3 If a lecture has several PDFs of a kind, the window shows the file name. | StudySessionTest: the slides open on the right page over the quiz, and nothing in it changes |
+| SRC-4 If the PDF is in the bin, not on this device yet or was deleted, say so in its place. … | StudySessionTest: the slides open on the right page over the quiz, and nothing in it changes |
+| SRC-5 Own notes are never a source, also not later. If an item is marked onlyInNotes, the … | StudyImportTest: all questions can be read, with pictures and formulas, and deleted |
+
+## CARD
+
+| Requirement | Tests |
+| --- | --- |
+| CARD-1 A "?" button next to the four buttons opens a small window. (Decided 2026-12-30.) | StudySessionTest: flashcards are turned and rated, and the buttons say what really happens |
+
+## GRADE
+
+| Requirement | Tests |
+| --- | --- |
+| GRADE-1 Only grading an open answer contacts an AI service. Nothing else in the app does, and … | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
+| GRADE-2 The key stays only on the device where it was entered. The user asked for this clearly. | GradingTest: testing the key asks for no answer<br>GradingUiTest: the key in Settings, and grading without it<br>GradingUiTest: the key is in no database, backup, export, error report or clipboard |
+| GRADE-3 Use Anthropic's Messages API with Claude Haiku 5.5 (model name claude-haiku-5-5, not … | GradingTest: only the question, the points and the answer are sent, as the documentation wants it |
+| GRADE-4 Send only: the question, the model answer, the points, context and the user's answer. … | GradingTest: only the question, the points and the answer are sent, as the documentation wants it<br>GradingUiTest: an answer is saved, graded and can be changed |
+| GRADE-5 Ask for structured data, not for free text: for every point full, partly or none, and … | GradingTest: only the question, the points and the answer are sent, as the documentation wants it |
+| GRADE-6 The app calculates the score itself, so that it is consistent: full = all points, … | GradingTest: the app calculates the score |
+| GRADE-7 Show the score, for example "5 of 10", and up to four boxes: Correct, Could say more, … | GradingUiTest: an answer is saved, graded and can be changed |
+| GRADE-8 While waiting: "Haiku is reading your answer..." with a turning sign. After 20 … | StudyStoreTest: the first answer starts a lecture, and a grade counts from the time of its answer<br>GradingUiTest: an answer is saved, graded and can be changed<br>GradingUiTest: without internet the user goes on, and the grade comes later and only once |
+| GRADE-9 Without a key, an open question still works: the user sees the model answer and the … | GradingUiTest: the key in Settings, and grading without it<br>StudySessionTest: a whole quiz with every type of question |
+| GRADE-10 Clear messages for a wrong key, no credit left and too many requests. Try again by … | GradingTest: every kind of problem is told apart, and none of them contains the key<br>GradingTest: a refusal and an incomplete grade are not asked again<br>GradingUiTest: without internet the user goes on, and the grade comes later and only once<br>GradingUiTest: a wrong key and an empty account are said clearly, and the user can score alone<br>GradingUiTest: an unexpected error opens the pop-up, and the answer waits |
+| GRADE-12 The text of an open answer that was not checked yet is kept on the device, as quickly … | StudyStoreTest: time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped<br>StudySessionTest: what was typed is there again, also after a slide or another question |
+| GRADE-11 An answer costs about $0.0005 by estimate. Settings shows how many answers were graded … | GradingUiTest: the key in Settings, and grading without it<br>GradingUiTest: small amounts are readable |
+
+## DATA
+
+| Requirement | Tests |
+| --- | --- |
+| DATA-1 Everything goes through the app's normal way of writing: an entry in the log and the … | StudyStoreTest: the database and the simulator agree about Study too |
+| DATA-2 Store items and answers separately. An import can never touch an answer. | By hand: The tables in Notes.sq, docs/decisions/0010-study-data.md |
+| DATA-3 If both devices changed something: | StudyStoreTest: two devices that worked offline show exactly the same, in whatever order they sync<br>StudyStoreTest: a removed import stays removed, and a reset stays a reset |
+| DATA-4 A question file with its pictures syncs like other files. A quiz without its pictures … | StudyRulesTest: a picture that is not there yet is described, and the quiz works |
+| DATA-5 Nothing in Study needs the internet, except grading. | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
+| DATA-6 A lecture in the bin disappears from Study. Restoring it brings back its questions, … | StudyRulesTest: a lecture in the bin disappears from Study, and comes back with its progress and its place |
+| DATA-7 Backups include all of this. "Export everything" adds the questions as JSON with their … | StudyExportTest: the export has the questions with their pictures, and the answers as a table<br>StudyExportTest: two pictures with the same name keep apart in the export |
+| DATA-8 Back up before the database change, and test it with a copy of a filled database from … | StudyStoreTest: a filled database from version 0_15_3 opens, loses nothing and gets the new tables |
+| DATA-9 Opening Study with 3 subjects, 100 lectures, 3,000 items and 30,000 answers takes less … | StudyStoreTest: 3 subjects, 100 lectures, 3000 items and 30000 answers are calculated quickly |
+| DATA-10 The repository is public. Never commit real question files, real lecture names, keys … | By hand: `scripts/secret-scan.sh` before every commit, and the test files are invented |
+| DATA-11 Update SPEC.md, ARCHITECTURE.md, the help page and the app description where Study … | By hand: Read by hand on 2026-12-31 |
+
+## TEST
+
+| Requirement | Tests |
+| --- | --- |
+| TEST-1 Make a subject that is so easy that the user can test the module without thinking. The … | TestSubject: every answer of the test subject is right and on the page that is linked |
+| TEST-2 Each lecture gets a small slides PDF (about 5 pages), a small AI note PDF (about 2 … | TestSubject: every answer of the test subject is right and on the page that is linked |
+| TEST-3 Every source link points to a page that really shows the answer, so that "Show slide" … | TestSubject: every answer of the test subject is right and on the page that is linked |
+| TEST-4 Also make a second question zip for Lecture 1, to test "More questions" and that old … | TestSubject: every answer of the test subject is right and on the page that is linked |
+| TEST-5 Have the files ready in step 2, in testdata/study/test-subject/. Tell the user step by … | GradingUiTest: the key is in no database, backup, export, error report or clipboard<br>By hand: The files are in testdata/study/test-subject: HUMAN_TODO.md |
+| TEST-6 Waiting for days makes testing slow. Give the user a way to try the learning rules … | StudyStoreTest: time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped |

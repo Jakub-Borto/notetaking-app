@@ -110,6 +110,7 @@ setAnswer: INSERT OR REPLACE INTO answer VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 speeds: SELECT i.type, count(*) AS n, sum(min(a.took, 300000)) AS ms FROM answer a JOIN item i ON i.id = a.item WHERE a.outcome >= 0 AND a.took > 0 GROUP BY i.type;
 answerRows: SELECT item, at, zone, outcome, done FROM answer WHERE outcome >= 0 ORDER BY at, id;
 answersOfItem: SELECT state FROM answer WHERE item = ? AND outcome >= 0 ORDER BY at, id;
+answersOfType: SELECT a.state FROM answer a JOIN item i ON i.id = a.item WHERE i.type = ? AND a.outcome >= 0 ORDER BY a.at, a.id;
 deleteAnswers: DELETE FROM answer WHERE item = :id OR lecture = :id;
 setTime: INSERT OR REPLACE INTO study_time VALUES (?, ?, ?, ?, ?);
 times: SELECT lecture, from_at, to_at, zone FROM study_time;

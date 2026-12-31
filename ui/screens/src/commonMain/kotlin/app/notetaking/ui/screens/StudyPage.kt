@@ -100,6 +100,7 @@ fun StudyScreen(m: AppModel) = StudyFrame(m, { Title("Study") }, "study") {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Quiet("Daily goal"); GoalStepper(m) }
         if (next != null) AppButton((if (b.lastSubject == next.id) "Continue " else "Start ") + next.name, { startSubject(m, next.id) }, icon = Icons.Play, kind = ButtonKind.Primary)
     } }
+    GradedLine(m)
     Label("For today", size = 18.sp, weight = FontWeight.Bold)
     BoxWithConstraints { val columns = if (maxWidth > 860.dp) 3 else if (maxWidth > 560.dp) 2 else 1
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { for (row in subjects.chunked(columns)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) TodayCard(m, b, s, Modifier.weight(1f).fillMaxHeight()); repeat(columns - row.size) { Spacer(Modifier.weight(1f)) } } }

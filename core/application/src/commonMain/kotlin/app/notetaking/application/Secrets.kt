@@ -9,7 +9,7 @@ interface Secrets {
 fun Secrets.text(name: String): String? = get(name)?.decodeToString()
 fun Secrets.setText(name: String, value: String?) = set(name, value?.encodeToByteArray())
 
-object SecretNames { const val CLIENT_ID = "client-id"; const val SIGN_IN = "sign-in"; const val PAIRING = "pairing" ; const val UPLOADS = "uploads" }
+object SecretNames { const val CLIENT_ID = "client-id"; const val SIGN_IN = "sign-in"; const val PAIRING = "pairing" ; const val UPLOADS = "uploads"; /** Only on this device, and only ever sent to Anthropic (GRADE-2). */ const val HAIKU = "haiku" }
 
 /** Only the end of a secret is ever shown again. */
 fun masked(value: String?): String = if (value.isNullOrEmpty()) "" else "••••" + value.takeLast(4)

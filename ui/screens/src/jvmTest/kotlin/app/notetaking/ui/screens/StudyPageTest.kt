@@ -62,10 +62,10 @@ class StudyPageTest {
         press("Start now"); press("Start anyway"); until("started") { model.book!!.lecture(ls[1].id)!!.startedMs != null }; sees("extra", true); sees("Lecture 2 added", true); picture("subject-two-started")
     }
 
-    @Test fun `TODAY-4 PLACE-1 PLACE-2 PROG-1 PROG-4 PROG-5 the card on Home, the Study page and its numbers`() = appTest {
-        open(Place.Home); seesNot("Study"); val ls = subjects(); open(Place.Home); sees("2 quizzes and 2 flashcard decks for today"); sees("Easy math, Number games"); picture("home-study"); press("Open"); assertEquals(Place.Study, model.nav.place)
+    @Test fun `TODAY-4 PLACE-1 PLACE-2 PLACE-4 PROG-1 PROG-2 PROG-4 PROG-5 PROG-7 the card on Home, the Study page and its numbers`() = appTest {
+        open(Place.Home); seesNot("Study"); assertEquals(0, test.onAllNodesWithText("Study").fetchSemanticsNodes().size, "No entry in the sidebar"); val ls = subjects(); open(Place.Home); sees("2 quizzes and 2 flashcard decks for today"); sees("Easy math, Number games"); picture("home-study"); press("Open"); assertEquals(Place.Study, model.nav.place)
         sees("Start Easy math"); sees("16 left, about", true); assertTrue(test.onAllNodesWithText("0%").fetchSemanticsNodes().size >= 4); picture("study")
-        work(ls[0], leave = 8); sees("Continue Easy math"); sees("50%"); sees("8 of 16"); sees("was 0%"); picture("study-half"); work(ls[0]); work(ls[3]); sees("Done for today"); seesNot("Continue Easy math"); open(Place.Home); sees("All done for today"); open(Place.Study)
+        work(ls[0], leave = 8); sees("Continue Easy math"); sees("50%"); sees("8 of 16"); sees("was 0%"); picture("study-half"); sees("Known: your last answer was right. Learned: right on two different days in a row. The light part of a bar is what you gained."); work(ls[0]); work(ls[3]); sees("Done for today"); seesNot("Continue Easy math"); open(Place.Home); sees("All done for today"); open(Place.Study)
         // The next day nothing is lost, and "was" is the value at its start.
         day(); sees("no change"); day(); sees("16 left, about", true); press("This week"); sees("this week", true); sees("Known since Monday"); picture("study-week")
         press("Open Easy math"); assertEquals(Place.Subject(math().id), model.nav.place); sees("Not started"); press("Study"); assertEquals(Place.Study, model.nav.place)

@@ -36,12 +36,13 @@ fun SettingsScreen(m: AppModel) = Column {
     val settings by m.s.prefs.settings.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).widthIn(max = 980.dp).testTag("content")) {
         m.s.sync.account?.let { a ->
-            val connected by a.isConnected.collectAsState(); val id by a.clientId.collectAsState(); val state by m.s.sync.state.collectAsState(); val last by m.s.sync.lastSyncMs.collectAsState()
+            val connected by a.isConnected.collectAsState(); val state by m.s.sync.state.collectAsState(); val last by m.s.sync.lastSyncMs.collectAsState()
             SettingRow("OneDrive", if (!connected) "Not connected. Your notes are only on this device" else if ((state as? app.notetaking.application.SyncState.Failed)?.needsSignIn == true) "Please sign in again. Your notes are safe on this device" else "Connected. ${if (last > 0) "Last sync ${dayAndClock(last, m.s.nowMs())}" else "Nothing synced yet"}") {
                 if (connected) AppButton("Manage", { oneDriveDialog(m, a) }) else AppButton("Connect", { connectOneDrive(m, a) }, kind = ButtonKind.Primary)
             }
-            SettingRow("Keys and IDs", if (id.isEmpty()) "The Microsoft app ID is missing" else "Microsoft app ID added. Encrypted on this device") { AppButton(if (id.isEmpty()) "Add" else "Edit", { keysDialog(m, a) }) }
         }
+        val microsoft = m.s.sync.account?.let { val id by it.clientId.collectAsState(); id }; val haiku by m.s.grading.key.collectAsState()
+        SettingRow("Keys and IDs", listOfNotNull(microsoft?.let { if (it.isEmpty()) "The Microsoft app ID is missing" else "Microsoft app ID added" }, if (haiku.isEmpty()) "No Anthropic key. Open answers are not graded" else "Anthropic key added").joinToString(". ") + ". Encrypted on this device") { AppButton(if (microsoft?.isEmpty() == true || microsoft == null && haiku.isEmpty()) "Add" else "Edit", { keysDialog(m, m.s.sync.account) }) }
         val peers by m.s.quick.peers.collectAsState(); val quick by m.s.quick.state.collectAsState()
         SettingRow("Paired devices", if (peers.isEmpty()) "None. Quick sync needs a paired device" else "${peers.joinToString { it.name }}. Quick sync: ${quickText(quick).replaceFirstChar { it.lowercase() }}") { AppButton(if (peers.isEmpty()) "Pair new" else "Manage", { if (peers.isEmpty()) pairDialog(m) else pairedDevicesDialog(m) }) }
         SettingRow("Pens and S Pen button", "${plural(settings.pens.size, "saved pen")}. Holding the button erases") { AppButton("Edit", { pensDialog(m) }) }

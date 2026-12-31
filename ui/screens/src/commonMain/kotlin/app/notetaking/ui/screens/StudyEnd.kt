@@ -42,37 +42,6 @@ private fun againDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     AppDialog("Study ${n.shortName} again?", close, buttons = { AppButton("Not now", close); AppButton("Add to Study", { close(); m.run("The lecture could not be added to Study.", "adding a lecture to Study") { m.s.study.putBack(n.id); m.toasts.show("${n.shortName} is in Study again") } }, kind = ButtonKind.Primary) }) { Label("It had left the queue, because everything was learned.", lineHeight = 24.sp) }
 }
 
-// ---- open answers without a key: the user compares and gives the score (GRADE-9)
-
-fun checkOpen(s: SessionModel, a: Ask) { a.isTurned = true }
-
-@Composable
-fun OpenButton(m: AppModel, s: SessionModel, a: Ask) = Quiet("Give your answer a score to go on.", maxLines = 2)
-
-@Composable
-fun OpenResult(m: AppModel, s: SessionModel, a: Ask) {
-    if (!a.isTurned && !a.isChecked) return
-    CardBox(Modifier.fillMaxWidth().testTag("result")) { Column(Modifier.padding(18.dp, 14.dp), Arrangement.spacedBy(12.dp)) {
-        if (a.isChecked) Column { Label("${a.score} of 10", size = 22.sp, weight = FontWeight.Bold); Quiet((if (a.outcome == Outcome.Right) "Right. " else "8 or more counts as right. ") + comesBack(m, s, a), maxLines = 3) }
-        ModelAnswer(m, a)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Label("How many points is your answer worth?", weight = FontWeight.Bold); ScoreRow(a) { s.scoreAlone(a, it) }; if (!a.isChecked) Quiet("8 or more counts as right.") }
-        SourceButtons(m, s, a.item)
-    } }
-}
-
-@Composable
-fun ModelAnswer(m: AppModel, a: Ask) {
-    Label("Model answer", weight = FontWeight.Bold); StudyText(m, a.item, a.content.answer, Modifier.fillMaxWidth())
-    val all = a.content.points.sumOf { it.score }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { for (p in a.content.points) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Label("${((p.score / all) * 100).toInt() / 10.0}".removeSuffix(".0"), Modifier.widthIn(min = 30.dp), color = Colors.Quiet, weight = FontWeight.Bold, lineHeight = 23.sp); Label(p.text, Modifier.weight(1f), lineHeight = 23.sp) } }
-}
-
-/** 0 to 10. */
-@Composable
-private fun ScoreRow(a: Ask, onScore: (Int) -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    for (n in 0..10) { val on = a.score == n; Pressable({ onScore(n) }, Modifier.size(MinTouch), "$n of 10 points", enabled = !a.busy, background = if (on) Colors.Active else Colors.Card, hover = if (on) Colors.Active else Colors.Hover, border = BorderStroke(if (n >= Outcome.ENOUGH) 1.5.dp else 1.dp, if (on) Colors.Highlight else if (n >= Outcome.ENOUGH) Colors.Ok else Colors.Line)) { Label("$n", weight = FontWeight.Bold) } }
-}
-
 // ---- the end, and the daily goal
 
 /** A lecture has left the queue, because everything in it is learned (QUEUE-9). */

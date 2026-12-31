@@ -45,6 +45,18 @@ class FakePlatform(override val isTablet: Boolean) : Platform, ReportActions {
     override fun save(name: String, text: String, done: (String?) -> Unit) = done("Report saved")
 }
 
+/** Grades when it is told how, and remembers what it was asked. */
+class FakeGrader : app.notetaking.application.study.Grader {
+    val asked = java.util.concurrent.CopyOnWriteArrayList<app.notetaking.application.study.OpenAnswer>(); @Volatile var trouble: app.notetaking.application.study.GradeProblem? = null; @Volatile var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    @Volatile var marks = listOf(2, 0); @Volatile var broken: Exception? = null
+    override suspend fun grade(key: String, a: app.notetaking.application.study.OpenAnswer): app.notetaking.domain.model.Grade {
+        asked += a; gate?.await(); broken?.let { throw it }; trouble?.let { throw it }
+        return app.notetaking.domain.model.Grade(app.notetaking.domain.study.Scoring.of(a.points, marks), marks, "You say that the same things are counted.", "", "The order does not change the total.", "", "claude-haiku-5-5", 800, 150, System.currentTimeMillis())
+    }
+    override suspend fun test(key: String) { if (key != KEY) throw app.notetaking.application.study.GradeProblem.WrongKey() }
+    companion object { const val KEY = "invented-key-for-tests-0a1b" }
+}
+
 /** The whole app without a window: real database, real screens, real logic. */
 class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: app.notetaking.application.SyncControl = app.notetaking.application.NoSync, updates: app.notetaking.application.UpdateControl = app.notetaking.application.NoUpdates, warning: String? = null, audio: app.notetaking.application.Audio? = null, quick: app.notetaking.application.QuickSync = app.notetaking.application.NoQuickSync, private val tips: Boolean = false) {
     /** Lets the clock of the app run ahead. */
@@ -53,7 +65,8 @@ class TestApp(val test: ComposeUiTest, tablet: Boolean, val folder: File, sync: 
     val errors = ErrorCenter(AppInfo("1.0.0", "1", "Test", "Test"), FileReportStore(File(folder, "errors")), nowMs = System::currentTimeMillis, formatTime = ::formatLocalTime, newId = { newId().take(8) }, lock = JvmLock())
     val store = StoreFiles(File(folder, "notes"), ::JdbcConnections, writing, reading, System::currentTimeMillis).open().store
     val platform = FakePlatform(tablet)
-    val services = Services(store, Prefs(store), errors, platform, platform, { System.currentTimeMillis() + ahead }, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, app.notetaking.data.files.FolderCache(File(folder, "cache"), Dispatchers.IO), workers = Dispatchers.Default, workerCount = 4, sync = sync, updates = updates, placeWarning = warning, audio = audio, packer = app.notetaking.data.files.FilePacker(folder, Dispatchers.IO), quick = quick, notesFolder = File(folder, "notes").path, unpacker = app.notetaking.data.files.ZipReader(File(folder, "zips"), Dispatchers.IO))
+    val grader = FakeGrader(); val secrets = app.notetaking.application.MemorySecrets()
+    val services = Services(store, Prefs(store), errors, platform, platform, { System.currentTimeMillis() + ahead }, app.notetaking.data.files.HashedFiles(File(folder, "files"), Dispatchers.IO), app.notetaking.data.pdf.PdfBoxTools(Dispatchers.IO, ::fontFile, emptyList(), ::asPng), folder.path, app.notetaking.data.files.FolderCache(File(folder, "cache"), Dispatchers.IO), workers = Dispatchers.Default, workerCount = 4, sync = sync, updates = updates, placeWarning = warning, audio = audio, packer = app.notetaking.data.files.FilePacker(folder, Dispatchers.IO), quick = quick, notesFolder = File(folder, "notes").path, unpacker = app.notetaking.data.files.ZipReader(File(folder, "zips"), Dispatchers.IO), grader = grader, secrets = secrets)
     lateinit var model: AppModel
     val cache get() = services.cache
     val library get() = store.library.value

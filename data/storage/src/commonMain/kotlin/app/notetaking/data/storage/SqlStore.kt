@@ -196,6 +196,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     override suspend fun items(lecture: Id) = withContext(reading) { reads.itemsOfLecture(lecture).executeAsList().map(SqlTables::itemOf) }
     override suspend fun item(id: Id) = withContext(reading) { reads.item(id).executeAsOneOrNull()?.let(SqlTables::itemOf)?.takeIf { it.exists } }
     override suspend fun answers(item: Id) = withContext(reading) { reads.answersOfItem(item).executeAsList().map(SqlTables::answerOf) }
+    override suspend fun answersOf(type: Int) = withContext(reading) { reads.answersOfType(type.toLong()).executeAsList().map(SqlTables::answerOf) }
     override suspend fun imports() = withContext(reading) { reads.batches().executeAsList().map(SqlTables::importOf).filter { it.exists } }
     override suspend fun binnedItems() = withContext(reading) { reads.binnedItems().executeAsList().map(SqlTables::itemOf) }
 

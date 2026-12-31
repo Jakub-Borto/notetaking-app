@@ -44,6 +44,7 @@ dependencies {
     implementation(project(":data:update"))
     implementation(project(":data:recording"))
     implementation(project(":data:quicksync"))
+    implementation(project(":data:grading"))
     implementation(libs.ktor.client.okhttp)
     implementation(libs.msal.android)
     implementation(libs.pdfbox.android)

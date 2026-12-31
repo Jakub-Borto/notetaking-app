@@ -12,6 +12,8 @@ A zip with the same folders as in the app.
 | `<note> images/` | the original images |
 | `*.pdf`, `*.m4a` … | slides and recordings, byte for byte as they were imported or recorded |
 | `<title>.md` | AI notes |
+| `<lecture>/Questions/` | `questions.json` with the questions and flashcards, and `img/` with their pictures. The format is the one the app imports. `files` says which PDF each name of a source means |
+| `Study answers.html` | all your answers as a table, for every browser |
 
 Things in the bin are in the folder `Bin`.
 
