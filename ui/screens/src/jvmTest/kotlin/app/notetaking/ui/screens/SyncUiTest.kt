@@ -87,15 +87,17 @@ class SyncUiTest {
 
     /** Another device, which only knows what it is told here. */
     private class Other(val app: TestApp, val id: String = "laptop-1") { private val maker = OpMaker(id, HybridClock({ System.currentTimeMillis() }), 1); fun say(vararg d: Draft) = runBlocking { app.store.merge(maker.make(d.toList(), newId())) } }
-    private fun TestApp.write(note: Id, n: Int) = runBlocking { val p = store.pages(note)[0].id; store.commit(List(n) { Draft(note, p, newId(), Change.ObjectAdd(it.toLong(), app.notetaking.testkit.stroke(1000, 9000 + it * 300, 40, 9000, 9000 + it * 300, 40))) }) }
+    private fun TestApp.write(note: Id, n: Int) = runBlocking { val p = store.pages(note)[0].id; store.commit(List(n) { Draft(note, p, newId(), Change.ObjectAdd(it.toLong(), app.notetaking.testkit.stroke(1000, 9000 + it * 300, 40, 9000, 9000 + it * 300, 40, color = 0xFFD00000.toInt()))) }) }
 
     @Test fun `SYNC3-9 a window asks about something that was deleted elsewhere while there was new work in it`() = appTest(sync = sync, tablet = true) {
         samples(); sync.devices.value = listOf(OtherDevice("laptop-1", "Laptop", 0)); val o = Other(this); val note = named("To do").id; val before = store.seen; write(note, 34)
         o.say(nodeDraft(note, Change.Bin(true, 0, seen = before))); sees("“To do” was deleted while this tablet was offline"); val day = exactly(System.currentTimeMillis()).substringBefore(","); sees("Deleted on your laptop: $day", true); sees("Last changed on this tablet: $day", true); sees("New on this tablet: 34 strokes"); picture("deleted-one")
         // Only for reading, and back to the question.
         press("Show"); sees("“To do”, as it is now in the bin"); until("drawn") { test.onAllNodesWithContentDescription("Page").fetchSemanticsNodes().isNotEmpty() }; picture("deleted-show")
-        // The new lines are at the lower half of the page, where nothing was before.
-        assertTrue(runBlocking { val p = store.pages(note)[0]; val all = store.objects(p.id).filter { it.isShown }; val new = model.drawn(p, all).toPixelMap(); val y = (9600L * new.width / 21000).toInt(); (100 until 160).any { x -> (y - 2..y + 2).any { new[x, it].red < .5f } } }, "The new work can be seen"); press("Back"); sees("“To do” was deleted while this tablet was offline")
+        // What was new is red, and nothing else in this note is. The window draws exactly this.
+        val seen = runBlocking { val p = store.pages(note)[0]; model.drawn(p, store.objects(p.id).filter { it.isShown }).toPixelMap() }; val x = 5000 * seen.width / 21000
+        assertTrue((0 until seen.height).count { y -> seen[x, y].let { it.red > .6f && it.green < .5f && it.blue < .5f } } >= 34, "The new work can be seen")
+        press("Back"); sees("“To do” was deleted while this tablet was offline")
         press("Restore"); until("restored") { library[note] != null && services.deletions.open.value.isEmpty() && model.dialog == null }; toast("is back on all devices, with your new work")
         val again = store.seen; write(note, 1); o.say(nodeDraft(note, Change.Bin(true, 0, seen = again))); sees("New on this tablet: 1 stroke"); press("Keep deleted"); until("kept") { services.deletions.open.value.isEmpty() && model.dialog == null }; assertTrue(library.all[note]!!.isBinned)
     }
