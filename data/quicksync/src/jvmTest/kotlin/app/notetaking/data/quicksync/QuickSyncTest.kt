@@ -63,6 +63,20 @@ class QuickSyncTest {
         assertEquals(emptyMap(), bad.groupingBy { it }.eachCount())
     }
 
+    /** The tablet's side of the search, with a socket that does what the test wants before it sends. */
+    private fun answering(before: DatagramSocket.() -> Unit, block: (InetSocketAddress, DatagramSocket) -> Unit): Throwable? {
+        val s = object : DatagramSocket(0, InetAddress.getLoopbackAddress()) { override fun send(p: DatagramPacket) { before(); super.send(p) } }; var error: Throwable? = null
+        val t = kotlin.concurrent.thread { try { Finder.answer(s, 1234) { listOf(Peer("l", "Laptop", key)) } } catch (e: Throwable) { error = e } }
+        try { block(InetSocketAddress(InetAddress.getLoopbackAddress(), s.localPort), s) } finally { s.close(); t.join(5000) }; assertFalse(t.isAlive); return error
+    }
+    private val key = PairCode.key(PairCode.create())
+
+    @Test fun `QS-8 stopping while the tablet answers a search is no error`() { assertNull(answering({ close() }) { at, _ -> assertNull(Finder.find(key, 300, listOf(at))) }) }
+
+    @Test fun `QS-8 an answer that the network does not take is no error, and the next one arrives`() {
+        var tries = 0; assertNull(answering({ if (tries++ == 0) throw java.io.IOException("Network is unreachable") }) { at, _ -> assertEquals(1234, Finder.find(key, 3000, listOf(at))?.port) }); assertEquals(2, tries)
+    }
+
     @Test fun `QS-7 pairing with the picture of the code, and removing a device`() = test {
         val port = freePort(); val tablet = Device("Tablet", true, port); val laptop = Device("Laptop", false, port) { InetSocketAddress("127.0.0.1", port) }
         for (d in listOf(tablet, laptop)) { d.quick.start(); d.quick.inUse(true) }
