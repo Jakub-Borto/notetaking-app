@@ -7,6 +7,7 @@ The text of a version is shown in the app when the update is ready.
 - The progress tables in Study can show the quiz, the flashcards, or both combined, also the time. Time from before this update is only in "Combined", because it was not saved separately.
 - You can go on practicing when everything for today is done: "Practice" in Study takes all questions or flashcards of the subject again.
 - The way your study time is stored changes. The app makes a backup before that.
+- Fixed: when quick sync stopped just while the tablet answered the laptop, an error window opened ("Socket is closed").
 
 ## 2.0.1
 
