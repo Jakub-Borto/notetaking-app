@@ -22,7 +22,7 @@ import kotlinx.coroutines.*
 /** Everything the screens use, put together by each app. */
 class Services(
     val store: Store, val prefs: Prefs, val errors: ErrorCenter, val platform: Platform, val reports: ReportActions, val nowMs: () -> Long,
-    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, /** The database and its backups. */ val notesFolder: String = "", val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4, /** Opens question files. */ val unpacker: Unpacker = NoUnpacker,
+    val files: FileStore, val pdf: PdfTools, /** A folder for files on their way out. */ val outFolder: String, val cache: Cache = NoCache, val sync: SyncControl = NoSync, val updates: UpdateControl = NoUpdates, /** Something about where the app is that the user should change (INST-2). */ val placeWarning: String? = null, val audio: Audio? = null, val packer: Packer = NoPacker, val quick: QuickSync = NoQuickSync, /** The database and its backups. */ val notesFolder: String = "", val workers: CoroutineDispatcher = Dispatchers.Default, val workerCount: Int = 4, /** Opens question files. */ val unpacker: Unpacker = NoUnpacker, /** A development build, in which the days of Study can be skipped (TEST-6). */ val isTest: Boolean = false,
 ) {
     val organizer = Organizer(store, nowMs)
     val bin = BinKeeper(store, prefs, nowMs)
@@ -113,7 +113,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
             // Only after a complete sync is it certain that nothing new is waiting for something in the bin.
             var day = 0L; s.sync.state.collect { val today = s.nowMs() / 86_400_000; if (it is SyncState.UpToDate && today != day && ready) { day = today; if (s.bin.purgeOld() > 0) refreshBin() } }
         }
-        run("The numbers of Study could not be calculated.", "calculating Study") { refreshStudy(); for (x in studyChanged) refreshStudy() }
+        run("The numbers of Study could not be calculated.", "calculating Study") { if (s.isTest) s.study.daysAhead = store.setting("test-days")?.toIntOrNull() ?: 0; refreshStudy(); for (x in studyChanged) refreshStudy() }
         run("Formulas cannot be drawn.", "preparing formulas") { delay(1500); Formulas.prepare() }
         run("The list of folders could not be updated.", "watching for changes") {
             store.library.collect { l ->
@@ -133,6 +133,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     private suspend fun refreshBin() { binItems = s.bin.items() }
     /** Calculated in the background, because it can be thousands of answers (DATA-9). */
     suspend fun refreshStudy() { book = withContext(Dispatchers.Default) { s.study.book() } }
+    suspend fun nextDay() { s.study.daysAhead++; store.setSetting("test-days", "${s.study.daysAhead}"); refreshStudy() }
     private val studyChanged = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     // ---- getting around

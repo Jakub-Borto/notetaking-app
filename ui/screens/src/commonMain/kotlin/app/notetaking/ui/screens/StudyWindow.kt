@@ -49,7 +49,8 @@ fun StudyWindow(m: AppModel, s: SessionModel) {
         .pointerInput(s) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); s.input() } } }
         .onPreviewKeyEvent { s.input(); if (it.type == KeyEventType.KeyDown && m.dialog == null && m.menu == null) studyKey(m, s, it, typing) else false }.focusRequester(focus).focusable()) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Top(m, s)
+            Top(m, s); val tip = if (s.deck == Deck.Quiz) "quiz" else "cards"
+            LaunchedEffect(s) { m.showTip(tip) }; DisposableEffect(s) { onDispose { if (m.tip == tip) m.tip = null } }; TipLine(m)
             if (a != null) key(s.turn) { if (a.type == ItemType.CARD) CardFace(m, s, a) else Question(m, s, a, field) { typing = it } }
         }
         s.slides?.let { SlidesWindow(m, it) { s.slides = null } }

@@ -96,6 +96,7 @@ fun HomeScreen(m: AppModel) {
     Column {
         TopBar(m, { Title("Home") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
         Cards { notes, folders ->
+            if (m.book != null && library.studied().isNotEmpty()) { heading("Study"); whole("study") { StudyCard(m, library) } }
             val recent = library.recentNotes.take(if (notes == 3) 4 else if (notes == 4) 3 else 4)
             if (recent.isNotEmpty()) { heading("Recent"); cards("recent", recent, notes) { NoteCard(m, library, it) } }
             heading("Folders"); cards("f", library.children(null, NodeType.Folder), folders) { FolderCard(m, library, it) }
@@ -115,6 +116,7 @@ fun FolderScreen(m: AppModel, n: NodeState) {
         TopBar(m, { Crumbs(m, library, n) }) { SyncButton(m, "Sync folder") { syncNow(m, n.id, "folder") }; MoreButton(m, n) }
         Cards { notes, folders ->
             whole("prompt") { PromptBar(m, library, n) }
+            whole("subject") { SubjectBar(m, n) }
             heading("Lectures"); cards("l", library.children(n.id, NodeType.Lecture), folders) { FolderCard(m, library, it) }
             add("new-lecture", folders) { DashedButton("New lecture", Icons.Plus, { newLectureDialog(m) }, Modifier.fillMaxWidth().height(82.dp)) }
             heading("Folders"); cards("f", library.children(n.id, NodeType.Folder), folders) { FolderCard(m, library, it) }
@@ -126,7 +128,7 @@ fun FolderScreen(m: AppModel, n: NodeState) {
 }
 
 /** Turns while the sync runs, and says so (SYNC-9). */
-@Composable private fun SyncButton(m: AppModel, text: String, onClick: () -> Unit) = Pressable(onClick, Modifier.height(MinTouch).then(if (LocalNarrow.current) Modifier.width(MinTouch) else Modifier), text, background = if (LocalNarrow.current) Color.Transparent else Colors.Card, border = if (LocalNarrow.current) null else androidx.compose.foundation.BorderStroke(1.dp, Colors.Line)) {
+@Composable internal fun SyncButton(m: AppModel, text: String, onClick: () -> Unit) = Pressable(onClick, Modifier.height(MinTouch).then(if (LocalNarrow.current) Modifier.width(MinTouch) else Modifier), text, background = if (LocalNarrow.current) Color.Transparent else Colors.Card, border = if (LocalNarrow.current) null else androidx.compose.foundation.BorderStroke(1.dp, Colors.Line)) {
     Row(Modifier.padding(horizontal = if (LocalNarrow.current) 0.dp else 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
         if (m.syncing) Turning(Colors.Text, 20.dp) else Icon(Icons.RefreshCw, 20.dp)
         if (!LocalNarrow.current) Label(if (m.syncing) "Syncing…" else text, weight = FontWeight.SemiBold, maxLines = 1)
@@ -160,6 +162,7 @@ fun FolderCard(m: AppModel, library: Library, n: NodeState) {
                     Column { Label(n.name, size = 17.sp, weight = FontWeight.Bold, maxLines = 1); Quiet(contents(library, n)) }
                 }
             }
+            if (n.isSubject) IconButton(Icons.BookOpen, "Subject in Study", { m.go(app.notetaking.application.Place.Subject(n.id)) }, size = 21.dp)
             if (n.hasPrompt) IconButton(Icons.MessageSquareText, "Has its own prompt", { promptDialog(m, n) }, size = 21.dp)
             MoreButton(m, n, false); Spacer(Modifier.width(6.dp))
         }

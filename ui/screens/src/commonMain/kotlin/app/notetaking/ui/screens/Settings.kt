@@ -48,6 +48,9 @@ fun SettingsScreen(m: AppModel) = Column {
         SettingRow("Drawing detail", "How much is simplified when you zoom out or scroll fast") {
             Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))
         }
+        SettingRow("Daily study goal", "Counts only while you are in a quiz or flashcards. The same on both devices") { GoalStepper(m) }
+        val subjects = m.store.library.collectAsState().value.subjects
+        SettingRow("When to offer the next lecture", if (subjects.isEmpty()) "There are no subjects yet" else subjects.joinToString(", ") { "${it.name} ${it.limit}%" } + " known") { AppButton("Edit", { limitsDialog(m) }, Modifier.testTag("limits")) }
         SettingRow("Storage", "How much your notes, slides and recordings use") { AppButton("Show", { storageDialog(m) }) }
         SettingRow("Export everything", "All folders with PDFs, images, recordings and text, as one zip") { AppButton("Export", { exportEverythingDialog(m) }) }
         val update by m.s.updates.state.collectAsState()

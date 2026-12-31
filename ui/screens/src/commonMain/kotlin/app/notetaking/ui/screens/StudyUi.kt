@@ -32,15 +32,16 @@ import app.notetaking.ui.design.*
 /** Getting questions into a lecture (MAKE-1). */
 @Composable
 fun StudyBar(m: AppModel, n: NodeState) {
-    val count = m.book?.items(n.id)?.size ?: 0
+    val b = m.book; val count = b?.items(n.id)?.size ?: 0; val l = b?.lecture(n.id); val subject = l?.subject?.let { m.library[it] }; val st = b?.ofLecture(n.id); val numbers = "${st?.known?.percent ?: 0}% known, ${st?.learned?.percent ?: 0}% learned"; val inQueue = l?.inQueue == true && subject != null
     CardBox(Modifier.fillMaxWidth().testTag("study-bar")) {
         FlowRow(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).widthIn(min = 220.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Icon(Icons.BookOpen, 24.dp, Colors.Text)
-                Column { Label("Study", weight = FontWeight.Bold); Quiet(if (count == 0) "No questions yet. Get the files, paste the prompt in the chat, then import the result." else plural(count, "item"), maxLines = 3) }
+                Column { Label("Study", weight = FontWeight.Bold); Quiet(if (inQueue) "${nth(b!!.queue(subject!!.id).indexOfFirst { it.id == n.id } + 1)} in the ${subject.name} queue. ${if (count == 0) "No questions yet" else numbers}" else if (count == 0) "No questions yet. Get the files, paste the prompt in the chat, then import the result." else if (l?.isFinished == true) "Learned. $numbers" else "${plural(count, "item")}. Not in Study.", maxLines = 3) }
             }
             if (count > 0) AppButton("More questions", { aiFilesDialog(m, n, PromptUse.More) }, icon = Icons.Sparkles)
             AppButton("Import questions", { importQuestions(m, n) }, icon = Icons.Upload)
+            if (inQueue) AppButton("Open queue", { m.go(app.notetaking.application.Place.Subject(subject!!.id)) }) else if (l?.isFinished != true) AppButton("Add to Study", { addToStudy(m, n) }, icon = Icons.Plus)
         }
     }
 }

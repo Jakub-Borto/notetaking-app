@@ -100,9 +100,9 @@ class SessionModel(val m: AppModel, val title: String, val deck: Deck, val lectu
     }
 
     val comesAgain get() = session.comesAgain
-    fun next() { val a = ask ?: return; val o = a.outcome ?: return; if (a.busy) return; session.answered(o.isDone || a.best >= Outcome.ENOUGH); show() }
+    fun next() { val a = ask ?: return; val o = a.outcome ?: return; if (a.busy) return; session.answered(o.isDone || a.best >= Outcome.ENOUGH); show(); if (ask != null) afterItem(this) }
     /** Goes on before there is a grade. It counts as done for today (GRADE-8). */
-    fun goOn() { session.answered(true); show() }
+    fun goOn() { session.answered(true); show(); if (ask != null) afterItem(this) }
     fun delete() { val a = ask ?: return; session.remove(a.item.id); deleteQuestion(m, a.item); show() }
 
     /** X, Escape or Back: closes the slide first, then the quiz. What was not checked is still there next time. */

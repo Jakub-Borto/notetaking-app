@@ -40,6 +40,10 @@ val TIPS = mapOf(
     "slides" to "Press “Add” below a slide to give it its own page. You can write on the slide and around it.",
     "pages" to "Press a page to jump to it. Hold and drag it to another place to change the order.",
     "lecture" to "Add as many notes, slides, recordings and AI notes as you like. To choose several files at once, hold the first one on the tablet, or hold Ctrl on the laptop.",
+    "study" to "Start with what is there for today. The quiz and the cards decide by themselves what comes back and when.",
+    "queue" to "Lectures open one after the other. The next one is offered when the last one is known well enough. Drag them to change the order.",
+    "quiz" to "Every answer is saved at once. You can close the quiz at any time and go on later.",
+    "cards" to "Say the answer in your head, then turn the card and say how well you knew it. The question mark explains the four buttons.",
     "resize" to "Drag the blue squares to change the size of this page. Undo brings back what was cut off.",
 )
 

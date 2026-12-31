@@ -56,6 +56,7 @@ private fun Content(m: AppModel, place: Place) {
     val library by m.store.library.collectAsState()
     when (place) {
         Place.Home -> HomeScreen(m); Place.Bin -> BinScreen(m); Place.Settings -> SettingsScreen(m); Place.Help -> HelpScreen(m)
+        Place.Study -> StudyScreen(m); is Place.Subject -> library[place.id]?.let { s -> key(s.id) { SubjectScreen(m, s) } }
         is Place.Inside -> library[place.id]?.let { n -> key(n.id) { if (n.type == NodeType.Lecture) LectureScreen(m, n) else FolderScreen(m, n) } }
         is Place.Tab -> Unit
     }

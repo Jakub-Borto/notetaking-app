@@ -30,7 +30,7 @@ class StudyImportTest {
 
     @Test fun `MAKE-1 IMP-1 IMP-2 IMP-5 questions are checked, added and taken back`() = appTest {
         val l = lecture(); sees("No questions yet.", true); sees("Questions show up here after you import them."); picture("study-lecture-empty"); import(); sees("16 items are ready"); sees("6 choice, 1 order, 1 match, 2 typed, 1 open, 5 flashcards, 4 pictures"); picture("study-import"); assertEquals(0, count(l), "Nothing before the user says yes")
-        press("Cancel"); assertEquals(0, count(l)); import(); press("Add 16 items"); toast("16 items added"); until("added") { count(l) == 16 }; sees("11 questions, 6 types. 11 due today"); sees("5 cards. 5 due today"); sees("16 items"); picture("study-lecture")
+        press("Cancel"); assertEquals(0, count(l)); import(); press("Add 16 items"); toast("16 items added"); until("added") { count(l) == 16 }; sees("11 questions, 6 types. 11 due today"); sees("5 cards. 5 due today"); sees("16 items. Not in Study."); picture("study-lecture")
         press("Undo"); toast("taken back"); until("gone") { count(l) == 0 }; press("Bin"); sees("Import from Lecture 1: Addition, 16 items"); picture("study-bin"); press("Restore"); toast("The import was restored"); until("back") { count(l) == 16 }
     }
 

@@ -197,6 +197,7 @@ private fun Target(icon: androidx.compose.ui.graphics.vector.ImageVector, color:
 /** The menu of a folder, lecture or note. */
 fun nodeMenu(m: AppModel, n: NodeState): List<MenuItem> = buildList {
     if (n.type == NodeType.Folder) add(MenuItem(Icons.Palette, "Change color") { colorDialog(m, n) })
+    if (n.type == NodeType.Folder) add(MenuItem(Icons.BookOpen, if (n.isSubject) "Remove subject mark" else "Mark as subject") { markSubject(m, n, !n.isSubject) })
     add(MenuItem(Icons.Pencil, "Rename") { renameDialog(m, n) })
     add(MenuItem(Icons.FolderInput, "Move to…") { moveDialog(m, n) })
     if (n.type == NodeType.Folder || n.type == NodeType.Lecture) {

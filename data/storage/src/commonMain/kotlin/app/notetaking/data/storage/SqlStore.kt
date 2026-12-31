@@ -191,7 +191,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
         val answers = HashMap<Id, ArrayList<PastAnswer>>(); val outcomes = Outcome.entries.associateBy { it.code }
         reads.answerRows { item, at, zone, outcome, done -> answers.getOrPut(item) { ArrayList(4) } += PastAnswer(at, zone.toInt(), outcomes.getValue(outcome.toInt()), done) }.executeAsList()
         StudyData(items, answers, reads.times { lecture, from, to, zone -> StudyPiece(lecture, from, to, zone.toInt()) }.executeAsList(), reads.goal().executeAsOneOrNull()?.let(SqlTables::goalOf)?.value?.minutes ?: StudyGoal.DEFAULT,
-            reads.speeds().executeAsList().associate { it.type.toInt() to (it.n.toInt() to (it.ms ?: 0L)) })
+            reads.speeds().executeAsList().associate { it.type.toInt() to (it.n.toInt() to (it.ms?.toLong() ?: 0L)) })
     }
     override suspend fun items(lecture: Id) = withContext(reading) { reads.itemsOfLecture(lecture).executeAsList().map(SqlTables::itemOf) }
     override suspend fun item(id: Id) = withContext(reading) { reads.item(id).executeAsOneOrNull()?.let(SqlTables::itemOf)?.takeIf { it.exists } }
