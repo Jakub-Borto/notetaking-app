@@ -16,7 +16,7 @@ Claude Code worked on steps 3 to 6 alone during the night of 2026-12-31. This li
 
 **Try**
 
-Everything here is in the test apps in `builds/`. They have their own data and a "Next day" button at the end of the Study page. The files are in `testdata/study/test-subject/`.
+The test apps are in `builds/`: `notetaking-app-study-test-laptop.zip` (unpack it anywhere outside OneDrive and start "Notetaking App (dev)") and `notetaking-app-study-test-tablet.apk`. They are installed next to your real app, have their own data and a "Next day" button at the end of the Study page. The files to import are in `builds/study-test-files.zip`, for the tablet too.
 
 1. - [ ] **Prepare (5 min).** New folder "Easy math", in it "Lecture 1: Addition". Add the slides, the AI note and "Lecture 1 Addition - Questions.zip" with "Import questions". The same for Lecture 2 and 3.
 2. - [ ] **A quiz.** Press "Start" in the box "Quiz". Every type of question comes once. Is it clear each time what to do? Answer one wrong on purpose: it must come back at the end.

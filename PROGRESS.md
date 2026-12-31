@@ -61,6 +61,8 @@ Quizzes, flashcards and the Study module are built on the branch `study` only, f
 
 **Waiting for the user:** what they think of the first screens (STUDY.md section 12). And whether the tablet shows "Up to date": then no old text notes exist there either (MATH-6), and `aiNoteDialog`, `Organizer.aiNote` and what belongs to it can go. Lists and tables of `Markdown.kt` stay. **Next:** what the user finds with the list in HUMAN_TODO.md.
 
+**Reliability, night of 2026-12-31:** all tests pass (`scripts/g.sh` with every `jvmTest`, `:app:desktop:test`, `checkArchitecture`). `ChaosTest` with `-Pstress=30` (8,400 histories) loses nothing, after three gaps with old copies of the app folder were closed (decision 8, two commits that start with "Sync:"). They are in the published app too and wait for the user's decision. `scripts/chaos_seed.sh everything:135x200` repeats one history. Both real apps together: `scripts/try_study.py`. Also run on the emulator: `try_migration`, `try_damage`, `try_chaos`, `try_questions`, `try_quiz_keyboard`, `try_big_study`, `try_menus`, `try_writing`, `try_slides`.
+
 **The tablet fix** (a damaged database was deleted by Android, and not copied before its format changes) is on `main` since 2026-12-31, for the next version of the normal app. Not published yet.
 
 **Before the release with Study:** store an example database with `WRITE_FORMAT=3` (OldFormatsTest), and remind the user to update both devices before the first import (D19).
