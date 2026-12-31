@@ -5,6 +5,7 @@ import app.notetaking.application.SecretNames
 import com.google.crypto.tink.subtle.Hkdf
 import com.google.crypto.tink.subtle.Random
 import com.google.zxing.*
+import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
@@ -27,7 +28,12 @@ object PairCode {
     fun key(code: String): ByteArray = Hkdf.computeHkdf("HMACSHA256", code.encodeToByteArray(), ByteArray(0), "notetaking pairing 1".encodeToByteArray(), 32)
 
     fun draw(text: String): List<BooleanArray> { val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0)); return List(m.height) { y -> BooleanArray(m.width) { x -> m[x, y] } } }
-    fun read(width: Int, height: Int, argb: IntArray): String? = try { QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(width, height, argb))), mapOf(DecodeHintType.TRY_HARDER to true)).text } catch (e: ReaderException) { /* There is no code in the picture. The user is told so. */ null }
+    /** The reader misses about one of 2,000 codes, although the photo is good. The same photo turned by a quarter, or with another way to tell dark from light, works then. */
+    fun read(width: Int, height: Int, argb: IntArray): String? {
+        val photo = RGBLuminanceSource(width, height, argb); val turned by lazy { RGBLuminanceSource(height, width, IntArray(argb.size) { i -> argb[(i % height) * width + width - 1 - i / height] }) }
+        return read(HybridBinarizer(photo)) ?: read(GlobalHistogramBinarizer(photo)) ?: read(HybridBinarizer(turned)) ?: read(GlobalHistogramBinarizer(turned))
+    }
+    private fun read(b: Binarizer): String? = try { QRCodeReader().decode(BinaryBitmap(b), mapOf(DecodeHintType.TRY_HARDER to true)).text } catch (e: ReaderException) { /* There is no code in the picture. The user is told so. */ null }
 }
 
 @Serializable class Peer(val id: String, val name: String, val key: ByteArray, val address: String = "")

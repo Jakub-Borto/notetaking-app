@@ -52,6 +52,17 @@ class QuickSyncTest {
         val code = laptop.quick.newCode(); assertTrue(tablet.quick.enter(code)); until("connected") { tablet.quick.state.value is QuickState.Connected && laptop.quick.state.value is QuickState.Connected }; return tablet to laptop
     }
 
+    /** Every code is a different picture. A few of them could not be read from a photo. */
+    @Test fun `QS-7 every code can be read from its picture, also turned, small or large`() {
+        val r = Random(7); val signs = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; val bad = ArrayList<String>()
+        for (s in listOf(3, 5, 7, 12)) for (turn in 0..3) repeat(150) {
+            val code = String(CharArray(24) { signs[r.nextInt(signs.length)] }); val squares = PairCode.draw(PairCode.inQr(code)); val n = squares.size * s + 80
+            val photo = IntArray(n * n) { i -> val a = i / n; val b = i % n; val (x, y) = when (turn) { 0 -> b to a; 1 -> a to n - 1 - b; 2 -> n - 1 - b to n - 1 - a; else -> n - 1 - a to b }; if (squares.getOrNull((y - 40).floorDiv(s))?.getOrNull((x - 40).floorDiv(s)) == true) 0xFF303038.toInt() else 0xFFD8D4C8.toInt() }
+            if (PairCode.read(n, n, photo) != PairCode.inQr(code)) bad += "size $s turned $turn"
+        }
+        assertEquals(emptyMap(), bad.groupingBy { it }.eachCount())
+    }
+
     @Test fun `QS-7 pairing with the picture of the code, and removing a device`() = test {
         val port = freePort(); val tablet = Device("Tablet", true, port); val laptop = Device("Laptop", false, port) { InetSocketAddress("127.0.0.1", port) }
         for (d in listOf(tablet, laptop)) { d.quick.start(); d.quick.inUse(true) }
