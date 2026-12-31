@@ -73,4 +73,30 @@ class FilesTrackTest {
         b.sync.connected(); b.remote.until("begin ${big.hash}"); withTimeout(20_000) { while (b.notices.isEmpty()) delay(5) }; assertEquals(mapOf("n" to 1), (b.notices.single() as SyncNotice.Added).notes); gate.complete(Unit)
         withTimeout(20_000) { while (b.sync.state.value !is SyncState.UpToDate) delay(5) }; assertEquals(1, b.notices.size)
     }
+
+    @Test fun `SYNC3-10 a file that was deleted for good stays in OneDrive until every device knows, and comes back with what was restored`() = test {
+        val cloud = MemoryRemote(); val day = 86_400_000L; val a = Dev("tablet", Slow(cloud), this); val b = Dev("laptop", Slow(cloud), this); val c = Dev("phone", Slow(cloud), this); a.note("n")
+        val kept = a.file("kept", 5000); val gone = a.file("gone", 6000); a.sync.sync(null); b.sync.sync(null); c.remote.offline = true; c.sync.sync(null); assertNull(c.files.path(kept.hash))
+        for (id in listOf("kept", "gone")) a.store.commit(listOf(nodeDraft(id, Change.Bin(true, now)))); a.sync.sync(null); b.sync.sync(null); c.sync.sync(null)
+        // The phone brings one back without internet and without having its file. The tablet deletes both for good.
+        now += 1000; c.store.commit(listOf(nodeDraft("kept", Change.Bin(false, now)))); now += 5 * day; a.store.commit(listOf("kept", "gone").map { nodeDraft(it, Change.Purge(a.store.seen)) })
+        for (i in 1..20) { now += day; a.sync.sync(null); b.sync.sync(null) }; assertEquals(setOf(kept.hash, gone.hash), hashes(cloud), "The phone does not know it yet")
+        // In the app it is gone at once, and the other devices do not need it.
+        assertNull(a.store.library.value.all["kept"]?.takeIf { it.exists })
+        // The file is not on any device any more, only in OneDrive.
+        for (d in listOf(a, b)) File(d.files.path(kept.hash)!!).delete()
+        c.remote.offline = false; repeat(2) { now += 700_000; for (d in listOf(c, a, b)) d.sync.sync(null) }
+        for (d in listOf(a, b, c)) assertNotNull(d.files.path(kept.hash), "Everybody has what came back"); now += 700_000; for (d in listOf(a, b, c)) d.sync.sync(null); assertEquals(setOf(kept.hash), hashes(cloud), "Now everybody knows")
+    }
+
+    @Test fun `SYNC3-10 BIN-3 without a device that is away they go soon, and with one after 30 days at the latest`() = test {
+        val cloud = MemoryRemote(); val day = 86_400_000L; val a = Dev("tablet", Slow(cloud), this); val b = Dev("phone", Slow(cloud), this); a.note("n"); a.file("x", 5000); a.sync.sync(null); b.sync.sync(null)
+        a.store.commit(listOf(nodeDraft("x", Change.Purge(a.store.seen)))); a.sync.sync(null); b.sync.sync(null); now += 700_000; a.sync.sync(null); assertEquals(emptySet(), hashes(cloud))
+        a.file("y", 5001); a.sync.sync(null); a.store.commit(listOf(nodeDraft("y", Change.Purge(a.store.seen)))); a.sync.sync(null)
+        now += 29 * day; a.sync.sync(null); assertEquals(1, hashes(cloud).size)
+        // The app was closed meanwhile, and still knows since when.
+        val again = OneDriveSync(a.store, a.files, a.remote, { true }, this, File(folder, "tmp2").path, { "tablet" }, "1", { now }, { e, _ -> throw e }, limits = SyncDevice.QUIET); now += 2 * day; again.sync(null); assertEquals(emptySet(), hashes(cloud))
+        b.sync.sync(null); assertIs<SyncState.UpToDate>(b.sync.state.value)
+    }
+    private fun hashes(c: MemoryRemote) = c.files.keys.filter { it.startsWith("v1/files/") }.map { it.removePrefix("v1/files/") }.toSet()
 }

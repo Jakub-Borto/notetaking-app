@@ -31,7 +31,7 @@ class OneDriveSync(
     private val tmp: String, private val deviceName: () -> String, private val appVersion: String, private val nowMs: () -> Long, private val onError: (Throwable, String) -> Unit, private val onFile: (String) -> Unit = {}, private val limits: Limits = Limits(),
 ) : SyncControl {
     /** Smaller in tests. */
-    class Limits(val opsPerFile: Int = 2000, val filesBeforeSnapshot: Int = 150, /** For devices that are away. */ val filesKept: Int = 500, val awayMs: Long = 14 * 86_400_000L, val quietMs: Long = 30_000, val latestMs: Long = 120_000, val quickLatestMs: Long = 300_000, val placeMs: Long = 10_000, val othersMs: Long = 600_000, val retryMs: Long = 2_000)
+    class Limits(val opsPerFile: Int = 2000, val filesBeforeSnapshot: Int = 150, /** For devices that are away. */ val filesKept: Int = 500, val awayMs: Long = 14 * 86_400_000L, val unusedMs: Long = 600_000, val unusedAtMostMs: Long = 30 * 86_400_000L, val quietMs: Long = 30_000, val latestMs: Long = 120_000, val quickLatestMs: Long = 300_000, val placeMs: Long = 10_000, val othersMs: Long = 600_000, val retryMs: Long = 2_000)
 
     override val state = MutableStateFlow<SyncState>(SyncState.NotConnected)
     override val notices = MutableSharedFlow<SyncNotice>(extraBufferCapacity = 20)
@@ -366,11 +366,11 @@ class OneDriveSync(
 
     /** False when it stopped to let another round in. */
     private suspend fun transferFiles(listed: List<RemoteFile>): Boolean {
-        val used = store.usedFiles(); if (used.isEmpty()) return true
+        val used = store.usedFiles()
         var broken: String? = null
         // One with another size than it should have does not count. Also not on this device, then it is fetched again.
         fun good(f: RemoteFile) = f.size == (used[f.name]?.size ?: f.size)
-        val there = listed.filter(::good).mapTo(HashSet()) { it.name }.also { there = it }
+        val there = listed.filter(::good).mapTo(HashSet()) { it.name }.also { there = it }; if (used.isEmpty()) return true
         // An empty one can be an upload of the other device that is still running.
         for (f in listed) if (!good(f) && f.size > 0 && files.whole(used.getValue(f.name)) != null) remote.delete("v1/files/${f.name}")
         val here = used.values.filter { it.hash !in there && files.whole(it) != null }; var count = sentFiles.files + here.size; var all = sentFiles.bytes + here.sumOf { it.size }
@@ -464,18 +464,29 @@ class OneDriveSync(
     }
 
     /**
-     * Files that nothing refers to any more, on any device (BIN-3). Operations are uploaded before the files they name,
-     * so a file that is still unused some minutes after it was first noticed really is.
+     * Files that nothing refers to any more (BIN-3). They stay in OneDrive until every device knows that they were deleted,
+     * because one that was away can have brought something back and need its file. At most 30 days (SYNC3-10).
+     * Operations are uploaded before the files they name, so a file that has only just become unused gets some minutes.
      */
     private suspend fun removeUnusedFiles(others: List<DeviceInfo>) {
         val used = store.usedFiles().keys
         if (firstRound) { firstRound = false; files.deleteUnused(used) }
-        val there = there ?: return; val unused = there.filter { it !in used }; noticed.keys.retainAll(unused.toSet())
-        for (h in unused) if (nowMs() - noticed.getOrPut(h) { nowMs() } > 600_000 && others.all { store.seen.containsAll(seenOf(it.seen)) }) { remote.delete("v1/files/$h"); there -= h; noticed -= h }
+        val there = there ?: return; val unused = there.filter { it !in used }.toSet(); val now = nowMs()
+        val before = store.setting(UNUSED)?.let { try { json.decodeFromString(Unused.serializer(), it) } catch (e: IllegalArgumentException) { null } } ?: Unused()
+        val new = unused.filter { h -> before.groups.none { h in it.files } }
+        // What this device knows now includes the deletion. Whoever knows all of it knows the deletion too.
+        val groups = before.groups.map { it.copy(files = it.files.filter(unused::contains)) }.filter { it.files.isNotEmpty() } + if (new.isEmpty()) emptyList() else listOf(Unused.Group(now, store.seen.toMap(), new))
+        val left = ArrayList<Unused.Group>(); val knowsAll = others.all { store.seen.containsAll(seenOf(it.seen)) }
+        for (g in groups) {
+            val waited = now - g.sinceMs
+            // A clock that was set back starts the time again. It never makes something go earlier.
+            if (waited < 0) { left += g.copy(sinceMs = now); continue }
+            if (waited > limits.unusedMs && knowsAll && (waited > limits.unusedAtMostMs || others.all { seenOf(it.seen).containsAll(seenOf(g.seen)) })) for (h in g.files) { remote.delete("v1/files/$h"); there -= h } else left += g
+        }
+        if (left != before.groups) store.setSetting(UNUSED, if (left.isEmpty()) null else json.encodeToString(Unused.serializer(), Unused(left)))
     }
     /** Files on this device are only cleaned up right after the start, when no undo and no copied picture can need them. */
     private var firstRound = true
-    private val noticed = HashMap<String, Long>()
 
     /** Everything in a few files, so that a device that was away for months does not need thousands (SYNC, snapshots). */
     private suspend fun makeSnapshot() {
@@ -496,11 +507,13 @@ class OneDriveSync(
         remote.write("v1/snapshots/$id.json", json.encodeToString(SnapshotInfo.serializer(), SnapshotInfo(seen.toMap(), parts)).encodeToByteArray())
     }
 
+    /** Files in OneDrive that nothing refers to: since when, and what this device knew then. */
+    @kotlinx.serialization.Serializable private data class Unused(val groups: List<Group> = emptyList()) { @kotlinx.serialization.Serializable data class Group(val sinceMs: Long, val seen: Map<String, List<Long>>, val files: List<String>) }
     @kotlinx.serialization.Serializable private class Missing(val sinceMs: Long, val seen: Map<String, List<Long>>)
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
-    private companion object { /** Changes of others that are not in OneDrive, and since when. */ const val MISSING = "missingInCloud"; /** The name with which this device has reported to OneDrive. */ const val REPORTED = "reportedToCloud" }
+    private companion object { /** Changes of others that are not in OneDrive, and since when. */ const val MISSING = "missingInCloud"; const val UNUSED = "unusedInCloud"; /** The name with which this device has reported to OneDrive. */ const val REPORTED = "reportedToCloud" }
 
     // ---- what was new
 
