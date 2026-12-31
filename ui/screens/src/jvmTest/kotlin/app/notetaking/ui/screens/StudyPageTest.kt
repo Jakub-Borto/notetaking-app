@@ -96,6 +96,17 @@ class StudyPageTest {
         subjects(); test.runOnIdle { model.go(Place.Subject(math().id)) }; press("Flashcards"); picture("progress-$w"); for (t in listOf("Combined", "This week")) test.onNodeWithContentDescription(t).assertIsDisplayed()
     } }
 
+    /** The first press was saved, and the screen not drawn again yet. The second one then began at the old number. */
+    @Test fun `GOAL-1 QUEUE-8 a second press right after the first was saved is not lost`() = appTest {
+        subjects(); open(Place.Study); until("30") { model.book!!.goal == 30 }; settle()
+        /** Everything in one go on the thread of the screen, so that nothing can be drawn in between. */
+        fun twice(button: String, saved: () -> Boolean) { val press = test.onNodeWithContentDescription(button).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
+            test.runOnUiThread { press(); val end = System.currentTimeMillis() + 5000; while (!saved() && System.currentTimeMillis() < end) { Thread.sleep(5); test.mainClock.scheduler.runCurrent() }; assertTrue(saved(), "saved"); repeat(5) { Thread.sleep(5); test.mainClock.scheduler.runCurrent() }; press() }; test.waitForIdle() }
+        twice("Five minutes less") { model.book!!.goal == 25 }; until("both") { model.book!!.goal == 20 }
+        open(Place.Settings); test.onNodeWithTag("limits").performScrollTo().performClick(); test.waitForIdle(); twice("Less for Easy math") { math().limit == 75 }; until("both") { math().limit == 70 }
+    }
+    private fun TestApp.settle() { test.waitForIdle(); Thread.sleep(200); test.waitForIdle() }
+
     @Test fun `GOAL-1 QUEUE-8 the goal and the limits are changed in Study and in Settings`() = appTest {
         subjects(); open(Place.Study); press("Five minutes more"); until("35") { model.book!!.goal == 35 }; open(Place.Settings); sees("35 min"); press("Five minutes less"); press("Five minutes less"); until("25") { model.book!!.goal == 25 }; sees("Easy math 80%, Number games 80% known"); picture("settings-study")
         test.onNodeWithTag("limits").performScrollTo().performClick(); press("Less for Easy math"); until("75") { math().limit == 75 }; picture("limits"); press("Done")

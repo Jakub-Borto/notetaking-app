@@ -47,9 +47,10 @@ fun nextSubject(m: AppModel): NodeState? { val b = m.book ?: return null; val op
 
 /** Changes a number in steps of 5. The number follows every press at once, also when the one before is not saved yet. */
 @Composable
-private fun Stepper(m: AppModel, value: Int, range: IntRange, unit: String, down: String, up: String, save: suspend (Int) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-    var wanted by remember { mutableStateOf<Int?>(null) }; var waiting by remember { mutableStateOf(0) }; val saved by rememberUpdatedState(value); val now = wanted ?: value
-    fun change(d: Int) { val n = ((wanted ?: saved) + 5 * d).coerceIn(range); wanted = n; waiting++; m.run("The number could not be saved.", "changing a number in steps") { try { save(n) } finally { if (--waiting == 0) wanted = null } } }
+private fun Stepper(m: AppModel, value: () -> Int, range: IntRange, unit: String, down: String, up: String, save: suspend (Int) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    var wanted by remember { mutableStateOf<Int?>(null) }; var waiting by remember { mutableStateOf(0) }; val now = wanted ?: value()
+    // Asked at the moment of the press: what was drawn last can be older than what was saved last.
+    fun change(d: Int) { val n = ((wanted ?: value()) + 5 * d).coerceIn(range); wanted = n; waiting++; m.run("The number could not be saved.", "changing a number in steps") { try { save(n) } finally { if (--waiting == 0) wanted = null } } }
     val text = "$now$unit"; val canDown = now > range.first; val canUp = now < range.last
     val line = BorderStroke(1.dp, Colors.Line)
     Pressable({ change(-1) }, Modifier.size(MinTouch), down, canDown, background = Colors.Card, border = line) { Icon(Icons.Minus, 18.dp, if (canDown) Colors.Text else Colors.Quiet) }
@@ -59,10 +60,10 @@ private fun Stepper(m: AppModel, value: Int, range: IntRange, unit: String, down
 
 /** Minutes per day for everything together, the same on both devices (GOAL-1). */
 @Composable
-fun GoalStepper(m: AppModel) { val g = m.book?.goal ?: StudyGoal.DEFAULT; Stepper(m, g, 5..240, " min", "Five minutes less", "Five minutes more") { m.s.study.goal(it); m.refreshStudy() } }
+fun GoalStepper(m: AppModel) = Stepper(m, { m.book?.goal ?: StudyGoal.DEFAULT }, 5..240, " min", "Five minutes less", "Five minutes more") { m.s.study.goal(it); m.refreshStudy() }
 
 @Composable
-fun LimitStepper(m: AppModel, s: NodeState) = Stepper(m, s.limit, 50..100, "%", "Less for ${s.name}", "More for ${s.name}") { m.s.study.limit(s.id, it) }
+fun LimitStepper(m: AppModel, s: NodeState) = Stepper(m, { m.library[s.id]?.limit ?: s.limit }, 50..100, "%", "Less for ${s.name}", "More for ${s.name}") { m.s.study.limit(s.id, it) }
 
 // ---- on Home
 
