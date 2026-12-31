@@ -15,7 +15,10 @@ A new session continues from here. Read CLAUDE.md first.
 
 ## Phone (branch `phone`, started 2026-12-31)
 
-The plan is `docs/PHONE.md`. Step 0 is done: section 9 there has the findings and 11 questions. **No code before the user has answered.** Write the answers into section 9.3. The branch starts from `study`. Do not merge it until the user says so.
+The plan is `docs/PHONE.md`. The user has answered everything: section 9 has the questions, and each rule has its decision. `study` was merged into `main`, and `phone` starts from `main`. Do not merge `phone` until the user says so.
+
+- **Now:** step 1. F1 is fixed on `main` for laptop and tablet and becomes version 3.0.0 (the user chose the name). Then F2, F3, SYNC3-9 and the other rules of section 2 on `phone`, then the backup in section 2a.
+- **The user installs nothing on the phone** before the order in START-6 is done. Every message about a new build has the yes/no table of START-5.
 
 ## Stages
 
