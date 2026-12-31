@@ -512,7 +512,7 @@ class NoteController(
     }
 
     private fun moveHeld(h: HeldShape, x: Double, y: Double) {
-        val pen = (tool as? Tool.Pen)?.pen ?: return; val (cx, cy) = h.corner(x, y)
+        val pen = (tool as? Tool.Pen)?.pen ?: return; val r = found; val (cx, cy) = if (snapping && r?.kind == "line") Snap.drawn(r.corners[0].toDouble(), r.corners[1].toDouble(), x, y) else h.corner(x, y)
         showQuick(h.at(cx, cy), pen)
     }
 
@@ -532,8 +532,11 @@ class NoteController(
     class Placing(val page: PageState, val x0: Double, val y0: Double, val x1: Double, val y1: Double)
     var placing by mutableStateOf<Placing?>(null); private set
 
-    /** Drawing never snaps, only what is moved or resized afterwards (OBJ-7). */
-    private fun movePlacing(x: Double, y: Double) { val g = placing ?: return; placing = Placing(g.page, g.x0, g.y0, x, y) }
+    /** Drawing never snaps to other things, only what is moved or resized afterwards. But a line gets a straight angle (OBJ-7). */
+    private fun movePlacing(x: Double, y: Double) {
+        val g = placing ?: return; val t = tool; val (ex, ey) = if (snapping && t is Tool.Place && t.shape in app.notetaking.domain.shape.ShapeLibrary.STRAIGHT) Snap.drawn(g.x0, g.y0, x, y) else x to y
+        placing = Placing(g.page, g.x0, g.y0, ex, ey)
+    }
 
     /** What is being placed right now, for the screen and at the end for the note. */
     fun placed(g: Placing): List<ObjectState> = when (val t = tool) {

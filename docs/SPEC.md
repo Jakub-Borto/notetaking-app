@@ -122,7 +122,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **INK-7** The laptop draws with the mouse at an even thickness. It can stay simple, but tablet ink must look the same on both devices and in PDFs.
 - **INK-8** Undo and redo are always visible in the toolbar, faded when there is nothing to do. They cover everything on the pages: ink, erasing, shapes, moving, pasting, text, images, adding, deleting, reordering and resizing pages.
 - **INK-9** Each note has its own undo history. It covers only what was done on this device, survives switching tabs, and lasts until the app is closed.
-- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. As long as the pen stays down, the shape follows it: the end of a line goes where the pen goes, and other shapes grow or shrink at the corner next to the pen. It never snaps. One undo brings back the original stroke.
+- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. As long as the pen stays down, the shape follows it: the end of a line goes where the pen goes, and other shapes grow or shrink at the corner next to the pen. It snaps to nothing, except that a line gets a straight angle (OBJ-7). One undo brings back the original stroke.
 - **INK-11** Laser pointer: a tool that draws a bright red line for explaining something. It stays for one and a half seconds after the pen lifts and then fades slowly, within two seconds. When the pen touches the page again before everything is gone, all of it lights up again. It is only on this screen: never saved, synced, exported or part of undo.
 
 ## 7. Lasso, shapes and snapping
@@ -135,7 +135,8 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **OBJ-6** Shape sets are data, so new sets can be added without changing other code.
 - **OBJ-7** Snapping, on by default, has one toolbar button:
   - It is for what is already there: moving, resizing, turning and reshaping a selection, and the size of a page (PAGE-13).
-  - Drawing never snaps: neither lines and shapes from the panel, nor quick shapes, nor handwriting.
+  - Drawing never snaps to other things: neither lines and shapes from the panel, nor quick shapes, nor handwriting.
+  - A straight line snaps to multiples of 45 degrees while it is drawn, when it is within 4 degrees: lines and arrows from the panel, and a line from holding the pen still (INK-10). With snapping off it goes exactly where the pen goes. *(Asked for by the user 2026-12-31. Before, drawing never snapped at all.)*
   - Turning snaps to every 45 degrees, and so does the end of a line that is reshaped.
   - Moved, resized and reshaped objects snap to the edges and centers of images, text boxes, shapes, slides and the page, also when those are scrolled out of view. Of the page before and the page after, the left edge, middle and right edge count. A thin guide shows what they align with.
   - It only pulls within a small distance, so any other angle or position is still possible.

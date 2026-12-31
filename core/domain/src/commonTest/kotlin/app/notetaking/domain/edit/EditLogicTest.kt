@@ -19,6 +19,14 @@ class EditLogicTest {
         val free = Snap.line(0.0, 0.0, 9000.0, 3000.0, 400.0); assertEquals(9000.0 to 3000.0, free)
     }
 
+    @Test fun `OBJ-7 INK-10 a line that is drawn gets a straight angle, however long it is, and stays next to the pen`() {
+        for (length in listOf(300.0, 5000.0, 40000.0)) for (k in 0..7) for (off in listOf(-.06, -.01, .01, .06)) {
+            val a = k * PI / 4; val x = 1000 + length * cos(a + off); val y = 2000 + length * sin(a + off); val (sx, sy) = Snap.drawn(1000.0, 2000.0, x, y)
+            assertEquals(0.0, sin(atan2(sy - 2000, sx - 1000) - a), 1e-9, "$k, $off"); assertTrue(cos(atan2(sy - 2000, sx - 1000) - a) > 0, "The same way"); assertTrue(hypot(sx - x, sy - y) <= length * .0601)
+        }
+        for (off in listOf(.08, .3, PI / 8)) { val x = 9000 * cos(off); val y = 9000 * sin(off); assertEquals(x to y, Snap.drawn(0.0, 0.0, x, y), "Other angles stay possible") }; assertEquals(5.0 to 5.0, Snap.drawn(5.0, 5.0, 5.0, 5.0))
+    }
+
     @Test fun `OBJ-7 boxes snap to edges and centers of what is near and show a guide`() {
         val t = Targets(listOf(IntRect(1000, 1000, 3000, 2000)))
         val s = Snap.box(1040.0, 5000.0, 2040.0, 5500.0, t, 80.0); assertEquals(-40.0, s.dx); assertEquals(0.0, s.dy); assertEquals(listOf(Guide(true, 1000, 1000, 5500)), s.guides)

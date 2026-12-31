@@ -71,11 +71,11 @@ class WritingTest {
     }
 
     @Test fun `OBJ-4 OBJ-7 placing shapes goes exactly where the pen goes, and reshaping a corner snaps`() = appTest {
-        note(); press("Shapes"); picture("shapes"); press("Rectangle"); draw(0, 3000 to 3000, 5000 to 4000, 7000 to 6000); until("placed") { objects().size == 1 }
+        note(); snapping(false); press("Shapes"); picture("shapes"); press("Rectangle"); draw(0, 3000 to 3000, 5000 to 4000, 7000 to 6000); until("placed") { objects().size == 1 }
         assertEquals("rectangle", objects()[0].shape!!.kind); near(objects()[0].bounds.x0, 3000, 80)
-        press("Line"); draw(0, 9000 to 9000, 11000 to 9060, 14000 to 9100); until("a line") { objects().size == 2 }; val l = objects()[1].shape!!.corners; near(l[1], 9000, 30); near(l[3], 9100, 30); assertNotEquals(l[1], l[3], "Drawing never snaps")
+        press("Line"); draw(0, 9000 to 9000, 11000 to 9060, 14000 to 9100); until("a line") { objects().size == 2 }; val l = objects()[1].shape!!.corners; near(l[1], 9000, 30); near(l[3], 9100, 30); assertNotEquals(l[1], l[3], "Without snapping nothing pulls"); snapping(true)
         press("Line"); draw(0, 9000 to 12000, 12000 to 12900, 15000 to 14000); until("free line") { objects().size == 3 }; val f = objects()[2].shape!!.corners; near(f[3], 14000, 60)
-        // Next to the rectangle nothing pulls either.
+        // Other shapes never snap while they are drawn, not even next to the rectangle.
         press("Circle"); draw(0, 3060 to 8000, 4000 to 9000, 5000 to 10000); until("circle") { objects().size == 4 }; near(objects()[3].shape!!.corners[0], 3060, 30); assertNotEquals(objects()[0].shape!!.corners[0], objects()[3].shape!!.corners[0]); assertTrue(tab.controller.select.guides.isEmpty())
         press("Lasso: select, move, resize or copy"); draw(0, 3000 to 4500, 3000 to 4500); until("selected by pressing") { tab.controller.select.selection?.single?.shape?.kind == "rectangle" }
         draw(0, 7000 to 6000, 7600 to 6800, 8400 to 7700); until("reshaped") { objects()[0].shape!!.corners[4] > 7900 }; assertEquals(3, objects()[0].shape!!.corners.chunked(2).count { it[0] < 7500 }, "Only one corner moved"); settled(); picture("shapes-placed")
@@ -107,8 +107,25 @@ class WritingTest {
     private fun straight(x0: Int, y0: Int, x1: Int, y1: Int) = List(21) { x0 + (x1 - x0) * it / 20 to y0 + (y1 - y0) * it / 20 }
     private fun ring(x: Int, y: Int, r: Int) = (0..160).map { val a = 2 * PI * it / 161; (x + r * cos(a)).toInt() to (y + r * .98 * sin(a)).toInt() }
 
-    @Test fun `INK-10 OBJ-7 a held line follows the pen exactly and never snaps`() = appTest {
-        note(); held(straight(3000, 3000, 9000, 4500), 9500 to 6000, 12000 to 9000); val l = objects()[0].shape!!; assertEquals("line", l.kind); near(l.corners[0], 3000); near(l.corners[1], 3000); near(l.corners[2], 12000); near(l.corners[3], 9000)
+    @Test fun `OBJ-7 with snapping, lines and arrows from the panel become level, upright or diagonal`() = appTest {
+        note(); snapping(true); fun last() = objects().last().shape!!.corners
+        for ((n, x) in listOf(Triple("line", 9000 to 9100, 14000 to 9200), Triple("arrow", 3000 to 12000, 3100 to 16000), Triple("arrow-both", 9000 to 12000, 12000 to 15100)).withIndex()) {
+            test.runOnIdle { tab.controller.tool = Tool.Place(x.first) }; draw(0, x.second, x.second.first + 500 to x.second.second + 700, x.third); until("line ${n + 1}") { objects().size == n + 1 }; val (x0, y0, x1, y1) = last()
+            when (n) { 0 -> { assertEquals(y0, y1); near(x1, 14000, 20) }; 1 -> { assertEquals(x0, x1); near(y1, 16000, 20) }; else -> { near(x1 - x0, y1 - y0, 2); near(x1, 12050, 80) } }
+        }
+        press("Shapes"); press("Line"); draw(0, 3000 to 5000, 6000 to 5900, 8000 to 6500); until("free") { objects().size == 4 }; near(last()[3], 6500, 20); settled(); picture("lines-snapped"); assertTrue(tab.controller.select.guides.isEmpty())
+    }
+
+    @Test fun `INK-10 OBJ-7 with snapping, a held line becomes level, upright or diagonal, and lets go again`() = appTest {
+        note(); snapping(true); held(straight(3000, 3000, 9000, 4500), 11000 to 3200) { tab.controller.quick!!.shape!!.corners.let { near(it[3], it[1], 1) } }; objects()[0].shape!!.corners.let { near(it[3], it[1], 1); near(it[2], 11000, 20) }
+        held(straight(3000, 8000, 9000, 8150)); objects()[1].shape!!.corners.let { near(it[3], it[1], 1) }; held(straight(3000, 10000, 7000, 13000), 7000 to 14100); objects()[2].shape!!.corners.let { near(it[2] - it[0], it[3] - it[1], 2) }
+        held(straight(12000, 10000, 12100, 15000), 12000 to 10100, 17000 to 12500); objects()[3].shape!!.corners.let { near(it[2], 17000, 20); near(it[3], 12500, 20) }
+        // Off means off, also in the middle of a note.
+        snapping(false); held(straight(12000, 5000, 18000, 5150)); objects()[4].shape!!.corners.let { near(it[3] - it[1], 150, 30) }
+    }
+
+    @Test fun `INK-10 OBJ-7 without snapping, a held line follows the pen exactly`() = appTest {
+        note(); snapping(false); held(straight(3000, 3000, 9000, 4500), 9500 to 6000, 12000 to 9000); val l = objects()[0].shape!!; assertEquals("line", l.kind); near(l.corners[0], 3000); near(l.corners[1], 3000); near(l.corners[2], 12000); near(l.corners[3], 9000)
         // Neither when it is almost level, nor near another thing.
         held(straight(3000, 12000, 9000, 13500), 11000 to 12200); objects()[1].shape!!.corners.let { near(it[1], 12000); near(it[3], 12200); near(it[2], 11000) }
         held(straight(3000, 16000, 9000, 17500), 12060 to 19000) { assertTrue(tab.controller.select.guides.isEmpty(), "No guide"); picture("held-line") }; near(objects()[2].shape!!.corners[2], 12060, 15)
