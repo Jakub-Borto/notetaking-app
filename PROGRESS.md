@@ -61,11 +61,11 @@ Quizzes, flashcards and the Study module are built on the branch `study` only, f
 
 **Waiting for the user:** what they think of the first screens (STUDY.md section 12). And whether the tablet shows "Up to date": then no old text notes exist there either (MATH-6), and `aiNoteDialog`, `Organizer.aiNote` and what belongs to it can go. Lists and tables of `Markdown.kt` stay. **Next:** what the user finds with the list in HUMAN_TODO.md.
 
-**Reliability, night of 2026-12-31:** all tests pass (`scripts/g.sh` with every `jvmTest`, `:app:desktop:test`, `checkArchitecture`). `ChaosTest` with `-Pstress=30` (8,400 histories) loses nothing, after three gaps with old copies of the app folder were closed (decision 8, two commits that start with "Sync:"). They are in the published app too and wait for the user's decision. `scripts/chaos_seed.sh everything:135x200` repeats one history. Both real apps together: `scripts/try_study.py`. Also run on the emulator: `try_migration`, `try_damage`, `try_chaos`, `try_questions`, `try_quiz_keyboard`, `try_big_study`, `try_menus`, `try_writing`, `try_slides`.
+**Reliability, night of 2026-12-31:** all tests pass (`scripts/g.sh` with every `jvmTest`, `:app:desktop:test`, `checkArchitecture`). `ChaosTest` with `-Pstress=30` (8,400 histories) loses nothing, after three gaps with old copies of the app folder were closed (decision 8, two commits that start with "Sync:"). They are on `main` too since 1.0.0. `scripts/chaos_seed.sh everything:135x200` repeats one history. Both real apps together: `scripts/try_study.py`. Also run on the emulator: `try_migration`, `try_damage`, `try_chaos`, `try_questions`, `try_quiz_keyboard`, `try_big_study`, `try_menus`, `try_writing`, `try_slides`.
 
-**The tablet fix** (a damaged database was deleted by Android, and not copied before its format changes) is on `main` since 2026-12-31, for the next version of the normal app. Not published yet.
+**Versions (2026-12-31):** `main` is 1.0.0: the tablet fix for a damaged database, the three sync fixes and a pairing code that could rarely not be read from a photo. The user wanted one download only, so 1.0.0 is not published on its own. `study` is 2.0.0 and has all of it. It is published with the tag `v2.0.0` **from the branch `study`, which is not merged into `main` until the user has tested it**. A fix that is needed before that: on `main` if it concerns the normal app, then into `study`, and publish from `study` as 2.0.1, because the devices never go back to a smaller version.
 
-**Before the release with Study:** store an example database with `WRITE_FORMAT=3` (OldFormatsTest), and remind the user to update both devices before the first import (D19).
+**Example files of the formats of 2.0.0** are stored for OldFormatsTest (format-3, with every type of question) and OldOpFilesTest (format-2). `python scripts/try_release.py <version> <old zip> local` tries an update of the published app before it is published.
 
 ## Real notes
 

@@ -1,0 +1,54 @@
+9vwgn5jju9ranbjq Lecture 'Lecture' in k55i774qmqgjswhk null prompt=null binned=false texts=[]
+  study [QueueIn(on=true, atMs=1800000252000, learned=false), QueueStart(atMs=1800000252000)]
+anyx9fm6ddtny49a Folder 'Second' in null red prompt=null binned=false texts=[] place=20yhm
+d0-0 Folder 'w101' in null blue prompt=null binned=false texts=[] place=10d0
+  study [PromptOf(use=2, prompt=null), SubjectMark(on=true)]
+d0-73 Folder 'w438' in d0-0 blue prompt=null binned=false texts=[] place=10d1
+d0-86 Folder 'w803' in d0-0 blue prompt=null binned=false texts=[]
+d1-100 Lecture 'w210' in d1-17 null prompt=null binned=false texts=[]
+d1-121 AiNote 'w579' in d1-17 null prompt=null binned=false texts=[w620]
+d1-17 Folder 'w683' in d0-73 blue prompt=null binned=false texts=[]
+d1-26 Lecture 'w117' in d0-0 null prompt=null binned=false texts=[]
+d1-31 Folder 'w331' in d1-17 w874 prompt=null binned=false texts=[] place=10d1
+  study [SubjectMark(on=false)]
+d1-36 Folder 'w31' in d1-17 blue prompt=null binned=false texts=[]
+d1-4 Note 'w744' in d0-0 null prompt=null binned=false texts=[]
+  d1-19 Custom order=l0d1 IntRect(x0=0, y0=0, x1=21000, y1=29700) null binned=true
+    d1-49 z=175 null Shape(kind=line, corners=[500, 500, 1900, 1500], color=1, width=40) null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [16872782] []
+    d1-57 z=245 1 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [2011765560] []
+    d1-21 z=480 0 null null Affine(a=-0.19519469528310127, b=0.9807645134961487, c=-0.9807645134961487, d=-0.19519469528310127, e=11273.87762633775, f=41.29054536085778) [1213402341] []
+    d1-55 z=856 null Shape(kind=pyramid, corners=[1200, 500, 500, 1320, 1340, 1500, 1900, 1200], color=1, width=40) null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [-620767049, 38519493] []
+    d1-45 z=866 0 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [-332678590] []
+  pd1-4 Custom order=n0d1 IntRect(x0=-3691, y0=-2396, x1=27596, y1=29700) null binned=true
+    d1-134 z=126 2 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [2100943525] []
+    d1-94 z=150 null Shape(kind=cone, corners=[-3191, -1896, -1791, -896], color=1, width=40) null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [1790237728, 1269582228] []
+    d1-136 z=152 null Shape(kind=parallelogram, corners=[-2841, -1896, -1791, -1896, -2141, -896, -3191, -896], color=1, width=40) null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [409802934] []
+    d1-75 z=270 null null 399,5289,3000 Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=58.0, f=854.0) [] []
+    d1-86 z=294 0 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [83724945] []
+    d1-102 z=346 1 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [-1361454568] []
+    d1-77 z=438 null null 7476,4552,3000 Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [] []
+    d1-67 z=500 1 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=58.0, f=854.0) [386368928] []
+    d1-33 z=592 1 null null Affine(a=-0.08775672649474357, b=-0.9961419361491247, c=0.9961419361491247, d=-0.08775672649474357, e=274.8443710368565, f=6251.695987931605) [1223842394] []
+    d1-9 z=719 1 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=-196.0, f=-575.0) [-664878058] []
+    d1-39 z=752 null null 18877,17082,6000 Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [] [RichText(text=w629, spans=[], size=430, color=-14998989)]
+    d1-64 z=781 2 null null Affine(a=0.34306472168594143, b=-0.9393117675907972, c=0.9393117675907972, d=0.34306472168594143, e=-847.1294678302158, f=4788.741137714566) [-1502269009] []
+    d1-90 z=841 null null 10999,10257,3000 Affine(a=0.9055816058645647, b=0.424172081966454, c=-0.424172081966454, d=0.9055816058645647, e=1555.7714283056678, f=-989.2610634930563) [] []
+  d1-96 Custom order=o0d1 IntRect(x0=0, y0=0, x1=21000, y1=29700) null binned=false
+    d1-117 z=637 1 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [-1282007829] []
+d1-47 Lecture 'w642' in d0-86 null prompt=null binned=false texts=[]
+d1-73 Note 'w877' in d0-73 null prompt=null binned=false texts=[]
+  pd1-73 Custom order=i IntRect(x0=-5000000, y0=-5000000, x1=5000000, y1=5000000) null binned=false
+    d1-128 z=315 2 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=2901.0, f=2605.0) [-1281743006] []
+    d1-104 z=392 null Shape(kind=line, corners=[-4999500, -4999500, -4998100, -4998500], color=1, width=40) null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=2901.0, f=2605.0) [210935069, 248505178] []
+    d1-130 z=524 null null -1332386,3875139,6000 Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [] [RichText(text=w409, spans=[], size=430, color=-14998989)]
+d1-82 Lecture 'w541' in d0-0 null prompt=null binned=false texts=[]
+d1-92 Note 'w966' in d1-82 null prompt=null binned=false texts=[]
+  pd1-92 Custom order=i IntRect(x0=0, y0=0, x1=21000, y1=29700) null binned=false
+    d1-109 z=285 0 null null Affine(a=0.5023087695924092, b=0.8646883253465146, c=-0.8646883253465146, d=0.5023087695924092, e=3438.8309888246777, f=1987.5789594999735) [1592801382] []
+    d1-119 z=426 1 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [522106043] []
+  d1-143 A4 order=j0d1 IntRect(x0=0, y0=0, x1=21000, y1=29700) null binned=false
+d5jfyjqduqth8ii6 Note 'Board' in k55i774qmqgjswhk null prompt=null binned=false texts=[]
+  3y46cc5qr6tdgcx5 Custom order=10yhm IntRect(x0=-5000000, y0=-5000000, x1=5000000, y1=5000000) null binned=false
+    far z=1 1 null null Affine(a=1.0, b=0.0, c=0.0, d=1.0, e=0.0, f=0.0) [-1896430671] []
+k55i774qmqgjswhk Folder 'First' in null blue prompt=null binned=false texts=[]
+  study [SubjectMark(on=true)]

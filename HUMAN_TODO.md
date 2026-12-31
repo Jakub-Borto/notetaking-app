@@ -4,19 +4,20 @@ Claude Code keeps this list up to date, adds exact steps when an item becomes re
 
 ## Study: what to try and decide (branch `study`)
 
-Claude Code worked on steps 3 to 6 alone during the night of 2026-12-31. This list says what only the user can check. The test app has its own data: never connect it to OneDrive.
+Version 2.0.0 has Study and is published from the branch `study`. It is merged into `main` only after the user has tested it. This list says what only the user can check.
+
+**First: update both devices to 2.0.0** (on the tablet, turn Samsung's Auto Blocker off before and on again afterwards). Import questions only after both have it, because older versions remove files from OneDrive that they do not know.
 
 **Decide**
 
 - [ ] Do the first real screens look right (STUDY.md, section 12)?
 - [ ] Does the tablet show "Up to date"? Then no old text notes exist there, and their code can go (MATH-6).
-- [ ] Publish the tablet fix for a damaged database as its own version, or together with Study?
-- [ ] The long random tests found three rare gaps in the sync, which the published app has too. All need an old copy of the app folder that is put back or copied, and two of them also a OneDrive that was emptied or damaged. Then the devices could say "Up to date" and still differ. They are fixed on `study` in two commits of their own ("Sync: an old copy ..."). Should they go into the normal app too, together with the tablet fix?
+- [ ] After testing: merge `study` into `main`?
 - [ ] On the upright tablet the name of a lecture disappears from the top bar when there is little room. Fix it in the normal app?
 
 **Try**
 
-The test apps are in `builds/`: `notetaking-app-study-test-laptop.zip` (unpack it anywhere outside OneDrive and start "Notetaking App (dev)") and `notetaking-app-study-test-tablet.apk`. They are installed next to your real app, have their own data and a "Next day" button at the end of the Study page. The files to import are in `builds/study-test-files.zip`, for the tablet too.
+Test in the real app. Tell Claude Code when both devices are updated, then the files to import are put on the laptop. The invented lectures can go into a folder of their own that is deleted afterwards. The "Next day" button is only in the separate test app, so step 7 takes real days in the real app.
 
 1. - [ ] **Prepare (5 min).** New folder "Easy math", in it "Lecture 1: Addition". Add the slides, the AI note and "Lecture 1 Addition - Questions.zip" with "Import questions". The same for Lecture 2 and 3.
 2. - [ ] **A quiz.** Press "Start" in the box "Quiz". Every type of question comes once. Is it clear each time what to do? Answer one wrong on purpose: it must come back at the end.
@@ -24,14 +25,14 @@ The test apps are in `builds/`: `notetaking-app-study-test-laptop.zip` (unpack i
 4. - [ ] **Slides.** After an answer, press "Show slide". Scroll, zoom, go back, close it. Is the page the right one, and is the quiz still as it was?
 5. - [ ] **Flashcards.** Are the four buttons and the "?" clear?
 6. - [ ] **Subject and queue.** Open the folder, "Mark as subject", then "Add to Study" in all three lectures. Open Study from Home. Move a lecture in the queue by dragging and with the arrows.
-7. - [ ] **Days.** Finish everything for today, press "Next day", then again. Do Known, Learned and "was" make sense? After two days with 80% known, is Lecture 2 offered at the end of a quiz?
+7. - [ ] **Days.** Finish everything for today, and go on the next days. Do Known, Learned and "was" make sense? After two days with 80% known, is Lecture 2 offered at the end of a quiz?
 8. - [ ] **Goal.** Set it to 5 minutes and study until the window comes. Does the time stop after a minute without doing anything?
 9. - [ ] **More questions.** Import "Lecture 1 Addition - More questions.zip". The old progress must stay.
 10. - [ ] **A key for Haiku.** Settings, "Keys and IDs", paste your key from <https://platform.claude.com>, "Test key". Then answer an open question. Is the grade fair, and are the texts short and clear? Claude Code tested this only against a pretended server. Never paste the key into the chat.
 11. - [ ] **Without internet.** Flight mode, answer an open question, press "Next". Go online again: does Study say "1 answer was graded"?
 12. - [ ] **A real lecture.** "Get files for AI", "Quiz and flashcards", in the chat, then import. Are the questions good?
 13. - [ ] **The upright tablet and a small window** on the laptop: does everything fit? Also turn the tablet while the keyboard is open.
-14. - [ ] **Later, with the real app on both devices:** start a quiz on the tablet, sync, go on on the laptop. Update both devices before the first import, because 0.15.3 removes files from OneDrive that it does not know.
+14. - [ ] **Both devices:** start a quiz on the tablet, sync, go on on the laptop. Update both devices before the first import, because 0.15.3 removes files from OneDrive that it does not know.
 
 ## Done
 

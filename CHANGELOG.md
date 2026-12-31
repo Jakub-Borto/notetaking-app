@@ -2,6 +2,22 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## 2.0.0
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+Update both devices before you import questions for the first time. An older version removes files from OneDrive that it does not know.
+
+- New: quizzes and flashcards for your lectures. Choose "Quiz and flashcards" in "Get files for AI", give Claude the prompt and the files, and press "Import questions" in the lecture. "More questions" adds new ones later, and your progress stays.
+- New: Study shows what to repeat today. Mark a folder as a subject and press "Add to Study" in its lectures. You see what is known and learned, and can set a goal of minutes per day.
+- New: Claude Haiku can grade open answers. This needs your own key from Anthropic, in Settings under "Keys and IDs", on each device. Without a key you compare your answer yourself.
+- Formulas in AI notes and questions are drawn like in LaTeX.
+- Questions and progress are part of the sync, the backups and "Export everything".
+- The way your notes are stored changes. The app makes a backup before that.
+- Fixed on the tablet: if the file with your notes is ever damaged, the app now keeps it and brings your notes back from the last backup, as it already did on the laptop. Before, Android deleted the damaged file and the app started empty.
+- Fixed: if an old copy of the app folder was put back or copied to another place, and OneDrive had lost or damaged files as well, both devices could say "Up to date" and still differ. The app now notices this, and both end up with everything.
+- Fixed: very rarely, the code for pairing both devices could not be read from a photo.
+
 ## 1.0.0
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
