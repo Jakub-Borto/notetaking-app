@@ -28,7 +28,7 @@ class OneDriveSync(
     private val tmp: String, private val deviceName: () -> String, private val appVersion: String, private val nowMs: () -> Long, private val onError: (Throwable, String) -> Unit, private val onFile: (String) -> Unit = {}, private val limits: Limits = Limits(),
 ) : SyncControl {
     /** Smaller in tests. */
-    class Limits(val opsPerFile: Int = 2000, val filesBeforeSnapshot: Int = 150, val quietMs: Long = 30_000, val latestMs: Long = 120_000, val quickLatestMs: Long = 300_000, val placeMs: Long = 10_000, val othersMs: Long = 600_000, val retryMs: Long = 2_000)
+    class Limits(val opsPerFile: Int = 2000, val filesBeforeSnapshot: Int = 150, /** For devices that are away. */ val filesKept: Int = 500, val awayMs: Long = 14 * 86_400_000L, val quietMs: Long = 30_000, val latestMs: Long = 120_000, val quickLatestMs: Long = 300_000, val placeMs: Long = 10_000, val othersMs: Long = 600_000, val retryMs: Long = 2_000)
 
     override val state = MutableStateFlow<SyncState>(SyncState.NotConnected)
     override val notices = MutableSharedFlow<SyncNotice>(extraBufferCapacity = 20)
@@ -403,10 +403,15 @@ class OneDriveSync(
         val purges = store.purges(); val newest = all.firstOrNull()
         // What was deleted for good has to disappear from OneDrive too (BIN-3), but not with a full copy for every single thing.
         val outdated = purges.isNotEmpty() && (newest == null || seenOf(newest.second.seen).let { s -> purges.any { it !in s } } && kotlin.math.abs(nowMs() - newest.first.take(13).toLong()) > 86_400_000)
-        if (mine.size >= limits.filesBeforeSnapshot || outdated) { makeSnapshot(); all = snapshots().first.bestFirst() }
-        // Every file that goes away has to be in a snapshot, and every device in use must have received it.
+        // Only what is in no full copy yet counts. Files that wait for a device that is away would otherwise cause a new full copy with every sync (SYNC3-2).
+        fun List<OpFile>.outside(s: Seen?) = filter { s == null || !(s.devices[it.device] ?: Ranges.EMPTY).containsAll(it.range) }
+        if (mine.outside(newest?.second?.let { seenOf(it.seen) }).size >= limits.filesBeforeSnapshot || outdated) { makeSnapshot(); all = snapshots().first.bestFirst() }
+        // Every file that goes away has to be in a snapshot. They stay for devices that have not received them, because that is
+        // much less to load than a full copy. But not forever: a device that was away for long takes the full copy.
         val best = all.firstOrNull()?.second ?: return; val has = seenOf(best.seen)
-        for (f in mine) if ((has.devices[f.device] ?: Ranges.EMPTY).containsAll(f.range) && others.all { (seenOf(it.seen).devices[f.device] ?: Ranges.EMPTY).containsAll(f.range) }) remote.delete(f.path)
+        val waiting = others.filter { kotlin.math.abs(nowMs() - it.syncedMs) <= limits.awayMs }.map { seenOf(it.seen) }; val inside = mine - mine.outside(has).toSet()
+        val waitedFor = inside.filter { f -> waiting.any { !(it.devices[f.device] ?: Ranges.EMPTY).containsAll(f.range) } }.sortedBy { it.from }.takeLast(limits.filesKept).toSet()
+        for (f in inside) if (f !in waitedFor) remote.delete(f.path)
         // One older snapshot stays as a second copy, unless it still has something that was deleted for good.
         for ((i, s) in all.withIndex().drop(1)) { val old = seenOf(s.second.seen); if (has.containsAll(old) && (i > 1 || purges.any { it in has && it !in old })) { remote.delete("v1/snapshots/${s.first}"); s.second.parts.forEach { remote.delete("v1/snapshots/${it.name}") } } }
         removeUnusedFiles(others)

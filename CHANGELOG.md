@@ -2,6 +2,14 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## 3.0.0
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+- Fixed: when one of your devices was off for longer, the other one sent a full copy of all notes to OneDrive with every sync. Nothing was lost, but it was slow and used a lot of data. Now it only sends what is new.
+- A device that was away for more than two weeks no longer holds up tidying in OneDrive. When it comes back, it gets everything and keeps its own new work.
+- This prepares the app for a third device, your phone. Please don't install it on the phone yet.
+
 ## 2.0.3
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

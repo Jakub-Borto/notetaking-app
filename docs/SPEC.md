@@ -218,6 +218,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **SYNC-10** The folder of the app can be copied, moved, or replaced by an older copy, and nothing is lost. A copy becomes a device of its own as soon as the app notices, and its changes never take the place of others.
 - **SYNC-11** What was deleted or damaged in the OneDrive folder from outside is sent again by any device that still has it. As long as changes that another device has reported are missing, the app says so and never shows "Up to date".
 - **SYNC-12** Sending and getting show how far they are, in the status line, in the message of a pressed sync button and in the details: "Saving to OneDrive… 12 of 48", "Sending files… 3 of 17, 45 of 120 MB", with a bar. A single stroke stays "Saving to OneDrive…". Tidying up in OneDrive is shown too. Closing the laptop app in the middle of a larger transfer asks first: keep it open, close when it is done, or close now and continue next time.
+- **SYNC3-2** A device that is off for days or weeks does not slow down the others, and does not stop them from tidying up in OneDrive. When it comes back, it gets everything, keeps its own new work, and brings back nothing that was deleted.
 
 ### Combining changes
 
