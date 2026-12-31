@@ -85,7 +85,7 @@ try:
     d.tap("Restore a backup", wait=2); check("it can be chosen", has("Restore", 10)); d.shot("phone-16")
     # The backup is from the first minute, so going back to it puts everything into the bin, on the laptop too. "Undo" brings it back.
     l.tap("Sync all", 2); check("the laptop has the note of the phone", wait_for(lambda: any("On the phone" in x for x in l.names()), 30)); d.tap("Restore", wait=1, nth=-1); d.shot("phone-17"); d.tap("Restore", wait=1, nth=-1); check("restored", has("The backup is restored", 60)); d.shot("phone-18")
-    l.tap("Sync all", 2); check("the laptop went back too", wait_for(lambda: not any("On the phone" in x for x in l.names()), 30)); l.shot("phone-l2"); d.tap("Undo", wait=1); time.sleep(1); check("and forward again", wait_for(lambda: cloud().count(".json") >= 6, 60)); time.sleep(4); l.tap("Sync all", 3); check("on the laptop too", wait_for(lambda: any("On the phone" in x for x in l.names()), 30))
+    l.tap("Sync all", 2); check("the laptop went back too", wait_for(lambda: not any("On the phone" in x for x in l.names()), 30)); l.shot("phone-l2"); d.tap("Restore a backup", wait=2); check("the state from before is in the list", has("Before a restore", 10)); d.tap("Restore", wait=1, nth=0); d.tap("Restore", wait=1, nth=-1); check("and forward again", has("The backup is restored", 60)); l.tap("Sync all", 3); check("on the laptop too", wait_for(lambda: any("On the phone" in x for x in l.names()), 30))
     check("no quick sync on the phone", "Paired devices" not in d.texts())
     print("crashes:", d.crashes()); check("no crash", not d.crashes())
 finally:

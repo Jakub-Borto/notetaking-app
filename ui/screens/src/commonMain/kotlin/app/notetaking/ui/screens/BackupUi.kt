@@ -31,7 +31,7 @@ private fun restoreBackupDialog(m: AppModel, b: CloudBackup): Unit = m.show { cl
     AppDialog("Go back to ${exactly(b.atMs)}?", { backupsDialog(m) }, 640.dp, buttons = { AppButton("Cancel", { backupsDialog(m) }); AppButton("Restore", { close(); restoreBackup(m, b.id) }, kind = ButtonKind.Primary) }) {
         for (t in listOf("All notes, folders and questions go back to how they were then, on all your devices.", "What is new since then goes to the bin, and you can bring it back from there.", "Answers and study time stay."))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Label("•", color = Colors.Quiet); Label(t, lineHeight = 24.sp) }
-        Quiet("How it is now is saved first, so you can take this back. It loads and sends about ${size(b.bytes)} each.", maxLines = 3)
+        Quiet("How it is now is saved first and stays in the list for 30 days, so you can take this back. It loads and sends about ${size(b.bytes)} each.", maxLines = 4)
     }
 }
 
