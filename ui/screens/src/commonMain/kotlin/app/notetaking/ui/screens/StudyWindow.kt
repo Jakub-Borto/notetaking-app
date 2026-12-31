@@ -44,7 +44,7 @@ private val WIDE = 860.dp
 fun StudyWindow(m: AppModel, s: SessionModel) {
     val focus = remember { FocusRequester() }; var typing by remember { mutableStateOf(false) }; val a = s.ask; val field = remember(s.turn) { FocusRequester() }
     // The keys work without pressing anything first. With a keyboard on the screen, the user opens it by pressing the field.
-    LaunchedEffect(s.turn, a?.isChecked, a?.isTurned, m.dialog, m.menu, s.slides) { if (m.dialog == null && m.menu == null) { withFrameNanos {}; if (a != null && !a.isChecked && !a.isTurned && a.type in TEXTS && s.slides == null && !m.s.platform.isTablet) field.requestFocus() else focus.requestFocus() } }
+    LaunchedEffect(s.turn, a?.isChecked, a?.isTurned, a?.reading, m.dialog, m.menu, s.slides) { if (m.dialog == null && m.menu == null) { withFrameNanos {}; if (a != null && !a.isChecked && !a.isTurned && a.reading == null && a.type in TEXTS && s.slides == null && !m.s.platform.isTablet) field.requestFocus() else focus.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Colors.Screen).testTag("study-window")
         .pointerInput(s) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); s.input() } } }
         .onPreviewKeyEvent { s.input(); if (it.type == KeyEventType.KeyDown && m.dialog == null && m.menu == null) studyKey(m, s, it, typing) else false }.focusRequester(focus).focusable()) {

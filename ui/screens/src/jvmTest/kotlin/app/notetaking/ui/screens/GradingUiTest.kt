@@ -31,6 +31,11 @@ class GradingUiTest {
         assertEquals(10, model.book!!.due(l.id, Deck.Quiz).size, "What was done today stays done, also with few points")
     }
 
+    @Test fun `GRADE-8 Ctrl+Enter sends an open answer, and Enter goes on, also without a grade`() = appTest {
+        val l = easyLecture(); go(l); key(); grader.trouble = GradeProblem.Offline(); open(l); type("Your answer", "The same dots"); fun keys(block: KeyInjectionScope.() -> Unit) { test.onNodeWithTag("window").performKeyInput(block); test.waitForIdle() }
+        test.onNode(hasSetTextAction()).performClick(); keys { withKeyDown(androidx.compose.ui.input.key.Key.CtrlLeft) { pressKey(androidx.compose.ui.input.key.Key.Enter) } }; sees("Saved. It will be graded when you’re online."); keys { pressKey(androidx.compose.ui.input.key.Key.Enter) }; sees("Quiz done")
+    }
+
     @Test fun `GRADE-10 a wrong key and an empty account are said clearly, and the user can score alone`() = appTest {
         val l = easyLecture(); go(l); key(); grader.trouble = GradeProblem.NoCredit(); open(l); write(); sees("There is no credit left for this key", true); sees("Your answer is saved.", true); picture("open-no-credit"); test.onNodeWithContentDescription("9 of 10 points").performScrollTo().performClick(); sees("9 of 10"); press("Finish"); press("Close"); assertEquals(9, answers(l).single().score); until("nothing waits") { services.grading.waiting.value == 0 }; assertEquals(1, grader.asked.size, "Not tried again by itself")
     }
