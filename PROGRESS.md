@@ -13,6 +13,10 @@ A new session continues from here. Read CLAUDE.md first.
 - **Both apps with a pretended OneDrive:** `./gradlew :data:onedrive:fakeCloud`, `./gradlew :app:desktop:drive -Pfake=http://127.0.0.1:8787`, then `python scripts/try_sync.py`. `scripts/laptop.py` uses the Windows window like a person, without touching the real mouse.
 - **Trying the tablet app:** build with `scripts/g.sh :app:android:assembleFast`, then `python scripts/try_menus.py` or `try_writing.py`.
 
+## Phone (branch `phone`, started 2026-12-31)
+
+The plan is `docs/PHONE.md`. Step 0 is done: section 9 there has the findings and 11 questions. **No code before the user has answered.** Write the answers into section 9.3. The branch starts from `study`. Do not merge it until the user says so.
+
 ## Stages
 
 | Stage | State |
