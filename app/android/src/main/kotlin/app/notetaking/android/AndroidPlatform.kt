@@ -22,6 +22,8 @@ import java.util.UUID
 
 class AndroidPlatform(private val context: Context) : Platform, ReportActions {
     override val isTablet = true
+    /** Only a name. The layout looks at the room it has (LAY-1). */
+    override val word = if (context.resources.configuration.smallestScreenWidthDp < 600) "phone" else "tablet"
     private val tmp = File(context.filesDir, "tmp").apply { mkdirs(); listFiles()?.forEach { it.deleteRecursively() } }
     private val out = File(context.filesDir, "out").apply { mkdirs() }
 

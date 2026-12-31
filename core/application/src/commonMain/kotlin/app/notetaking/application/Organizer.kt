@@ -69,7 +69,7 @@ class Organizer(private val store: Store, private val nowMs: () -> Long) {
 
     // ---- the bin
 
-    suspend fun delete(id: Id) { store.commit(listOf(nodeDraft(id, Change.Bin(true, nowMs())))) }
+    suspend fun delete(id: Id) { store.commit(listOf(nodeDraft(id, Change.Bin(true, nowMs(), seen = store.seen)))) }
 
     /** Back to its place on both devices. When a folder above is in the bin too, it comes back as well (BIN-2). */
     suspend fun restore(id: Id) {
@@ -133,7 +133,7 @@ class BinKeeper(private val store: Store, private val prefs: Prefs, private val 
      * the other device can have restored something while the question was on the screen.
      */
     suspend fun deleteForGood(ids: Set<Id>): Int {
-        if (store.seen.hasGaps) throw ExpectedProblem("Some changes from your other device are still missing here. Sync first, then try again. Nothing was deleted.")
+        if (store.seen.hasGaps) throw ExpectedProblem("Some changes from another device are still missing here. Sync first, then try again. Nothing was deleted.")
         return purge(items().filter { it.id in ids })
     }
 

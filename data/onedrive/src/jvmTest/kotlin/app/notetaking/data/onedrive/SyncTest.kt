@@ -123,16 +123,6 @@ class SyncTest {
         assertEquals(a.d.picture(), device("c", cloud).also { it.sync() }.d.picture())
     }
 
-    @Test fun `BIN-4 this device says so when something it was writing in was deleted on the other one`() = test {
-        val cloud = MemoryRemote(); val a = device("a", cloud); val b = device("b", cloud); note(a); a.sync(); b.sync()
-        val heard = ArrayList<SyncNotice>(); val job = launch(Dispatchers.Unconfined) { b.sync.notices.collect { heard += it } }
-        a.d.act(nodeDraft("n", Change.Bin(true, now))); a.sync(); line(b, 10); b.sync()
-        assertEquals("Note", heard.filterIsInstance<SyncNotice.DeletedWhileWorking>().single().name); assertTrue(b.d.nodes().single().isBinned); job.cancel()
-        // Without new work there is nothing to say.
-        val c = device("c", cloud); c.sync(); a.d.act(nodeDraft("n", Change.Bin(false, now))); a.sync(); c.sync(); val quiet = ArrayList<SyncNotice>(); val j = launch(Dispatchers.Unconfined) { c.sync.notices.collect { quiet += it } }
-        a.d.act(nodeDraft("n", Change.Bin(true, now))); a.sync(); c.sync(); assertTrue(quiet.none { it is SyncNotice.DeletedWhileWorking }); j.cancel()
-    }
-
     @Test fun `MERGE-9 a manual sync says what came and which text needs a choice`() = test {
         val cloud = MemoryRemote(); val a = device("a", cloud); val b = device("b", cloud); note(a)
         a.d.act(Draft("n", "pn", "t", Change.ObjectAdd(1, textBox(100, 100, "old")))); a.sync(); b.sync()

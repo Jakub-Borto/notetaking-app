@@ -17,7 +17,8 @@ A new session continues from here. Read CLAUDE.md first.
 
 The plan is `docs/PHONE.md`. The user has answered everything: section 9 has the questions, and each rule has its decision. `study` was merged into `main`, and `phone` starts from `main`. Do not merge `phone` until the user says so.
 
-- **Now:** step 1. F1 is fixed on `main` for laptop and tablet and becomes version 3.0.0 (the user chose the name). Then F2, F3, SYNC3-9 and the other rules of section 2 on `phone`, then the backup in section 2a.
+- **Step 1, done on `phone`:** F1 (3.0.0, published). Files have their own track (`moveFiles`, `FilesTrackTest`). Deleted files wait for every device (`removeUnusedFiles`). The window for deleted things with new work (`DeletionWatch`, `DeletedUi.kt`, `DeletionWatchTest`). Device names ("Phone" by the size of the screen, `Platform.word`) and texts for more than two devices.
+- **Step 1, left:** mobile data (DATA3-1, SYNC3-7), no quick sync on the phone (SYNC3-8), the first start. Then the backup in OneDrive (section 2a).
 - **The user installs nothing on the phone** before the order in START-6 is done. Every message about a new build has the yes/no table of START-5.
 
 ## Stages

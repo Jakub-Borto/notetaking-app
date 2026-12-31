@@ -282,7 +282,7 @@ fun BinScreen(m: AppModel) = Column {
     TopBar(m, { Title("Bin") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label("Deleted items stay here for 30 days on both devices, then they’re gone for good.", Modifier.weight(1f), color = Colors.Quiet)
+            Label("Deleted items stay here for 30 days on all devices, then they’re gone for good.", Modifier.weight(1f), color = Colors.Quiet)
             if (m.binItems.isNotEmpty()) AppButton("Empty bin", { deleteForGoodDialog(m, m.binItems) }, icon = Icons.Trash2, kind = ButtonKind.Destructive)
         }
         for (i in m.binItems) key(i.id) {
@@ -308,7 +308,7 @@ fun deleteForGoodDialog(m: AppModel, items: List<BinItem>): Unit = m.show { clos
     val one = items.singleOrNull(); val ids = items.mapTo(HashSet()) { it.id }
     AppDialog(if (one != null) "Delete “${nameOf(one)}” permanently?" else "Delete all ${items.size} items permanently?", close, buttons = {
         AppButton("Cancel", close); AppButton("Delete permanently", { close(); m.deleteForGood(ids, one?.let(::nameOf)) }, icon = Icons.Trash2, kind = ButtonKind.Destructive)
-    }) { Label("${if (one != null) "It is" else "They are"} then gone on both devices, with everything inside. This can’t be undone.", lineHeight = 24.sp) }
+    }) { Label("${if (one != null) "It is" else "They are"} then gone on all devices, with everything inside. This can’t be undone.", lineHeight = 24.sp) }
 }
 
 /** "Lecture from Algorithms, 2 notes" */

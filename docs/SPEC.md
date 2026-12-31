@@ -194,11 +194,11 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **SAVE-4** Version history per note: Save presses, before every sync that brought changes, and the start of each writing session. Any point can be previewed and restored. Restoring is itself undoable and deletes nothing.
 - **SAVE-5** Local backups every day and before every update and migration. Keep the last 7 daily ones and the last 3 from updates. Damage that is found while the app runs is repaired at the next start.
 - **SAVE-6** "Export everything" in Settings: the folder structure with PDFs, text files, original images, slides and recordings, plus the ink as documented JSON.
-- **BIN-1** Deleting a page, note, lecture or folder moves it to the bin **on both devices**.
+- **BIN-1** Deleting a page, note, lecture or folder moves it to the bin **on all devices**.
 - **BIN-2** Restoring puts it back in its original place on both devices. A page returns to its position in its note. If the original place is gone, it is restored too.
 - **BIN-3** After 30 days it is permanently deleted from both devices and from the app's OneDrive folder. The bin shows the days left. Deleted pages show a preview and the note's name. After the clock of a device has jumped by more than a week, nothing is deleted for good for one more day, because the clock may be wrong.
-- **BIN-4** If the other device was still editing the item, that new work goes into the bin with it, and that device says so and offers to restore it.
-- **BIN-5** If a device was offline for more than 30 days and has new work in a deleted item, the item returns to the bin for another 30 days.
+- **BIN-4** If another device had new work in the item that the deleting one did not know, that work goes into the bin with it, and a window on that device asks what to do (SYNC3-9).
+- **BIN-5** If a device was offline for more than 30 days and has new work in an item that was deleted for good meanwhile, the item returns to the bin for another 30 days, and the same window asks (SYNC3-9).
 - **BIN-6** Single strokes, images and text boxes do not go to the bin. Undo and version history bring them back.
 - **BIN-7** "Delete permanently" at every item and "Empty bin" delete without waiting for the 30 days, on both devices. Both ask once, because it cannot be undone, and they delete exactly what the question was about. While changes from the other device are missing, nothing is deleted and a message says so. New work of the other device in such an item brings it back into the bin (BIN-5).
 
@@ -219,6 +219,9 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **SYNC-11** What was deleted or damaged in the OneDrive folder from outside is sent again by any device that still has it. As long as changes that another device has reported are missing, the app says so and never shows "Up to date".
 - **SYNC-12** Sending and getting show how far they are, in the status line, in the message of a pressed sync button and in the details: "Saving to OneDrive… 12 of 48", "Sending files… 3 of 17, 45 of 120 MB", with a bar. A single stroke stays "Saving to OneDrive…". Tidying up in OneDrive is shown too. Closing the laptop app in the middle of a larger transfer asks first: keep it open, close when it is done, or close now and continue next time.
 - **SYNC3-2** A device that is off for days or weeks does not slow down the others, and does not stop them from tidying up in OneDrive. When it comes back, it gets everything, keeps its own new work, and brings back nothing that was deleted.
+- **SYNC3-6** Notes, questions and answers sync first and never wait for files. What the user looks at comes next, then PDFs and pictures from small to large, and recordings last. Files continue after an interruption.
+- **SYNC3-9** Something was deleted on one device, while another one had new work in it that the first one did not know. A window on that second device says what was deleted, where and when, and what is new, with "Show" (only for reading), "Keep deleted" and "Restore". Closing it is the same as "Keep deleted". Several things are one list. It never appears while the pen is down, while typing or during a quiz. Answers alone are no new work.
+- **SYNC3-10** Files of things that were deleted for good stay in OneDrive until every device knows that they were deleted, at most 30 days. In the app they are gone at once.
 
 ### Combining changes
 
@@ -226,7 +229,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **MERGE-2** New ink, images, text boxes, pages and notes from both devices are all kept.
 - **MERGE-3** Anything erased or deleted on one device also disappears on the other. Syncing never brings it back.
 - **MERGE-4** If both devices moved or resized the same object, the most recent change wins.
-- **MERGE-5** If both devices edited the same text box, both versions are kept side by side, marked with their device. "Choose version" keeps one or both. A text box deleted on one device but edited on the other stays. This also holds while a text is being edited: a version that arrives meanwhile is not replaced.
+- **MERGE-5** If several devices edited the same text box, all versions are kept side by side, marked with their device. "Choose version" keeps one or all. A text box deleted on one device but edited on another stays. This also holds while a text is being edited: a version that arrives meanwhile is not replaced.
 - **MERGE-6** If one device made a page smaller while the other wrote outside the new edge, the new writing is kept and the page grows to include it.
 - **MERGE-7** If two folders were moved into each other, the later move is ignored.
 - **MERGE-8** Before a sync adds anything to a note, a version history point is made.

@@ -125,7 +125,7 @@ fun colorDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
 
 fun deleteDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     AppDialog("Move “${n.name}” to the bin?", close, buttons = { AppButton("Cancel", close); AppButton("Move to bin", { close(); m.delete(n) }, icon = Icons.Trash2, kind = ButtonKind.Destructive) }) {
-        Label("It goes to the bin on both devices${if (n.type == NodeType.Folder || n.type == NodeType.Lecture) ", with everything inside it" else ""}. You can restore it for 30 days.", lineHeight = 24.sp)
+        Label("It goes to the bin on all devices${if (n.type == NodeType.Folder || n.type == NodeType.Lecture) ", with everything inside it" else ""}. You can restore it for 30 days.", lineHeight = 24.sp)
     }
 }
 

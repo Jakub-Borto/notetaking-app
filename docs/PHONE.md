@@ -260,7 +260,7 @@ Checked before any code was written: the sync code, a throwaway test with three 
 
 **Already right.** Combining changes never assumed two devices. The random tests run with 3 devices, some with up to 5, with lost connections, old copies and damaged files, and all end the same. A text box can hold three versions. "Where your notes are" lists every device. The address registered at Microsoft depends only on the app, so the phone needs no change there. Interrupted large files continue where they stopped.
 
-**Not right.**
+**Not right.** Fixed on 2026-12-31: F1 (version 3.0.0), and on the branch `phone` F2, F3, F4 and F5.
 
 | | What | Proof |
 | --- | --- | --- |

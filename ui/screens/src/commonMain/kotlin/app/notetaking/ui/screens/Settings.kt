@@ -49,7 +49,7 @@ fun SettingsScreen(m: AppModel) = Column {
         SettingRow("Drawing detail", "How much is simplified while you zoom or scroll fast. Only for this device") {
             Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))
         }
-        SettingRow("Daily study goal", "Counts only while you are in a quiz or flashcards. The same on both devices") { GoalStepper(m) }
+        SettingRow("Daily study goal", "Counts only while you are in a quiz or flashcards. The same on all devices") { GoalStepper(m) }
         val subjects = m.store.library.collectAsState().value.subjects
         SettingRow("When to offer the next lecture", if (subjects.isEmpty()) "There are no subjects yet" else subjects.joinToString(", ") { "${it.name} ${it.limit}%" } + " known") { AppButton("Edit", { limitsDialog(m) }, Modifier.testTag("limits")) }
         SettingRow("Storage", "How much your notes, slides and recordings use") { AppButton("Show", { storageDialog(m) }) }
@@ -152,7 +152,7 @@ fun updateDialog(m: AppModel): Unit = m.show { close ->
         if (!u?.notes.isNullOrBlank()) CardBox(Modifier.fillMaxWidth(), Colors.Screen) { Label(u!!.notes.trim(), Modifier.padding(16.dp, 14.dp), lineHeight = 22.sp) }
         Quiet(if (m.s.platform.isTablet) "The app closes for a moment. Open it again afterwards." else "The app restarts by itself. If the new version does not start, this one comes back.", maxLines = 3)
         // Samsung has no exception for a single app, so the user has to switch it off for a moment.
-        if (m.s.platform.isTablet) Quiet("Is Samsung’s Auto Blocker on? Turn it off first in the tablet’s Settings, “Security and privacy”, “Auto Blocker”. Turn it on again afterwards.", maxLines = 4)
+        if (m.s.platform.isTablet) Quiet("Is Samsung’s Auto Blocker on? Turn it off first in the ${m.s.platform.word}’s Settings, “Security and privacy”, “Auto Blocker”. Turn it on again afterwards.", maxLines = 4)
     }
 }
 

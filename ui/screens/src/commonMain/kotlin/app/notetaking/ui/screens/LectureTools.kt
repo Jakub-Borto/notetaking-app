@@ -58,7 +58,7 @@ fun aiNoteDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
         if (e == null) { AppButton("Copy text", { m.s.platform.copyText(whole); m.toasts.show("Text copied") }, icon = Icons.Copy); AppButton("Edit", { edit = whole; start = whole; from = now.text.versions.keys.toList(); title = now.name }, icon = Icons.Pencil); AppButton("Close", close, kind = ButtonKind.Primary) }
         else { AppButton("Cancel", { edit = null }); AppButton("Save", { saveAi(m, n.id, title, e, from); edit = null }, kind = ButtonKind.Primary) }
     }) {
-        if (e == null) { if (versions.size > 1) Quiet("This note was changed on both devices. Both versions are here. Edit it to make one out of them.", maxLines = 3); SelectionContainer { MarkdownView(whole, Modifier.fillMaxWidth().testTag("ai-note")) } }
+        if (e == null) { if (versions.size > 1) Quiet("This note was changed on several devices. All versions are here. Edit it to make one out of them.", maxLines = 3); SelectionContainer { MarkdownView(whole, Modifier.fillMaxWidth().testTag("ai-note")) } }
         else { TextInput(title, { title = it }, Modifier.fillMaxWidth(), label = "Title"); FirstInput(e, { edit = it }, "Text", singleLine = false, minHeight = 300.dp) }
     }
 }

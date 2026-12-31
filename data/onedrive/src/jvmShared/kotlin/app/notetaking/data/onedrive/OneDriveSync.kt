@@ -137,7 +137,7 @@ class OneDriveSync(
     }
 
     private fun reason(e: RemoteProblem) = when (e) {
-        is RemoteProblem.Full -> "Your OneDrive is full."; is RemoteProblem.SignIn -> "Microsoft wants you to sign in again."; is RemoteProblem.Busy -> "OneDrive is busy right now."; is RemoteProblem.Damaged -> "Something in OneDrive was damaged. The device that has it sends it again when it syncs."; is RemoteProblem.Missing -> "Some changes from “${e.device}” are missing in OneDrive. Open the app on your other device and sync."
+        is RemoteProblem.Full -> "Your OneDrive is full."; is RemoteProblem.SignIn -> "Microsoft wants you to sign in again."; is RemoteProblem.Busy -> "OneDrive is busy right now."; is RemoteProblem.Damaged -> "Something in OneDrive was damaged. The device that has it sends it again when it syncs."; is RemoteProblem.Missing -> "Some changes from “${e.device}” are missing in OneDrive. Open the app on that device and sync."
         is RemoteProblem.Offline -> { val all = generateSequence<Throwable>(e) { it.cause }.toList(); when {
             all.any { it is WentSilent } -> "OneDrive doesn’t answer."
             all.any { it is java.nio.channels.UnresolvedAddressException || it is java.net.UnknownHostException || it is java.net.ConnectException || it is java.net.NoRouteToHostException } -> "No internet connection."
@@ -520,26 +520,21 @@ class OneDriveSync(
     private inner class Collected(val place: Id?) {
         /** Questions and answers belong to a lecture. They are no changes in a note. */
         private fun Op.isInNote() = note.isNotEmpty() && kind !in Change.STUDY_KINDS
-        private val ops = ArrayList<Op>(); private val marked = HashSet<Id>(); private val back = ArrayList<String>()
+        private val ops = ArrayList<Op>(); private val marked = HashSet<Id>()
         var unsent = Ranges.EMPTY
 
         /** A point in the history before anything is added to a note (MERGE-8). */
         suspend fun before(new: List<Op>) { val library = store.library.value; for (n in new.filter { it.isInNote() }.mapTo(HashSet()) { it.note }) if (library.all.containsKey(n) && marked.add(n)) store.addHistory(n, HistoryPoint.Reason.BeforeSync) }
-        fun merged(c: app.notetaking.domain.merge.Changes) { ops += c.ops.filter { it.id.device != store.device }; back += c.revivals.map { it.name } }
+        fun merged(c: app.notetaking.domain.merge.Changes) { ops += c.ops.filter { it.id.device != store.device } }
 
-        private val from get() = known.firstOrNull { d -> ops.any { it.id.device == d.id } }?.name.orEmpty()
+        /** "Laptop", or "Laptop and Phone". */
+        private val from get() = ops.mapTo(HashSet()) { it.id.device }.let { ids -> known.filter { it.id in ids }.map { it.name }.distinct().sorted().joinToString(" and ") }
         private var told = false
 
         /** What the user should hear about, once. */
         suspend fun tell(byUser: Boolean) {
             if (told) return; told = true; val library = store.library.value
             if (!byUser) ops.filter { it.isInNote() && library.all.containsKey(it.note) }.groupBy { it.note }.mapValues { (_, l) -> l.distinctBy { it.group }.size }.let { if (it.isNotEmpty()) notices.tryEmit(SyncNotice.Added(it, from)) }
-            for (o in ops) if ((o.change as? Change.Bin)?.let { it.binned && !it.quiet } == true && o.note.isEmpty()) {
-                val n = library.all[o.target] ?: continue; val inside = (listOf(n) + library.inside(n)).map { it.id }.toSet()
-                val working = unsent.pairs().any { (a, b) -> store.ownOps(a, (b - a + 1).coerceAtMost(5000).toInt()).any { it.note in inside } }
-                if (working) notices.tryEmit(SyncNotice.DeletedWhileWorking(n.id, n.name))
-            }
-            for (n in back) notices.tryEmit(SyncNotice.CameBack(n))
         }
 
         suspend fun result(state: SyncState): SyncResult {

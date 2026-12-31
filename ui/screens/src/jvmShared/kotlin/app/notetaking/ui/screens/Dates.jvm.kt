@@ -25,3 +25,5 @@ actual fun clock(ms: Long): String = CLOCK.format(Instant.ofEpochMilli(ms).atZon
 actual fun dayDate(ms: Long): String = DATE.format(day(ms))
 actual fun monthStart(ms: Long): Long = day(ms).withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 actual fun zoneMinutes(ms: Long): Int = java.util.TimeZone.getDefault().getOffset(ms) / 60_000
+
+actual fun exactly(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", java.util.Locale.ENGLISH))

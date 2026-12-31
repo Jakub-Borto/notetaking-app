@@ -18,6 +18,7 @@ import app.notetaking.ui.design.MenuItem
 import app.notetaking.ui.design.ReportActions
 import app.notetaking.ui.design.Toasts
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 
 /** Everything the screens use, put together by each app. */
 class Services(
@@ -29,6 +30,7 @@ class Services(
     val bin = BinKeeper(store, prefs, nowMs)
     val study = Study(store, files, nowMs, ::zoneMinutes)
     val grading = Grading(store, study, grader, secrets)
+    val deletions = app.notetaking.application.DeletionWatch(store)
 }
 
 /** A note with a tab, together with its pages on the screen. Undo lives here, so it survives switching tabs (INK-9). */
@@ -87,6 +89,9 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     /** A picture or PDF from the other device is here now. */
     fun fileArrived(hash: String) { pictures.arrived(hash); previews.arrived(hash); arrivals++ }
 
+    /** No window may come up now: the pen is down, a text is being typed, a quiz is open, or there is a window already. */
+    private fun canAsk() = ready && dialog == null && menu == null && session == null && tabs.values.none { it.controller.penIsDown || it.text != null }
+
     /** The tip on the screen, by its key. */
     var tip by mutableStateOf<String?>(null)
 
@@ -114,6 +119,11 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         }
         run("A message about syncing could not be shown.", "showing what a sync brought") { s.sync.notices.collect { showNotice(this@AppModel, it) } }
         run("A message about quick sync could not be shown.", "watching quick sync") { watchQuickSync(this@AppModel) }
+        run("Something that was deleted on another device could not be shown.", "watching for deleted things") { s.deletions.load(); store.commits.collect { s.deletions.check(it) } }
+        run("Something that was deleted on another device could not be shown.", "asking about deleted things") {
+            // Never while the pen is down, while typing or in the middle of a question (SYNC3-9).
+            s.deletions.open.collectLatest { if (it.isNotEmpty()) { while (!canAsk()) delay(500); deletedDialog(this@AppModel) } }
+        }
         run("The bin could not be cleaned up.", "deleting old things from the bin") {
             // Only after a complete sync is it certain that nothing new is waiting for something in the bin.
             var day = 0L; s.sync.state.collect { val today = s.nowMs() / 86_400_000; if (it is SyncState.UpToDate && today != day && ready) { day = today; if (s.bin.purgeOld() > 0) refreshBin() } }
@@ -221,19 +231,19 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         s.organizer.delete(n.id)
         toasts.show("“${n.name}” is in the bin", "Undo") { restore(n.id, n.name) }
     }
-    fun restore(id: Id, name: String) = run("The item could not be restored.", "restoring") { if (library.all[id] == null) return@run toasts.show("“$name” was already deleted permanently"); s.organizer.restore(id); toasts.show("“$name” restored on both devices") }
+    fun restore(id: Id, name: String) = run("The item could not be restored.", "restoring") { if (library.all[id] == null) return@run toasts.show("“$name” was already deleted permanently"); s.organizer.restore(id); toasts.show("“$name” restored on all devices") }
     fun restore(item: BinItem) = run("The item could not be restored.", "restoring") {
-        item.item?.let { s.study.restore(it); refreshBin(); return@run toasts.show("The question was restored on both devices") }
-        item.import?.let { s.study.restoreImport(it.id); refreshBin(); return@run toasts.show("The import was restored on both devices") }
+        item.item?.let { s.study.restore(it); refreshBin(); return@run toasts.show("The question was restored on all devices") }
+        item.import?.let { s.study.restoreImport(it.id); refreshBin(); return@run toasts.show("The import was restored on all devices") }
         val p = item.page ?: return@run Unit.also { restore(item.id, item.node!!.name) }
-        s.organizer.restorePage(p); refreshBin(); toasts.show("“Page ${item.pageNumber}” restored on both devices")
+        s.organizer.restorePage(p); refreshBin(); toasts.show("“Page ${item.pageNumber}” restored on all devices")
     }
     /** Between two other folders, here or in another folder (ORG-7). */
     fun placeFolder(id: Id, parent: Id?, before: Id?) = run("The folder could not be moved.", "changing the order of folders") {
         val n = library[id] ?: return@run; val away = library.parentOf(n)?.id != parent; s.organizer.placeFolder(id, parent, before)
         if (away) toasts.show("“${n.name}” moved to ${library[parent]?.name ?: "the top level"}")
     }
-    /** Not only into the bin but gone, on both devices (BIN-7). [ids]: what the user was asked about, and nothing that came into the bin since then. */
+    /** Not only into the bin but gone, on all devices (BIN-7). [ids]: what the user was asked about, and nothing that came into the bin since then. */
     fun deleteForGood(ids: Set<Id>, name: String?) = run("The bin could not be emptied.", "deleting for good") {
         val n = toasts.during(if (ids.size > 1) "Deleting ${ids.size} items…" else "Deleting…", 400) { s.bin.deleteForGood(ids) }; refreshBin()
         toasts.show(if (n == 0) "Nothing was deleted. It isn’t in the bin any more." else if (name != null) "“$name” deleted permanently" else "${plural(n, "item")} deleted permanently")

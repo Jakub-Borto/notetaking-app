@@ -9,9 +9,12 @@ enum class Pick { Pdf, Image, Audio, Questions }
 /** A finished file for the user, for example an exported PDF. */
 class OutFile(val name: String, val path: String)
 
-/** What only the tablet or only the laptop can do. */
+/** What only some of the devices can do. */
 interface Platform {
+    /** Touch and pen, not keyboard and mouse. Also true on a phone. */
     val isTablet: Boolean
+    /** What this device is called in texts, and with a capital letter for the other devices. */
+    val word: String get() = if (isTablet) "tablet" else "laptop"
     fun copyText(text: String)
     /** Returns after the picture is on the clipboard. */
     fun copyPicture(png: ByteArray)

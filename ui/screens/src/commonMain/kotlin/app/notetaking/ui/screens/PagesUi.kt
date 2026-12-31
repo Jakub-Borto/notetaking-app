@@ -92,7 +92,7 @@ fun changeTypeDialog(m: AppModel, tab: NoteTab) {
 
 /** Pages go to the bin (PAGE-9). */
 fun deletePage(m: AppModel, tab: NoteTab, p: PageState) {
-    tab.note.edit(listOf(pageDraft(p, Change.Bin(true, m.s.nowMs()))))
+    tab.note.edit(listOf(pageDraft(p, Change.Bin(true, m.s.nowMs(), seen = tab.note.seen))))
     m.toasts.show("Page moved to the bin", "Undo") { undo(m, tab) }
 }
 

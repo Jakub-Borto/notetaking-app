@@ -21,8 +21,8 @@ fun welcomeDialog(m: AppModel) {
     fun done() { m.scope.launchUpdate(m) { it.copy(firstStartDone = true) } }
     m.show { close ->
         AppDialog("Welcome", { done(); close() }, buttons = { AppButton("Use it offline", { done(); close() }); AppButton("Connect OneDrive", { done(); close(); connectOneDrive(m, a) }, kind = ButtonKind.Primary) }) {
-            Label("OneDrive keeps your notes the same on your tablet and laptop, and it is the second copy of everything you write.", lineHeight = 24.sp)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Paste the client ID of your Microsoft app", "Sign in on the page that opens in your browser", "Do the same on your other device").forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
+            Label("OneDrive keeps your notes the same on all your devices, and it is the second copy of everything you write.", lineHeight = 24.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Paste the client ID of your Microsoft app", "Sign in on the page that opens in your browser", "Do the same on your other devices").forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
             Quiet("You can also do this later in Settings. Until then, your notes are only on this device.", maxLines = 3)
         }
     }
@@ -39,7 +39,7 @@ val TIPS = mapOf(
     "shapes" to "Pick a shape and drag on the page. You can also draw one by hand and hold the pen still at the end.",
     "slides" to "Press “Add” below a slide to give it its own page. You can write on the slide and around it.",
     "pages" to "Press a page to jump to it. Hold and drag it to another place to change the order.",
-    "lecture" to "Add as many notes, slides, recordings and AI notes as you like. To choose several files at once, hold the first one on the tablet, or hold Ctrl on the laptop.",
+    "lecture" to "Add as many notes, slides, recordings and AI notes as you like. To choose several files at once, hold the first one, or hold Ctrl on the laptop.",
     "study" to "Start with what is there for today. The quiz and the cards decide by themselves what comes back and when.",
     "queue" to "Lectures open one after the other. The next one is offered when the last one is known well enough. Drag them to change the order.",
     "quiz" to "Every answer is saved at once. You can close the quiz at any time and go on later.",

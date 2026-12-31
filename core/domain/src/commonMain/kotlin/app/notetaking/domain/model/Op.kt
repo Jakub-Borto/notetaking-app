@@ -142,8 +142,9 @@ sealed interface Change {
     /** The place of a folder among the others in [parent] (ORG-7). It no longer counts when the folder is moved somewhere else. */
     @Serializable data class NodeOrder(@ProtoNumber(1) val parent: Id?, @ProtoNumber(2) val order: String) : Change
 
-    /** To the bin and back, for nodes and pages. [atMs] is only for showing. [quiet]: an undone "add page", not listed while empty. */
-    @Serializable data class Bin(@ProtoNumber(1) val binned: Boolean, @ProtoNumber(2) val atMs: Long, @ProtoNumber(3) val quiet: Boolean = false) : Change
+    /** To the bin and back, for nodes and pages. [atMs] is only for showing. [quiet]: an undone "add page", not listed while empty.
+     * [seen]: what the deleting device knew. A device with work in it that is not in there asks its user (SYNC3-9). Null before version 3.1. */
+    @Serializable data class Bin(@ProtoNumber(1) val binned: Boolean, @ProtoNumber(2) val atMs: Long, @ProtoNumber(3) val quiet: Boolean = false, @ProtoNumber(4) val seen: Seen? = null) : Change
     /**
      * Gone for good. Every operation in [seen] that belongs to the target is void from now on, on every device.
      * [seen] must not have gaps. Work that is not in [seen] was unknown to the deleting device; its author brings the item back (BIN-5).

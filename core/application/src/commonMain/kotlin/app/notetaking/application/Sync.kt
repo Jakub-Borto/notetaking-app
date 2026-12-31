@@ -47,13 +47,10 @@ class SyncProblem(val atMs: Long, val text: String, val exact: String)
 /** What a sync the user started has brought (MERGE-9). [sent]: changes of this device that were uploaded. */
 class SyncResult(val state: SyncState, val notes: Int = 0, val pages: Int = 0, val changes: Int = 0, val conflicts: List<Id> = emptyList(), val fromDevice: String = "", val sent: Int = 0)
 
-/** Something the user should hear about after an automatic sync (MERGE-9, BIN-4). */
+/** Something the user should hear about after an automatic sync (MERGE-9). */
 sealed interface SyncNotice {
     /** [notes]: how many changes each note got. */
     class Added(val notes: Map<Id, Int>, val device: String) : SyncNotice
-    /** Deleted on the other device while this one had new work in it. */
-    class DeletedWhileWorking(val id: Id, val name: String) : SyncNotice
-    class CameBack(val name: String) : SyncNotice
 }
 
 /** The sign-in, for Settings (SET-1, SET-2). */

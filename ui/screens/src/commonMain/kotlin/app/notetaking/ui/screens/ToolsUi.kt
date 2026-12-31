@@ -406,7 +406,7 @@ private fun size(e: TextEditing, look: Look, step: Int, change: ((Look) -> Look)
 
 // ---- two versions of a text (MERGE-5)
 
-private fun AppModel.versionName(v: Latest<RichText>): String { val own = v.stamp.op.device == store.device; val tablet = s.platform.isTablet; return if (own) (if (tablet) "From this tablet" else "From this laptop") else (if (tablet) "From your laptop" else "From your tablet") }
+private fun AppModel.versionName(v: Latest<RichText>) = "From ${deviceName(v.stamp.op.device)}"
 
 /** Says which version is which, directly at the boxes. */
 @Composable
@@ -422,9 +422,9 @@ fun chooseVersionDialog(m: AppModel, note: Id, boxes: List<Id>): Unit = m.show {
     val tab = m.tabs[note]; val o = tab?.let { t -> boxes.firstNotNullOfOrNull { id -> t.controller.layout.pages.firstNotNullOfOrNull { p -> t.note.objects(p.page.id)?.get(id) }?.takeIf { it.text.sorted.size > 1 } } }
     if (tab == null || o == null) { LaunchedEffect(Unit) { close() }; return@show }
     fun next() { val rest = boxes - o.id; if (rest.isEmpty()) close() else chooseVersionDialog(m, note, rest) }
-    fun keep(v: Latest<RichText>) { tab.note.edit(listOf(objectDraft(o, Change.TextSet(v.value, o.text.versions.keys.toList())))); m.toasts.show("Version kept. The other one is in version history."); next() }
+    fun keep(v: Latest<RichText>) { tab.note.edit(listOf(objectDraft(o, Change.TextSet(v.value, o.text.versions.keys.toList())))); m.toasts.show(if (o.text.sorted.size > 2) "Version kept. The others are in version history." else "Version kept. The other one is in version history."); next() }
     AppDialog("Which version do you want to keep?", close, 640.dp, buttons = {
-        AppButton("Keep both", {
+        AppButton(if (o.text.sorted.size > 2) "Keep all" else "Keep both", {
             val p = tab.controller.page(o.page)!!; val all = o.text.sorted; val b = o.box!!
             tab.note.edit(listOf(objectDraft(o, Change.TextSet(all[0].value, o.text.versions.keys.toList()))) + all.drop(1).mapIndexed { i, v -> Draft(p.note, p.id, newId(), Change.ObjectAdd(tab.controller.nextZ(), Content(text = TextBox(b.x0 + (b.width + ObjectState.VERSION_GAP) * (i + 1), b.y0, b.width, v.value, m.texts?.height(v.value, b.width) ?: 0)), o.transform, pageRect = p.rectOp)) }); next()
         })

@@ -75,12 +75,36 @@ class SyncUiTest {
             store.addHistory(note, HistoryPoint.Reason.BeforeSync)
             store.commit(listOf(Draft(note, page, "t", Change.TextSet(RichText("mine"), old)))); store.merge(OpMaker("tablet", HybridClock({ System.currentTimeMillis() }), 1).make(listOf(Draft(note, page, "t", Change.TextSet(RichText("theirs"), old))), "g")) }
             SyncResult(SyncState.UpToDate(0), pages = 2, changes = 14, conflicts = listOf("t"), fromDevice = "Tablet") }
-        press("Sync only this note"); sees("Added 2 pages and 14 changes from your Tablet", true); sees("1 text box was changed on both devices", true); picture("sync-conflict"); press("Choose version"); sees("mine", true); sees("theirs", true); assertTrue(add.time > 0)
+        press("Sync only this note"); sees("Added 2 pages and 14 changes from your tablet", true); sees("1 text box was changed on several devices", true); picture("sync-conflict"); press("Choose version"); sees("mine", true); sees("theirs", true); assertTrue(add.time > 0)
     }
 
-    @Test fun `MERGE-9 BIN-4 automatic syncs only show a small message`() = appTest(sync = sync) {
-        samples(); val id = named("To do").id; test.runOnIdle { sync.notices.tryEmit(SyncNotice.Added(mapOf(id to 3, named("Eigenvalues").id to 1), "Tablet")) }; toast("New in 2 notes from “Tablet”"); assertNull(model.dialog)
-        runBlocking { services.organizer.delete(id) }; test.runOnIdle { sync.notices.tryEmit(SyncNotice.DeletedWhileWorking(id, "To do")) }; toast("was deleted on your other device"); press("Restore"); until("restored") { library[id] != null }
+    @Test fun `MERGE-9 automatic syncs only show a small message`() = appTest(sync = sync) {
+        samples(); val id = named("To do").id; test.runOnIdle { sync.notices.tryEmit(SyncNotice.Added(mapOf(id to 3, named("Eigenvalues").id to 1), "Tablet")) }; toast("New in 2 notes from your tablet"); assertNull(model.dialog)
+        test.runOnIdle { sync.notices.tryEmit(SyncNotice.Added(mapOf(id to 3, named("Eigenvalues").id to 1), "Laptop and Phone")) }; toast("New in 2 notes from your laptop and phone")
+    }
+
+    /** Another device, which only knows what it is told here. */
+    private class Other(val app: TestApp, val id: String = "laptop-1") { private val maker = OpMaker(id, HybridClock({ System.currentTimeMillis() }), 1); fun say(vararg d: Draft) = runBlocking { app.store.merge(maker.make(d.toList(), newId())) } }
+    private fun TestApp.write(note: Id, n: Int) = runBlocking { val p = store.pages(note)[0].id; store.commit(List(n) { Draft(note, p, newId(), Change.ObjectAdd(it.toLong(), app.notetaking.testkit.stroke(1000, 9000 + it * 300, 40, 9000, 9000 + it * 300, 40))) }) }
+
+    @Test fun `SYNC3-9 a window asks about something that was deleted elsewhere while there was new work in it`() = appTest(sync = sync, tablet = true) {
+        samples(); sync.devices.value = listOf(OtherDevice("laptop-1", "Laptop", 0)); val o = Other(this); val note = named("To do").id; val before = store.seen; write(note, 34)
+        o.say(nodeDraft(note, Change.Bin(true, 0, seen = before))); sees("“To do” was deleted while this tablet was offline"); val day = exactly(System.currentTimeMillis()).substringBefore(","); sees("Deleted on your laptop: $day", true); sees("Last changed on this tablet: $day", true); sees("New on this tablet: 34 strokes"); picture("deleted-one")
+        // Only for reading, and back to the question.
+        press("Show"); sees("“To do”, as it is now in the bin"); until("drawn") { model.previews.of(runBlocking { store.pages(note)[0].id }) != null }; picture("deleted-show"); press("Back"); sees("“To do” was deleted while this tablet was offline")
+        press("Restore"); until("restored") { library[note] != null && services.deletions.open.value.isEmpty() && model.dialog == null }; toast("is back on all devices, with your new work")
+        val again = store.seen; write(note, 1); o.say(nodeDraft(note, Change.Bin(true, 0, seen = again))); sees("New on this tablet: 1 stroke"); press("Keep deleted"); until("kept") { services.deletions.open.value.isEmpty() && model.dialog == null }; assertTrue(library.all[note]!!.isBinned)
+    }
+
+    @Test fun `SYNC3-9 several things are one list, and closing it keeps them deleted`() = appTest(sync = sync, width = 420, height = 850, tablet = true) {
+        samples(); sync.devices.value = listOf(OtherDevice("laptop-1", "Laptop", 0)); val o = Other(this); val a = named("To do").id; val b = named("Eigenvalues").id; val page = runBlocking { store.pages(b)[0] }; val before = store.seen; write(a, 2); write(b, 3)
+        o.say(nodeDraft(a, Change.Bin(true, 0, seen = before)), pageDraft(page, Change.Bin(true, 0, seen = before))); sees("2 things were deleted while this tablet was offline"); sees("A page of “Eigenvalues”"); sees("New on this tablet: 3 strokes"); picture("deleted-two")
+        press("Keep all deleted"); until("kept") { services.deletions.open.value.isEmpty() && model.dialog == null }; assertTrue(library.all[a]!!.isBinned); assertTrue(runBlocking { store.page(page.id)!!.isBinned })
+    }
+
+    @Test fun `SYNC3-9 the window waits while something else is open`() = appTest(sync = sync) {
+        samples(); val o = Other(this); val note = named("To do").id; val before = store.seen; write(note, 1); test.runOnIdle { newFolderDialog(model) }; val open = model.dialog; assertNotNull(open)
+        o.say(nodeDraft(note, Change.Bin(true, 0, seen = before))); until("noticed") { services.deletions.open.value.size == 1 }; repeat(20) { test.mainClock.advanceTimeBy(100); test.waitForIdle() }; assertSame(open, model.dialog); test.runOnIdle { model.dialog = null }; sees("“To do” was deleted while this laptop was offline"); sees("Deleted on another device", true)
     }
 
     @Test fun `SET-5 after three days without a sync there is a warning`() = appTest(tablet = true, sync = sync) {

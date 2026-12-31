@@ -41,7 +41,7 @@ private fun syncText(m: AppModel, what: String, r: SyncResult): String {
     val added = listOfNotNull(if (r.notes > 0) plural(r.notes, "note") else null, if (r.pages > 0) plural(r.pages, "page") else null, if (r.changes > 0) plural(r.changes, "change") else null).joinToString(" and ")
     val notes = m.library.all.values.count { it.type == app.notetaking.domain.model.NodeType.Note }
     val start = if (what == "all") (if (notes > 1) "Synced. All $notes notes are up to date." else "Synced. Everything is up to date.") else "Synced. This $what is up to date."
-    return listOfNotNull(start, if (r.sent > 0) "Sent ${plural(r.sent, "change")}." else null, if (added.isNotEmpty()) "Added $added from your other device." else null).joinToString(" ")
+    return listOfNotNull(start, if (r.sent > 0) "Sent ${plural(r.sent, "change")}." else null, if (added.isNotEmpty()) "Added $added from ${yours(r.fromDevice)}." else null).joinToString(" ")
 }
 
 /** What a manual "Sync note" has brought (MERGE-9). */
@@ -52,8 +52,8 @@ private fun syncResultDialog(m: AppModel, note: Id, r: SyncResult): Unit = m.sho
         AppButton("Done", close, kind = ButtonKind.Primary)
     }) {
         val what = listOfNotNull(if (r.pages > 0) plural(r.pages, "page") else null, plural(r.changes, "change")).joinToString(" and ")
-        Label("Added $what from your ${r.fromDevice.ifEmpty { "other device" }}. Everything you wrote on this device is still here.", lineHeight = 24.sp)
-        if (r.conflicts.isNotEmpty()) CardBox(Modifier.fillMaxWidth(), Colors.Screen) { Column(Modifier.padding(16.dp, 14.dp)) { Label("${plural(r.conflicts.size, "text box")} ${if (r.conflicts.size == 1) "was" else "were"} changed on both devices", weight = FontWeight.Bold); Quiet("Both versions are on the page, so you can choose.", maxLines = 3) } }
+        Label("Added $what from ${yours(r.fromDevice)}. Everything you wrote on this device is still here.", lineHeight = 24.sp)
+        if (r.conflicts.isNotEmpty()) CardBox(Modifier.fillMaxWidth(), Colors.Screen) { Column(Modifier.padding(16.dp, 14.dp)) { Label("${plural(r.conflicts.size, "text box")} ${if (r.conflicts.size == 1) "was" else "were"} changed on several devices", weight = FontWeight.Bold); Quiet("All versions are on the page, so you can choose.", maxLines = 3) } }
     }
 }
 
@@ -148,20 +148,17 @@ private fun MicrosoftId(m: AppModel, a: CloudAccount, after: () -> Unit) {
         }
         result?.let { (ok, t) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Icon(if (ok) Icons.CircleCheck else Icons.TriangleAlert, 20.dp, if (ok) Colors.Ok else Colors.Text); Label(t, lineHeight = 22.sp) } }
         a.redirect?.let { r -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label("Redirect address of this tablet", weight = FontWeight.Bold)
+            Label("Redirect address of this ${m.s.platform.word}", weight = FontWeight.Bold)
             Quiet("Add it once to your app registration at Microsoft (Authentication, Add a platform, Mobile and desktop applications).", maxLines = 4)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { Quiet(r, Modifier.weight(1f), maxLines = 3); AppButton("Copy", { m.s.platform.copyText(r); m.toasts.show("Address copied") }) }
         } }
     }
 }
 
-/** What automatic syncs bring is only mentioned, never asked (MERGE-9, BIN-4). */
+/** What automatic syncs bring is only mentioned, never asked (MERGE-9). */
 fun showNotice(m: AppModel, n: SyncNotice) {
-    fun from(d: String) = if (d.isEmpty()) "your other device" else "“$d”"
     when (n) {
-        is SyncNotice.Added -> { val here = (m.nav.place as? Place.Note)?.id; val c = here?.let(n.notes::get); m.toasts.show(if (c != null) "${plural(c, "change")} added from ${from(n.device)}" else "New in ${plural(n.notes.size, "note")} from ${from(n.device)}") }
-        is SyncNotice.DeletedWhileWorking -> m.toasts.show("“${n.name}” was deleted on your other device. Your new work is in the bin with it.", "Restore") { m.run("It could not be restored.", "restoring from the bin") { m.s.organizer.restore(n.id) } }
-        is SyncNotice.CameBack -> m.toasts.show("“${n.name}” had new work and is back in the bin for 30 days.")
+        is SyncNotice.Added -> { val here = (m.nav.place as? Place.Note)?.id; val c = here?.let(n.notes::get); m.toasts.show(if (c != null) "${plural(c, "change")} added from ${yours(n.device)}" else "New in ${plural(n.notes.size, "note")} from ${yours(n.device)}") }
     }
 }
 

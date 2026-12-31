@@ -4,6 +4,8 @@ package app.notetaking.ui.screens
 expect fun relativeDay(ms: Long, nowMs: Long): String
 /** "20:31" */
 expect fun clock(ms: Long): String
+/** "Mon 4 Jan, 18:20", where the exact day matters. */
+expect fun exactly(ms: Long): String
 /** "today, 20:31" */
 fun dayAndClock(ms: Long, nowMs: Long) = "${relativeDay(ms, nowMs)}, ${clock(ms)}"
 
