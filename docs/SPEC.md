@@ -142,6 +142,7 @@ All positions are stored in content coordinates that never move, in hundredths o
   - It only pulls within a small distance, so any other angle or position is still possible.
 - **OBJ-8** Shapes and lines are never linked to each other.
 - **OBJ-9** On the tablet, holding a finger still on the page shows a "Paste" button right there. It pastes what was copied with the lasso, a picture or text from another app. Text becomes a new text box. It goes away when the pen writes, the page is moved or another tool is picked.
+- **OBJ-10** "Duplicate" is in the bar of a selection, and Ctrl+D on the laptop. It puts a copy one square of the grid to the right and down, or to another side where the page ends, never exactly onto the original. The copy is selected and can be moved at once. It is one step for undo, and the clipboard stays as it is. *(Asked for by the user 2026-12-31.)*
 
 ## 8. Text and images
 

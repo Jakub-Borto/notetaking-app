@@ -98,6 +98,15 @@ fun copySelection(m: AppModel, tab: NoteTab, cut: Boolean = false) {
     m.toasts.show(if (cut) "Cut" else "Copied")
 }
 
+/** A copy right next to the selection, ready to be moved. The clipboard stays as it is (OBJ-10). */
+fun duplicate(m: AppModel, tab: NoteTab) = m.run("The selection could not be duplicated.", "duplicating") {
+    val c = tab.controller; val s = c.select.selection ?: return@run; val p = c.page(s.page) ?: return@run
+    val objects = Selecting.contents(s.picked); val first = objects.first().bounds; val there = tab.note.objects(s.page)?.shown.orEmpty().mapTo(HashSet()) { it.bounds }
+    val (dx, dy) = Edits.beside(s.box, p.rect, p.type == PageType.Endless || p.isBoard) { x, y -> IntRect(first.x0 + x, first.y0 + y, first.x1 + x, first.y1 + y) in there }
+    val drafts = Edits.copies(objects, p, Affine.move(dx.toDouble(), dy.toDouble()), ::newId, c.nextZ())
+    tab.note.edit(c.preparePage(p, s.box.y1 + dy) + drafts); c.select.selectIds(s.page, drafts.map { it.target })
+}
+
 fun paste(m: AppModel, tab: NoteTab, at: Offset? = null) = m.run("Pasting did not work.", "pasting") {
     val c = tab.controller; val clip = m.clip
     if (clip == null || !m.s.platform.ownsClipboard) { val f = m.s.platform.pastePicture(); if (f != null) { addPicture(m, tab, f, at ?: c.pointer?.let { Offset(it.first, it.second) }); return@run }
@@ -152,6 +161,7 @@ fun SelectionBar(m: AppModel, tab: NoteTab) {
     ) {
         if (one?.content?.text != null) IconButton(Icons.Pencil, "Edit the text", { val o = one; c.select.clear(); c.tool = Tool.Text; startText(m, tab, p.page, o) }, color = Colors.Text)
         IconButton(Icons.Copy, "Copy", { copySelection(m, tab) }, color = Colors.Text, shortcut = "Ctrl+C")
+        IconButton(Icons.CopyPlus, "Duplicate", { duplicate(m, tab) }, color = Colors.Text, shortcut = "Ctrl+D")
         IconButton(Icons.Scissors, "Cut", { copySelection(m, tab, true) }, color = Colors.Text, shortcut = "Ctrl+X")
         IconButton(Icons.Shapes, "Save to My shapes", { saveShape(m, s) }, color = Colors.Text)
         IconButton(Icons.Trash2, "Delete", { c.select.delete() }, color = Colors.Bad, shortcut = "Delete")

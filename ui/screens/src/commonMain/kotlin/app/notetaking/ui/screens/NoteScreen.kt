@@ -86,6 +86,7 @@ private fun shortcut(m: AppModel, tab: NoteTab, e: KeyEvent): Boolean {
         e.isCtrlPressed && e.key == Key.Tab -> ({ m.nextTab(tab.note.id, e.isShiftPressed) })
         e.isCtrlPressed && e.key == Key.C && c.select.selection != null -> ({ copySelection(m, tab) })
         e.isCtrlPressed && e.key == Key.X && c.select.selection != null -> ({ copySelection(m, tab, true) })
+        e.isCtrlPressed && e.key == Key.D && c.select.selection != null -> ({ duplicate(m, tab) })
         e.isCtrlPressed && e.key == Key.V -> ({ paste(m, tab) })
         e.isCtrlPressed && e.key == Key.A -> ({ c.layout.pages.getOrNull(c.currentPage)?.let { c.tool = Tool.Lasso; c.select.selectAll(it.page.id) } })
         (e.key == Key.Delete || e.key == Key.Backspace) && c.select.selection != null -> ({ c.select.delete() })

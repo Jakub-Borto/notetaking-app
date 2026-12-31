@@ -4,8 +4,12 @@ NAMES = """settings chevron-right plus check refresh-cw presentation pen arrow-l
 eraser magnet palette sparkles circle-question-mark save house message-square-text lasso wand play folder graduation-cap files upload
 undo-2 history redo-2 mic file-down circle-check image ellipsis clipboard-paste type trash-2 folder-plus shapes pencil file-up
 copy scissors camera bold italic list pause info wifi cloud-off folder-input triangle-alert minus search square
+<<<<<<< HEAD
 clipboard-copy chevron-left list-indent-increase list-indent-decrease download laptop smartphone rotate-ccw lightbulb arrow-up arrow-down infinity maximize rotate-cw
 book-open layers grip-vertical""".split()
+=======
+clipboard-copy chevron-left list-indent-increase list-indent-decrease download laptop smartphone rotate-ccw lightbulb arrow-up arrow-down infinity maximize copy-plus rotate-cw""".split()
+>>>>>>> main
 def num(v): return re.sub(r"\.0$", "", f"{float(v):.4f}".rstrip("0").rstrip("."))
 def shape(tag, a):
     g = lambda k, d="0": float(a.get(k, d))

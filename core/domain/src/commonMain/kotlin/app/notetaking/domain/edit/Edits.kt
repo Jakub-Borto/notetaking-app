@@ -139,6 +139,20 @@ object Edits {
     fun copies(objects: List<ObjectState>, page: PageState, by: Affine, newId: () -> Id, z: Long): List<Draft> =
         objects.sortedWith(ObjectState.DRAW_ORDER).mapIndexed { i, o -> Draft(page.note, page.id, newId(), Change.ObjectAdd(z + i, o.currentContent(), o.transform.then(by), o.erased, page.rectOp)) }
 
+    /**
+     * Where a duplicate goes: one square of the grid to the right and down, or to another side where the page ends.
+     * [taken]: something the same lies there already, for example the original, and the duplicate would be invisible.
+     */
+    fun beside(box: IntRect, page: IntRect, bottomless: Boolean, taken: (Int, Int) -> Boolean): Pair<Int, Int> {
+        for (k in 1..40) for ((sx, sy) in listOf(1 to 1, -1 to 1, 1 to -1, -1 to -1)) {
+            val dx = sx * k * SQUARE; val dy = sy * k * SQUARE
+            if (box.x0 + dx >= page.x0 && box.x1 + dx <= page.x1 && box.y0 + dy >= page.y0 && (bottomless || box.y1 + dy <= page.y1) && !taken(dx, dy)) return dx to dy
+        }
+        // As large as the page, or partly outside already.
+        return SQUARE to SQUARE
+    }
+    private const val SQUARE = 500
+
     /** Everything needed to rebuild something that the other device has purged. It comes back into the bin (BIN-5). */
     fun revive(node: NodeState?, pages: List<Pair<PageState, List<ObjectState>>>, atMs: Long): List<Draft> = buildList {
         if (node != null) {
