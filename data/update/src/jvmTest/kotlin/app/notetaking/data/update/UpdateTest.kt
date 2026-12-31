@@ -42,7 +42,8 @@ class UpdateTest {
     private class FakeInstaller : Installer { val prepared = ArrayList<String>(); val installed = ArrayList<File>(); var failed = false
         override fun item(info: UpdateInfo) = info.windows; override suspend fun prepare(info: UpdateInfo, file: File) { prepared += info.version }; override fun failedBefore(info: UpdateInfo) = failed; override suspend fun install(info: UpdateInfo, file: File) { installed += file } }
     private val installer = FakeInstaller(); private val errors = ArrayList<Throwable>()
-    private fun updater(build: Int = 1) = Updater("1.0", build, base, { HttpClient(Java) }, File(folder, "down"), installer, verifier, Dispatchers.IO, CoroutineScope(Dispatchers.Default), { errors += it }, silenceMs = 1500)
+    /** [silenceMs]: short only where a dead connection is tested. A busy computer can be silent for a second too. */
+    private fun updater(build: Int = 1, silenceMs: Long = 25_000) = Updater("1.0", build, base, { HttpClient(Java) }, File(folder, "down"), installer, verifier, Dispatchers.IO, CoroutineScope(Dispatchers.Default), { errors += it }, silenceMs = silenceMs)
     private fun release(version: String, build: Int, file: ByteArray, key: java.security.PrivateKey = keys.private) {
         File(folder, "x").writeBytes(file); val info = """{"version":"$version","build":$build,"notes":"Better","windows":{"file":"app.zip","size":${file.size},"sha256":"${UpdateVerifier.sha256(File(folder, "x"))}"},"later":1}""".toByteArray()
         pages["/r/latest/download/update.json"] = info; pages["/r/latest/download/update.json.sig"] = sign(info, key); pages["/r/download/v$version/app.zip"] = file
@@ -60,7 +61,7 @@ class UpdateTest {
     }
 
     @Test fun `INST-5 SYNC-8 a check on a dead connection ends soon, and the next one works`() = runBlocking {
-        val u = updater(); release("1.1", 2, Random(2).nextBytes(300_000)); val start = System.nanoTime()
+        val u = updater(silenceMs = 1500); release("1.1", 2, Random(2).nextBytes(300_000)); val start = System.nanoTime()
         for (what in listOf("update.json", "app.zip")) { silent = what; assertTrue("No connection" in u.checkNow(), what) }; assertTrue((System.nanoTime() - start) / 1e9 < 10)
         silent = ""; assertEquals("Version 1.1 is ready to install.", u.checkNow()); assertEquals(emptyList(), errors)
     }

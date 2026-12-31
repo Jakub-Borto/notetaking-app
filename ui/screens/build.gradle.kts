@@ -27,3 +27,6 @@ val formulaLibrary = configurations.create("formulaLibrary") { isTransitive = fa
 dependencies { formulaLibrary(if (System.getProperty("os.name").startsWith("Windows")) libs.ratex.native.windows else libs.ratex.native.linux) }
 val unpackFormulaLibrary = tasks.register<Sync>("unpackFormulaLibrary") { from({ formulaLibrary.map { zipTree(it) } }) { include("**/*ratex_ffi.*") }; eachFile { path = name }; includeEmptyDirs = false; into(layout.buildDirectory.dir("formula-library")) }
 tasks.named<Test>("jvmTest") { dependsOn(unpackFormulaLibrary); systemProperty("jna.library.path", layout.buildDirectory.dir("formula-library").get().asFile.path) }
+
+// Many test classes with a screen each: several at the same time, but never more than Gradle may use.
+tasks.withType<Test>().configureEach { maxParallelForks = 3 }
