@@ -62,7 +62,7 @@ fun NoteScreen(m: AppModel, id: Id) {
             if (panels.pages && !c.isBoard && !room.tight) PageOverview(m, tab)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 key(id) { NoteCanvas(c, Modifier.fillMaxSize().testTag("canvas").dropFiles { files, at -> files.forEach { addPicture(m, tab, it, at) } }) { NoteOverlay(m, tab, panels) } }
-                if (c.isBoard) BoardBar(c) else if (tab.text == null || !LocalRoom.current.tight) PageLabel(c)
+                if (c.isBoard) BoardBar(c) else if (tab.text == null || LocalRoom.current.let { !it.tight && !it.low }) PageLabel(c)
             }
             if (!m.s.platform.isTablet && !c.isBoard) ScrollBar({ c.scrolled }, { c.shownPart }, c::scrollTo)
             if (!room.tight) SidePanel(m, tab, panels)

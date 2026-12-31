@@ -127,7 +127,7 @@ object NoSync : SyncControl {
 
 /** The status line always says where the work is (SAVE-3). */
 class StatusLine(val text: String, val kind: Kind, val canRetry: Boolean = false, /** How far it is, for a bar. */ val fraction: Float? = null, /** Where there is little room. */ val short: String = text.replace(" to OneDrive at", "")) {
-    enum class Kind { Done, Busy, Problem }
+    enum class Kind { Done, Busy, Problem, /** For Wi-Fi. */ Waiting }
 
     companion object {
         /** [saving]: an edit has not reached the disk yet. [clock]: turns a time into "20:31". */
@@ -140,7 +140,7 @@ class StatusLine(val text: String, val kind: Kind, val canRetry: Boolean = false
                 is SyncState.Uploaded -> StatusLine("Saved to OneDrive at ${clock(sync.atMs)}", Kind.Done)
                 is SyncState.UpToDate -> StatusLine("Up to date", Kind.Done)
                 SyncState.Offline -> StatusLine("Offline, saved on this device", Kind.Done)
-                is SyncState.WaitingForWifi -> StatusLine("Waiting for Wi-Fi, ${megabytes(sync.bytes)}", Kind.Done)
+                is SyncState.WaitingForWifi -> StatusLine("Waiting for Wi-Fi, ${megabytes(sync.bytes)}", Kind.Waiting)
                 is SyncState.Failed -> if (sync.needsSignIn) StatusLine("Please sign in to OneDrive again. Your notes are safe on this device.", Kind.Problem, true)
                     else StatusLine("${sync.reason.ifEmpty { "Couldn't reach OneDrive." }} Your notes are safe on this device.", Kind.Problem, true)
             }

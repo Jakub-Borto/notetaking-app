@@ -2,6 +2,23 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## 3.1.0
+
+On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards. Update the laptop and the tablet before you use the app on the phone.
+
+- The app fits a phone, upright and sideways, with everything that the tablet can do except quick sync.
+- A backup in OneDrive once a day, for all devices together. "Restore a backup" in Settings goes back to one of the last days or to about a week ago, on all devices, and can be undone.
+- Without Wi-Fi, the app asks before it sends or gets recordings, PDFs and large pictures, and before it downloads an update. "Wait for Wi-Fi" sends them by itself later. A hotspot counts as mobile data.
+- Large files go on when the app is in the background or the screen is off, with a notification while they move.
+- Notes, questions and answers sync at once now, also while a large file is on its way.
+- On the tablet and the phone, you can share recordings, PDFs and question files from other apps into a lecture.
+- When something was deleted on one device while another one had new work in it, a window there asks: "Show", "Keep deleted" or "Restore".
+- Files that you delete for good stay in OneDrive until every device knows it, at most 30 days. In the app they are gone at once.
+- When three devices changed the same text box, all versions stay until you choose, and each says which device it is from.
+- Each device keeps one daily backup of its own instead of seven. The others are in OneDrive now.
+- Fixed: on the upright tablet, the name of a lecture could disappear from the top.
+- Fixed: the keyboard could cover the text box you are typing in.
+
 ## 3.0.0
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

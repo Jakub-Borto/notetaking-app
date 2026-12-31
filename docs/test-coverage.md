@@ -165,7 +165,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | SAVE-2 The Save button (Ctrl+S) saves immediately, confirms it, and marks a point in version … | WritingTest: saving marks a point, and going back restores exactly that and can be undone |
 | SAVE-3 A small status line always says where the work is, without covering the page: | StatusTest: the status line says exactly what the SPEC lists<br>SyncUiTest: a sync that did not work says why, with details to copy<br>WelcomeTest: pressing the status shows what waits and when the devices synced |
 | SAVE-4 Version history per note: Save presses, before every sync that brought changes, and … | SqlStoreTest: the operations of a note at an earlier time can be read back<br>RestoringTest: going back to any point restores exactly that state, and undo exactly the newer one<br>WritingTest: saving marks a point, and going back restores exactly that and can be undone |
-| SAVE-5 Local backups every day and before every update and migration. Keep the last 7 daily … | OldFormatsTest: every older database opens and shows exactly the same<br>SqlStoreTest: daily backups keep the last seven and are complete<br>SqlStoreTest: a damaged database is kept, restored from the backup and completed from what can be read<br>SqlStoreTest: damage that is found while the app runs is repaired at the next start<br>SqlStoreTest: a file that is not a database at all does not stop the start |
+| SAVE-5 One local backup a day, of which the newest is kept, and one before every update and … | OldFormatsTest: every older database opens and shows exactly the same<br>SqlStoreTest: only the newest daily backup is kept, and it is complete<br>SqlStoreTest: a damaged database is kept, restored from the backup and completed from what can be read<br>SqlStoreTest: damage that is found while the app runs is repaired at the next start<br>SqlStoreTest: a file that is not a database at all does not stop the start |
 | SAVE-6 "Export everything" in Settings: the folder structure with PDFs, text files, original … | BoardTest: pictures, PDFs and files show what is on the board<br>WelcomeTest: export everything keeps the folders and every kind of content |
 
 ## BIN
@@ -202,8 +202,8 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | Requirement | Tests |
 | --- | --- |
 | SYNC3-2 A device that is off for days or weeks does not slow down the others, and does not … | SyncTest: while a device is away, the others do not send a full copy with every sync<br>SyncTest: a device that is away for more than 14 days does not hold up tidying, and loses nothing<br>SyncTest: many small files are not kept for a device that is away, however much the others write |
-| SYNC3-6 Notes, questions and answers sync first and never wait for files. What the user looks … | FilesTrackTest: answers and strokes do not wait for a large file, in both directions<br>FilesTrackTest: the small ones come first and recordings last, and something new gets its turn between two files<br>FilesTrackTest: when the connection is lost during a file, the changes are safe and the file comes later<br>FilesTrackTest: what is new in a note is said at once, not after the files |
-| SYNC3-9 Something was deleted on one device, while another one had new work in it that the … | DeletionWatchTest: only the device with new work asks, and says exactly what is new and who deleted it<br>DeletionWatchTest: without new work nobody is asked, also when it was changed here before<br>DeletionWatchTest: work that was sent already, but that the deleting device had not got, counts too<br>DeletionWatchTest: a folder is one question with everything in it, and a page is one too<br>DeletionWatchTest: after 40 days without the phone it comes back into the bin and asks<br>DeletionWatchTest: an answer is no new work, but new questions are<br>DeletionWatchTest: when it was restored on another device meanwhile, the question goes away<br>DeletionWatchTest: a deletion from an older version of the app asks about what is newer than it<br>SyncUiTest: a window asks about something that was deleted elsewhere while there was new work in it<br>SyncUiTest: several things are one list, and closing it keeps them deleted<br>SyncUiTest: the window waits while something else is open |
+| SYNC3-6 Notes, questions and answers sync first and never wait for files. What the user looks … | FilesTrackTest: answers and strokes do not wait for a large file, in both directions<br>FilesTrackTest: the small ones come first and recordings last, and something new gets its turn between two files<br>FilesTrackTest: when the connection is lost during a file, the changes are safe and the file comes later<br>FilesTrackTest: what is new in a note is said at once, not after the files<br>FilesTrackTest: the first day without Wi-Fi asks before it gets all notes at once |
+| SYNC3-9 Something was deleted on one device, while another one had new work in it that the … | OlderVersionsTest: an older version understands a deletion that says what the device knew, and the other way round<br>DeletionWatchTest: only the device with new work asks, and says exactly what is new and who deleted it<br>DeletionWatchTest: without new work nobody is asked, also when it was changed here before<br>DeletionWatchTest: work that was sent already, but that the deleting device had not got, counts too<br>DeletionWatchTest: a folder is one question with everything in it, and a page is one too<br>DeletionWatchTest: after 40 days without the phone it comes back into the bin and asks<br>DeletionWatchTest: an answer is no new work, but new questions are<br>DeletionWatchTest: when it was restored on another device meanwhile, the question goes away<br>DeletionWatchTest: a deletion from an older version of the app asks about what is newer than it<br>SyncUiTest: a window asks about something that was deleted elsewhere while there was new work in it<br>SyncUiTest: several things are one list, and closing it keeps them deleted<br>SyncUiTest: the window waits while something else is open |
 | SYNC3-10 Files of things that were deleted for good stay in OneDrive until every device knows … | FilesTrackTest: a file that was deleted for good stays in OneDrive until every device knows, and comes back with what was restored<br>FilesTrackTest: without a device that is away they go soon, and with one after 30 days at the latest |
 
 ## MERGE
@@ -273,7 +273,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | INST-2 If the folder is inside a OneDrive folder, warn and suggest moving it, because syncing … | FoldersTest: a folder that OneDrive syncs is recognized<br>UpdateUiTest: a folder inside OneDrive is pointed out |
 | INST-3 Android: a signed APK. All data is in the app's private storage. | RequirementsTest: private storage, own development builds, and releases only from a tag<br>By hand: Installing on the tablet: HUMAN_TODO.md |
 | INST-4 Both are built by GitHub Actions and published on the Releases page of the public code … | RequirementsTest: private storage, own development builds, and releases only from a tag<br>By hand: The first release on GitHub: HUMAN_TODO.md |
-| INST-5 The app checks for new versions at start and once a day, downloads them in the … | UpdateTest: a new version is downloaded, verified and offered<br>UpdateTest: a check on a dead connection ends soon, and the next one works<br>UpdateUiTest: an update is offered and installed only when the user says so<br>UpdateUiTest: the tablet reminds of Samsung's Auto Blocker before an update and the laptop does not |
+| INST-5 The app checks for new versions at start and once a day, downloads them in the … | UpdateTest: a new version is downloaded, verified and offered<br>UpdateTest: a new version waits for Wi-Fi, or for the user<br>UpdateTest: a check on a dead connection ends soon, and the next one works<br>UpdateUiTest: an update is offered and installed only when the user says so<br>UpdateUiTest: the tablet reminds of Samsung's Auto Blocker before an update and the laptop does not |
 | INST-6 An update never touches data. Notes are backed up first. If the new version does not … | SqlStoreTest: when a newer version changed the database but did not start, the backup from before comes back<br>SqlStoreTest: what an older version kept without understanding it counts after the update<br>UpdateTest: a version is unpacked next to the old one and switched in one step<br>UpdateTest: killing the app during an update always leaves a complete version<br>UpdateTest: when the new version does not start, the old one comes back<br>UpdateUiTest: an update is offered and installed only when the user says so<br>By hand: `scripts/try_update.py` and `scripts/try_update_tablet.py` |
 | INST-7 Downloads are verified before installing. | UpdateTest: a new version is downloaded, verified and offered<br>UpdateTest: nothing with a wrong signature or a wrong content is installed<br>UpdateTest: the key in the app is a valid one |
 | INST-8 Development builds use a different application ID, name and data folder, so they never … | RequirementsTest: private storage, own development builds, and releases only from a tag |
@@ -373,7 +373,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| IMP-1 "Import" in the box "Quiz" adds only questions, and "Import" in the box "Flashcards" … | StudyStoreTest: an import adds questions with their pictures and changes nothing else<br>StudyImportTest: questions are checked, added and taken back<br>StudyImportTest: each box takes only its own kind, also from a file that has both |
+| IMP-1 "Import" in the box "Quiz" adds only questions, and "Import" in the box "Flashcards" … | StudyStoreTest: an import adds questions with their pictures and changes nothing else<br>ShareTest: several question files come one after the other, each with the normal check<br>StudyImportTest: questions are checked, added and taken back<br>StudyImportTest: each box takes only its own kind, also from a file that has both |
 | IMP-2 The app checks everything first and changes nothing until the user confirms. A window … | StudyStoreTest: pages lead to the PDFs that were sent, and what is unclear is asked<br>StudyImportTest: questions are checked, added and taken back<br>StudyImportTest: with several PDFs the user says which one is meant, and missing pages are listed |
 | IMP-3 Similar questions are not looked for. All questions of a file are added, and the user … | StudyRulesTest: the same file twice gives new items and mixes nothing up |
 | IMP-4 If the file is broken, nothing is imported. The window says "This file can't be … | QuestionFileTest: the broken file gives exactly the three problems<br>QuestionFileTest: every kind of mistake is named with its item<br>StudyImportTest: a broken file changes nothing and says exactly what is wrong |
@@ -520,7 +520,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | DATA-1 Everything goes through the app's normal way of writing: an entry in the log and the … | StudyStoreTest: the database and the simulator agree about Study too |
 | DATA-2 Store items and answers separately. An import can never touch an answer. | By hand: The tables in Notes.sq, docs/decisions/0010-study-data.md |
 | DATA-3 If both devices changed something: | StudyStoreTest: two devices that worked offline show exactly the same, in whatever order they sync<br>StudyStoreTest: a removed import stays removed, and a reset stays a reset |
-| DATA-4 A question file with its pictures syncs like other files. A quiz without its pictures … | StudyRulesTest: a picture that is not there yet is described, and the quiz works |
+| DATA-4 A question file with its pictures syncs like other files. A quiz without its pictures … | OlderVersionsTest: an older version understands a deletion that says what the device knew, and the other way round<br>StudyRulesTest: a picture that is not there yet is described, and the quiz works |
 | DATA-5 Nothing in Study needs the internet, except grading. | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
 | DATA-6 A lecture in the bin disappears from Study. Restoring it brings back its questions, … | StudyRulesTest: a lecture in the bin disappears from Study, and comes back with its progress and its place |
 | DATA-7 Backups include all of this. "Export everything" adds the questions as JSON with their … | StudyExportTest: the export has the questions with their pictures, and the answers as a table<br>StudyExportTest: two pictures with the same name keep apart in the export |
@@ -539,3 +539,75 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | TEST-4 Also make a second zip of each kind for Lecture 1, to test "More questions" and that … | TestSubject: every answer of the test subject is right and on the page that is linked |
 | TEST-5 Have the files ready in step 2, in testdata/study/test-subject/. Tell the user step by … | GradingUiTest: the key is in no database, backup, export, error report or clipboard<br>By hand: The files are in testdata/study/test-subject: HUMAN_TODO.md |
 | TEST-6 Waiting for days makes testing slow. Give the user a way to try the learning rules … | StudyStoreTest: time past 4 in the morning belongs to two days, drafts stay on the device, and days can be skipped |
+
+# Phone (docs/PHONE.md)
+
+## SYNC3
+
+| Requirement | Tests |
+| --- | --- |
+| SYNC3-1 Search the code, the texts and the tests for everything that assumes two devices. … | By hand: Read by hand on 2026-12-31, the findings are in docs/PHONE.md, section 9 |
+| SYNC3-3 Adding the phone to a OneDrive folder that is already full must not change anything … | By hand: SyncTest and BackupTest start with devices that join later |
+| SYNC3-4 Automatic tests with three simulated devices, in different orders and with long … | By hand: SyncTest, ChaosTest, FilesTrackTest, DeletionWatchTest and BackupTest, all with three devices |
+| SYNC3-5 The user has not signed in to OneDrive on the phone yet and waits for your OK. Before … | By hand: The order for the user: HUMAN_TODO.md |
+
+## DATA3
+
+| Requirement | Tests |
+| --- | --- |
+| DATA3-1 Without Wi-Fi, the app asks before it uses mobile data, for uploads and for downloads. … | FilesTrackTest: without Wi-Fi nothing large moves before the user agrees, and notes and small pictures go at once<br>FilesTrackTest: when the Wi-Fi is lost in the middle of a file, it stops and asks, in both directions<br>FilesTrackTest: the first day without Wi-Fi asks before it gets all notes at once<br>FilesTrackTest: many small files together ask too<br>UpdateTest: a new version waits for Wi-Fi, or for the user<br>SyncUiTest: it asks once for everything that waits, and the status line leads back to the question |
+
+## SYNC3
+
+| Requirement | Tests |
+| --- | --- |
+| SYNC3-7 Large uploads such as recordings continue when the app is in the background or the … | By hand: `scripts/try_phone.py` on the emulator: the recording arrives while the app is in the background, with a notification |
+| SYNC3-8 No quick sync on the phone: no button, no pairing, no entry in Settings or Help. Build … | SyncUiTest: there is no quick sync on a phone |
+
+## BACK
+
+| Requirement | Tests |
+| --- | --- |
+| BACK-1 Once per study day, for all devices together. The first device that is open after 4:00 … | BackupTest: one backup a day for all devices, and the oldest is always about a week old |
+| BACK-2 Keep the last 2 days, and one that is about a week old. Remove older ones only after … | BackupTest: one backup a day for all devices, and the oldest is always about a week old |
+| BACK-3 It has its own folder that sync, tidying up and deleting never touch. | BackupTest: a file that a backup needs stays, although it was deleted for good, and comes back with it |
+| BACK-4 It contains everything needed to get all notes, questions, answers and progress back. … | BackupTest: a file that a backup needs stays, although it was deleted for good, and comes back with it |
+| BACK-5 Each device keeps only one daily backup, the newest, instead of seven. The app repairs … | SqlStoreTest: only the newest daily backup is kept, and it is complete |
+| BACK-6 No keys or sign-in data in a backup. | BackupTest: a damaged backup or a lost connection changes nothing, and there is no key in a backup |
+| BACK-7 Settings gets "Restore a backup": a list with date, device and size, then a clear … | BackupTest: going back to any state brings everything back exactly, and going forward again too<br>BackupTest: restoring with three devices ends the same everywhere, and old changes of one that was offline do not undo it<br>BackupTest: a damaged backup or a lost connection changes nothing, and there is no key in a backup<br>SyncUiTest: a backup is chosen by its day, device and size, with a clear question and a way back |
+| BACK-8 Restoring has the same result on all devices, and old changes from another device must … | BackupTest: going back to any state brings everything back exactly, and going forward again too<br>BackupTest: restoring with three devices ends the same everywhere, and old changes of one that was offline do not undo it |
+| BACK-9 A backup never uses mobile data and never asks. It waits for Wi-Fi, or another device … | BackupTest: one backup a day for all devices, and the oldest is always about a week old |
+
+## LAY
+
+| Requirement | Tests |
+| --- | --- |
+| LAY-1 One app and one APK for tablet and phone. The layout depends on the available width, … | By hand: PhoneTest: the layout only gets the room, never the device |
+| LAY-2 Nothing changes on the tablet and the laptop, except where the user agrees. | By hand: PhoneTest compares the tablet, and all older pictures and tests still pass |
+| LAY-3 Upright and sideways both work. Content keeps clear of the camera, the rounded corners … | PhoneTest: every place fits an upright phone, and its name can be read<br>PhoneTest: sideways everything fits too, and nothing changes on a tablet<br>PhoneTest: Study, a subject and a lecture with questions fit an upright phone<br>PhoneTest: every type of question and the cards can be done with one hand<br>PhoneTest: a card and a question fit when the phone is held sideways<br>PhoneTest: a PDF gets the whole height sideways, and pressing it brings the bars back |
+| LAY-4 Nothing is cut off with a larger font size set in Android. Long names get shortened … | PhoneTest: every place fits an upright phone, and its name can be read |
+
+## NOTE
+
+| Requirement | Tests |
+| --- | --- |
+| NOTE-1 A page opens fit to the width. Zoom and scroll as on the tablet. | PhoneTest: a note on an upright phone has all its tools, and the open notes behind one button |
+| NOTE-2 Tabs need too much room. Show Back, Home, Folders, the name of the open note, and a … | PhoneTest: a note on an upright phone has all its tools, and the open notes behind one button |
+| NOTE-3 The toolbar keeps the same order, and what does not fit moves into "More", as today. … | PhoneTest: a note on an upright phone has all its tools, and the open notes behind one button |
+| NOTE-4 Panels for shapes, slides and pages come up from the bottom, because there is no room … | PhoneTest: the panels of a note come up from the bottom |
+| NOTE-5 The open text box must stay visible above the keyboard. On the tablet the keyboard can … | PhoneTest: the line that is being typed stays above the keyboard |
+
+## PEN
+
+| Requirement | Tests |
+| --- | --- |
+| PEN-1 The S Pen and its button work as on the tablet: draw, hold the button to erase. The … | By hand: The button is read from the touch event, without Bluetooth: PenLayer.android.kt. The real phone: HUMAN_TODO.md |
+| PEN-2 Pen settings belong to the device, as today, so the phone has its own. | By hand: Settings are kept per device: PrefsTest |
+
+## SHARE
+
+| Requirement | Tests |
+| --- | --- |
+| SHARE-1 Recordings, PDFs and question files can be imported with the normal buttons, as on the … | By hand: The same buttons as before: LectureToolsTest, StudyImportTest |
+| SHARE-2 The app also appears in Android's share menu, on phone and tablet. The user shares a … | ShareTest: a recording goes into the lecture that was used last, and the file stays as it is<br>ShareTest: for a PDF it asks what it is, and a new lecture gets a name and a folder<br>ShareTest: several question files come one after the other, each with the normal check<br>ShareTest: something else is refused in plain words |
+| SHARE-3 "Get files for AI" opens the share menu, as on the tablet, so that the files can go to … | By hand: Unchanged: `handOver` in AndroidPlatform.kt |

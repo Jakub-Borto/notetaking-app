@@ -17,8 +17,9 @@ A new session continues from here. Read CLAUDE.md first.
 
 The plan is `docs/PHONE.md`. The user has answered everything: section 9 has the questions, and each rule has its decision. `study` was merged into `main`, and `phone` starts from `main`. Do not merge `phone` until the user says so.
 
-- **Step 1, done on `phone`:** F1 (3.0.0, published). Files have their own track (`moveFiles`, `FilesTrackTest`). Deleted files wait for every device (`removeUnusedFiles`). The window for deleted things with new work (`DeletionWatch`, `DeletedUi.kt`, `DeletionWatchTest`). Device names ("Phone" by the size of the screen, `Platform.word`) and texts for more than two devices.
-- **Step 1, left:** mobile data (DATA3-1, SYNC3-7), no quick sync on the phone (SYNC3-8), the first start. Then the backup in OneDrive (section 2a).
+- **Everything in the plan is built on the branch `phone`** as version 3.1.0 (not merged, not published): sync for three devices (`OneDriveSync.moveFiles`, `removeUnusedFiles`, `DeletionWatch`), mobile data (`hold`, `WifiUi.kt`, `Wifi.kt`), files in the background (`TransferJob`), the backup in OneDrive (`BackupKeeper`, `Restorer`, `BackupUi.kt`, decision 13), the layout for small rooms (`LocalRoom` in `Places.kt`, `PhoneTest`), sharing into the app (`ShareUi.kt`, `ShareTest`), names and texts for more than two devices.
+- **Checked:** all tests, 6,000 random restores, and `scripts/try_phone.py`: an emulator with the screen of the phone, the Windows app and a pretended OneDrive. **Not checked:** a real phone, its pen, the real OneDrive with three devices.
+- **Next:** the user merges and publishes when they want, then the order in `HUMAN_TODO.md`.
 - **The user installs nothing on the phone** before the order in START-6 is done. Every message about a new build has the yes/no table of START-5.
 
 ## Stages

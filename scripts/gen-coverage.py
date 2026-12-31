@@ -10,6 +10,10 @@ for l in open("docs/STUDY.md", encoding="utf8"):
     m = re.match(r"\*\*([A-Z]+\d*-\d+)\*\* (.*)", l)
     # How to work together and what to ask are not things that the app does.
     if m and m[1].split("-")[0] not in ("ASK", "START"): study.append((m[1], re.sub(r"[*`]", "", m[2])))
+phone = []
+for l in open("docs/PHONE.md", encoding="utf8"):
+    m = re.match(r"\*\*([A-Z]+\d*-\d+)\*\* (.*)", l)
+    if m and m[1].split("-")[0] != "START" and all(m[1] != i for i, _ in spec): phone.append((m[1], re.sub(r"[*`]", "", m[2])))
 tests = {}
 for f in sorted(glob.glob("*/**/*.kt", recursive=True)):
     if "Test" not in f or os.sep + "build" + os.sep in f: continue
@@ -30,6 +34,9 @@ HAND = {
     "PIC-2": "The import accepts PNG and JPG only: QuestionFileTest, broken.zip", "PIC-5": "A rule for Claude, in the prompt (QuizPrompt)", "PIC-11": "Files are stored by their hash already",
     "MATH-4": "Not needed: a library was found, docs/decisions/0011-formulas.md", "MATH-6": "The own drawing is gone. The text notes stay until the user has looked on the tablet: HUMAN_TODO.md",
     "DATA-2": "The tables in Notes.sq, docs/decisions/0010-study-data.md", "DATA-10": "`scripts/secret-scan.sh` before every commit, and the test files are invented", "DATA-11": "Read by hand on 2026-12-31",
+    "SYNC3-1": "Read by hand on 2026-12-31, the findings are in docs/PHONE.md, section 9", "SYNC3-3": "SyncTest and BackupTest start with devices that join later", "SYNC3-4": "SyncTest, ChaosTest, FilesTrackTest, DeletionWatchTest and BackupTest, all with three devices", "SYNC3-5": "The order for the user: HUMAN_TODO.md",
+    "SYNC3-7": "`scripts/try_phone.py` on the emulator: the recording arrives while the app is in the background, with a notification", "LAY-1": "PhoneTest: the layout only gets the room, never the device", "LAY-2": "PhoneTest compares the tablet, and all older pictures and tests still pass",
+    "PEN-1": "The button is read from the touch event, without Bluetooth: PenLayer.android.kt. The real phone: HUMAN_TODO.md", "PEN-2": "Settings are kept per device: PrefsTest", "SHARE-1": "The same buttons as before: LectureToolsTest, StudyImportTest", "SHARE-3": "Unchanged: `handOver` in AndroidPlatform.kt",
     "TEST-5": "The files are in testdata/study/test-subject: HUMAN_TODO.md",
 }
 out = ["# Which tests cover which requirement", "", "Made by `python scripts/gen-coverage.py`. Do not edit by hand.", ""]; bad = []
@@ -42,6 +49,6 @@ def table(all):
         if not cells: bad.append(i); cells = ["**nothing**"]
         short = text if len(text) < 90 else text[:87].rsplit(" ", 1)[0] + " …"
         out.append(f"| {i} {short} | {'<br>'.join(c.replace('|', '/') for c in cells)} |".replace("  ", " "))
-table(spec); out += ["", "# Study (docs/STUDY.md)"]; table(study); spec += study
+table(spec); out += ["", "# Study (docs/STUDY.md)"]; table(study); out += ["", "# Phone (docs/PHONE.md)"]; table(phone); spec += study + phone
 open("docs/test-coverage.md", "w", encoding="utf8", newline="\n").write("\n".join(out) + "\n")
 print(f"{len(spec)} requirements, {sum(1 for i, _ in spec if i in tests)} with automated tests, {len(bad)} without anything: {' '.join(bad)}"); sys.exit(1 if bad else 0)

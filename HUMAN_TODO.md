@@ -2,6 +2,30 @@
 
 Claude Code keeps this list up to date, adds exact steps when an item becomes relevant, and never waits for it if other work is possible.
 
+## The phone: the exact order (PHONE.md, START-6)
+
+**Nothing goes onto the phone before step 5.** Claude Code says when version 3.1.0 is published.
+
+1. - [ ] **Laptop:** update to 3.1.0. **Tablet:** turn off Samsung's Auto Blocker, update to 3.1.0, turn it on again.
+2. - [ ] Open both, press "Sync all" on both, and wait for "Up to date".
+3. - [ ] Laptop: Settings, "Restore a backup". There must be a backup of today. Close the window again.
+4. - [ ] Laptop: Settings, "Export everything", and keep the zip.
+5. - [ ] **Phone:** turn off the Auto Blocker (Settings, Security and privacy), install the app from the Releases page on GitHub, and turn it on again.
+6. - [ ] Phone, with Wi-Fi: open the app, "Connect OneDrive", paste the Microsoft client ID, "Save", sign in.
+7. - [ ] Wait until your notes are there. PDFs and pictures come after that, recordings last. You can use the app meanwhile.
+8. - [ ] Phone: Settings, "Keys and IDs", paste the Haiku key.
+
+**Then try on the phone**
+
+- [ ] **The pen:** draw a few lines in a note, and hold the button of the pen to erase. If the button does nothing, tell Claude Code.
+- [ ] A quiz with one hand. Go on with it on the tablet and the laptop after a sync.
+- [ ] Share a recording from the recorder app into a lecture. Does it reach the laptop, also when you leave the app?
+- [ ] Share an AI note and the two question files from the Claude app into a lecture.
+- [ ] Without Wi-Fi: import a recording. It must ask first.
+- [ ] Turn the phone sideways in a note, a PDF and a quiz, and set a larger font in Android once. Is anything cut off?
+- [ ] Delete an unimportant test note on the laptop while the phone is in flight mode and you write in that note. Does the window with "Keep deleted" and "Restore" come?
+- [ ] After a day or two: go back to a backup in "Restore a backup", look at all devices, and press "Undo".
+
 ## Study: what to try and decide
 
 Study is part of `main` since 2026-12-31. This list says what only the user can check.

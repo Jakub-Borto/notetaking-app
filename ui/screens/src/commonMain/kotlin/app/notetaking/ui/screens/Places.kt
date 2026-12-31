@@ -68,7 +68,7 @@ fun StatusView(m: AppModel, compact: Boolean = false, /** Pressing it says the r
     val line = StatusLine.of(saving, sync, ::clock)
     Pressable({ if (sync is SyncState.WaitingForWifi) wifiDialog(m) else statusDialog(m) }, Modifier.testTag("status").heightIn(min = MinTouch).widthIn(min = if (iconOnly) MinTouch else 0.dp).semantics { if (iconOnly) contentDescription = line.short }.widthIn(max = if (compact) 150.dp else 330.dp), hover = Colors.Hover) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(if (compact) 7.dp else 10.dp), Alignment.CenterVertically) {
-            Icon(when (line.kind) { StatusLine.Kind.Done -> Icons.CircleCheck; StatusLine.Kind.Busy -> Icons.RefreshCw; StatusLine.Kind.Problem -> Icons.TriangleAlert }, if (compact) 19.dp else 20.dp, when (line.kind) { StatusLine.Kind.Done -> Colors.Ok; StatusLine.Kind.Busy -> Colors.Quiet; StatusLine.Kind.Problem -> Colors.Bad })
+            Icon(when (line.kind) { StatusLine.Kind.Done -> Icons.CircleCheck; StatusLine.Kind.Busy -> Icons.RefreshCw; StatusLine.Kind.Problem -> Icons.TriangleAlert; StatusLine.Kind.Waiting -> Icons.Wifi }, if (compact) 19.dp else 20.dp, when (line.kind) { StatusLine.Kind.Done -> Colors.Ok; StatusLine.Kind.Busy -> Colors.Quiet; StatusLine.Kind.Problem -> Colors.Bad; StatusLine.Kind.Waiting -> Colors.Highlight })
             if (!iconOnly) Column(if (line.fraction != null) Modifier.width(IntrinsicSize.Max) else Modifier, Arrangement.spacedBy(4.dp)) {
                 Label(if (compact) line.short else line.text, size = if (compact) 14.sp else 16.sp, color = Colors.Quiet, maxLines = if (compact && line.fraction != null) 1 else 2)
                 line.fraction?.let { ProgressBar(it, Modifier.fillMaxWidth().height(4.dp)) }

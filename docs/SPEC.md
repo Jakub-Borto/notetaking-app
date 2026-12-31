@@ -2,7 +2,7 @@
 
 Working name: **Notetaking App**. Keep the visible name in one constant, because it may change. The Android application ID is `app.notetaking.personal` and cannot change after the first real install, so confirm it with the user through `HUMAN_TODO.md` before that.
 
-One user, two devices: a **Samsung Galaxy Tab S10+** with S Pen (Android) and a **Windows laptop**. Both run the same app with the same menus. English interface. No accounts, sharing, search, ads or analytics.
+One user, three devices: a **Samsung Galaxy Tab S10+** with S Pen (Android), a **Windows laptop** and, since 2027, a **Samsung Galaxy S25 Ultra** (Android). All run the same app with the same menus. What is special about the phone is in [PHONE.md](PHONE.md). English interface. No accounts, sharing, search, ads or analytics.
 
 The clickable prototype in `prototype/index.html` shows every screen. Its drawing, files, syncing and recording are simulated; in the app they are real.
 
@@ -192,7 +192,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 Short states must not flicker while writing. Pressing the line shows details, such as which notes are waiting and when each device last synced.
 
 - **SAVE-4** Version history per note: Save presses, before every sync that brought changes, and the start of each writing session. Any point can be previewed and restored. Restoring is itself undoable and deletes nothing.
-- **SAVE-5** Local backups every day and before every update and migration. Keep the last 7 daily ones and the last 3 from updates. Damage that is found while the app runs is repaired at the next start.
+- **SAVE-5** One local backup a day, of which the newest is kept, and one before every update and migration, of which the last 3 are kept. Damage that is found while the app runs is repaired with them at the next start, also without internet. The daily backups for going back are in OneDrive (BACK-1 to BACK-9 in [PHONE.md](PHONE.md)).
 - **SAVE-6** "Export everything" in Settings: the folder structure with PDFs, text files, original images, slides and recordings, plus the ink as documented JSON.
 - **BIN-1** Deleting a page, note, lecture or folder moves it to the bin **on all devices**.
 - **BIN-2** Restoring puts it back in its original place on both devices. A page returns to its position in its note. If the original place is gone, it is restored too.
