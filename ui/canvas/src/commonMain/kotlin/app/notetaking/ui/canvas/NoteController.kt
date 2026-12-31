@@ -207,7 +207,8 @@ class NoteController(
     var coarseness = 0f
     private var calming: Job? = null
     private fun moving(fast: Boolean) {
-        if (coarseness == 0f || !fast && tiles.coarse == 0f) return
+        // Slow movement does not keep it going. A flick runs out over seconds, and by then the writing has to be sharp.
+        if (coarseness == 0f || !fast) return
         tiles.coarse = coarseness
         calming?.cancel(); calming = scope.launch { delay(90); tiles.coarse = 0f }
     }

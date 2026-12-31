@@ -46,7 +46,7 @@ fun SettingsScreen(m: AppModel) = Column {
         val peers by m.s.quick.peers.collectAsState(); val quick by m.s.quick.state.collectAsState()
         SettingRow("Paired devices", if (peers.isEmpty()) "None. Quick sync needs a paired device" else "${peers.joinToString { it.name }}. Quick sync: ${quickText(quick).replaceFirstChar { it.lowercase() }}") { AppButton(if (peers.isEmpty()) "Pair new" else "Manage", { if (peers.isEmpty()) pairDialog(m) else pairedDevicesDialog(m) }) }
         SettingRow("Pens and S Pen button", "${plural(settings.pens.size, "saved pen")}. Holding the button erases") { AppButton("Edit", { pensDialog(m) }) }
-        SettingRow("Drawing detail", "How much is simplified when you zoom out or scroll fast") {
+        SettingRow("Drawing detail", "How much is simplified while you zoom or scroll fast. Only for this device") {
             Segments(Detail.entries.map { it to it.name }, settings.detail, { d -> m.scope.launchUpdate(m) { it.copy(detail = d) } }, Modifier.width(320.dp))
         }
         SettingRow("Daily study goal", "Counts only while you are in a quiz or flashcards. The same on both devices") { GoalStepper(m) }
@@ -70,7 +70,7 @@ fun SettingsScreen(m: AppModel) = Column {
 fun kotlinx.coroutines.CoroutineScope.launchUpdate(m: AppModel, change: (app.notetaking.application.DeviceSettings) -> app.notetaking.application.DeviceSettings): kotlinx.coroutines.Job = m.run("The setting could not be saved.", "changing a setting") { m.s.prefs.update({ applySettings(m) }, change) }
 
 /** Settings that open notes use at once. */
-fun applySettings(m: AppModel, tabs: Collection<NoteTab> = m.tabs.values) { val s = m.s.prefs.settings.value; for (t in tabs) t.controller.run { sensitivity = s.pressure; eraserSize = s.eraserSize; snapping = s.snap; coarseness = when (s.detail) { Detail.Sharpest -> 0f; Detail.Balanced -> .6f; Detail.Fastest -> 1.4f }; pen = s.pens.getOrElse(s.activePen) { s.pens[0] } } }
+fun applySettings(m: AppModel, tabs: Collection<NoteTab> = m.tabs.values) { val s = m.s.prefs.settings.value; for (t in tabs) t.controller.run { sensitivity = s.pressure; eraserSize = s.eraserSize; snapping = s.snap; coarseness = when (s.detail) { Detail.Sharpest -> 0f; Detail.Balanced -> .3f; Detail.Fastest -> .7f }; pen = s.pens.getOrElse(s.activePen) { s.pens[0] } } }
 
 val PEN_COLORS = listOf(0xFF1B2233, 0xFF2456D6, 0xFFD0342C, 0xFF1E8E4E, 0xFFE07B00, 0xFF8A3FD1, 0xFFD6338A, 0xFF0F8B9D, 0xFF7A5230, 0xFF6B7384).map { it.toInt() }
 
