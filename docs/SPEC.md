@@ -122,12 +122,12 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **INK-7** The laptop draws with the mouse at an even thickness. It can stay simple, but tablet ink must look the same on both devices and in PDFs.
 - **INK-8** Undo and redo are always visible in the toolbar, faded when there is nothing to do. They cover everything on the pages: ink, erasing, shapes, moving, pasting, text, images, adding, deleting, reordering and resizing pages.
 - **INK-9** Each note has its own undo history. It covers only what was done on this device, survives switching tabs, and lasts until the app is closed.
-- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. As long as the pen stays down, the shape follows it: the end of a line goes where the pen goes, and other shapes grow or shrink at the corner next to the pen. It never snaps. One undo brings back the original stroke.
+- **INK-10** Quick shapes: draw a line, triangle, rectangle, square, circle or ellipse, then hold the pen still for about half a second. It becomes a clean shape. As long as the pen stays down, the shape follows it: the end of a line goes where the pen goes, and other shapes grow or shrink at the corner next to the pen. It snaps to nothing, except that a line gets a straight angle (OBJ-7). One undo brings back the original stroke.
 - **INK-11** Laser pointer: a tool that draws a bright red line for explaining something. It stays for one and a half seconds after the pen lifts and then fades slowly, within two seconds. When the pen touches the page again before everything is gone, all of it lights up again. It is only on this screen: never saved, synced, exported or part of undo.
 
 ## 7. Lasso, shapes and snapping
 
-- **OBJ-1** Nothing on a page moves unless it was selected with the lasso first.
+- **OBJ-1** Nothing on a page moves unless it was selected with the lasso first. The only exception is a text box that is open for typing (TXT-5).
 - **OBJ-2** The lasso selects any mix of ink, shapes, images and text boxes. A selection can be moved, resized, rotated, copied, cut, pasted (also to another page or note) and deleted.
 - **OBJ-3** Copying a selection also puts a picture of it on the system clipboard, for other apps.
 - **OBJ-4** The shapes panel has: basic shapes and many kinds of triangles; polygons, stars and arrows; axes and 3D solids; "My shapes". Pick one and drag to place it. A placed shape can be reshaped by its corners after selecting it.
@@ -135,7 +135,8 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **OBJ-6** Shape sets are data, so new sets can be added without changing other code.
 - **OBJ-7** Snapping, on by default, has one toolbar button:
   - It is for what is already there: moving, resizing, turning and reshaping a selection, and the size of a page (PAGE-13).
-  - Drawing never snaps: neither lines and shapes from the panel, nor quick shapes, nor handwriting.
+  - Drawing never snaps to other things: neither lines and shapes from the panel, nor quick shapes, nor handwriting.
+  - A straight line snaps to multiples of 45 degrees while it is drawn, when it is within 4 degrees: lines and arrows from the panel, and a line from holding the pen still (INK-10). With snapping off it goes exactly where the pen goes. *(Asked for by the user 2026-12-31. Before, drawing never snapped at all.)*
   - Turning snaps to every 45 degrees, and so does the end of a line that is reshaped.
   - Moved, resized and reshaped objects snap to the edges and centers of images, text boxes, shapes, slides and the page, also when those are scrolled out of view. Of the page before and the page after, the left edge, middle and right edge count. A thin guide shows what they align with.
   - It only pulls within a small distance, so any other angle or position is still possible.
@@ -145,9 +146,10 @@ All positions are stored in content coordinates that never move, in hundredths o
 ## 8. Text and images
 
 - **TXT-1** Typed text lives in boxes that can be placed anywhere. There is no flowing document text. The box is only visible while typing in it; afterwards only the text is seen, and the paper behind it shows through, also in PDFs. Bold, italic, size, color and lists (TXT-4) are enough.
-- **TXT-2** Pressing a text box with the text tool edits it. Moving it needs the lasso.
+- **TXT-2** Pressing a text box with the text tool edits it. While it is open, it can be moved and resized (TXT-5).
 - **TXT-3** Autosave while typing: at the latest half a second after the last key, and always when leaving the box or the app. Someone who types without a pause is saved every 1.5 seconds.
 - **TXT-4** Lists and indentation as in Word: bullet points, numbers, letters and arrows. Enter begins the next item, Enter in an empty item goes back a level or ends the list, and Backspace after the marker removes it. Tab goes one level deeper with another marker (• ◦ › and 1. a. i.), Shift+Tab goes back. Without a list, Tab at the start of a line indents it, and elsewhere it leaves a gap. "- " and "* " begin a list, and numbers always count through. Further lines of an item begin below its first word. The tablet has buttons for all of it. Ctrl+B and Ctrl+I make text bold and italic.
+- **TXT-5** An open text box has a frame. Its dots change the size: the sides make it wider or narrower, top and bottom taller or shorter, and the corners both, when there is room for them. The letters keep their size, and the lines break anew. A box is never shorter than its text, and it grows while typing. Dragging the frame or the round handle below it moves the box, and at least a part of it stays on the page. Both snap (OBJ-7), work with finger, pen and mouse, and each is one step for undo. Dragging inside the box still selects text. The dots are zoomed with the page. *(Asked for by the user 2026-12-31.)*
 - **IMG-1** Insert images from a file, the gallery, the camera (tablet), drag and drop (laptop) and the clipboard. Ctrl+V places the image at the pointer or in the middle of the view.
 - **IMG-2** The image appears within half a second. The original is stored once and never changed.
 

@@ -54,5 +54,11 @@ object Snap {
         return x0 + length * cos(nearest) to y0 + length * sin(nearest)
     }
 
+    /** The end of a line that is being drawn: level, upright or diagonal when it is only a few degrees off, however long it is. It stays next to the pen, and nothing else pulls. */
+    fun drawn(x0: Double, y0: Double, x: Double, y: Double): Pair<Double, Double> {
+        val a = atan2(y - y0, x - x0); val to = angle(a); if (to == a) return x to y
+        val length = hypot(x - x0, y - y0) * cos(a - to); return x0 + length * cos(to) to y0 + length * sin(to)
+    }
+
     fun angle(radians: Double): Double { val step = PI / 4; val nearest = round(radians / step) * step; return if (abs(radians - nearest) < 0.07) nearest else radians }
 }

@@ -30,6 +30,8 @@ class SelectionTool(private val c: NoteController) {
     /** A shape while one of its corners is dragged. */
     var reshaped by mutableStateOf<ObjectState?>(null); private set
     var guides by mutableStateOf<List<Guide>>(emptyList())
+    /** The page of the [guides] while something is moved without being selected, such as an open text box. */
+    var guidePage: Id? = null
 
     private enum class Mode { None, Lasso, Move, Scale, Turn, Corner }
     private var mode = Mode.None; private var sides = ""; private var corner = 0
