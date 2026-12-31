@@ -127,7 +127,8 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         }
         run("Changes from the other device could not be shown.", "merging into an open note") {
             store.commits.collect { c ->
-                if (c.changes.study || c.changes.nodes.isNotEmpty()) studyChanged.trySend(Unit)
+                // Not for changes in notes: with many answers this is a lot of work, and nobody should feel it while writing.
+                if (c.changes.study || c.changes.nodes.any { id -> library.all[id]?.type.let { it == null || it == NodeType.Folder || it == NodeType.Lecture } }) studyChanged.trySend(Unit)
                 for (p in c.changes.ops.mapNotNullTo(HashSet()) { it.page.ifEmpty { null } }) previews.changed(p)
                 for (t in tabs.values) t.note.merged(c); if (ready && (c.changes.pages.isNotEmpty() || c.changes.study)) refreshBin() }
         }
@@ -135,7 +136,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
 
     private suspend fun refreshBin() { binItems = s.bin.items() }
     /** Calculated in the background, because it can be thousands of answers (DATA-9). */
-    suspend fun refreshStudy() { book = withContext(Dispatchers.Default) { s.study.book() } }
+    suspend fun refreshStudy() { val t = kotlin.time.TimeSource.Monotonic.markNow(); book = withContext(Dispatchers.Default) { s.study.book() }; /* For measuring on a device (DATA-9). */ if (s.isTest) println("Study calculated in ${t.elapsedNow().inWholeMilliseconds} ms") }
     suspend fun nextDay() { s.study.daysAhead++; store.setSetting("test-days", "${s.study.daysAhead}"); refreshStudy() }
     private val studyChanged = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
@@ -156,7 +157,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     }
 
     /** The user has come back to the app: look for changes to what is on the screen (SYNC-3). */
-    fun cameBack() { session?.back(); s.grading.wake(); if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Tab)?.id) }
+    fun cameBack() { session?.back(); s.grading.wake(); /* Another day may have begun. */ if (book?.let { it.today != s.study.day() } == true) studyChanged.trySend(Unit); if (ready) s.sync.entered((nav.place as? Place.Inside)?.id ?: (nav.place as? Place.Tab)?.id) }
 
     /** The app is in the background, or another window is used: study time does not go on (GOAL-3). */
     fun wentAway() { session?.away() }

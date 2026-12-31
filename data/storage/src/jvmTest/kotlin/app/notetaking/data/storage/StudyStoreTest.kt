@@ -163,6 +163,8 @@ class StudyStoreTest {
         val subjects = List(3) { s -> d.organizer.folder("S$s", null, "blue").also { d.study.mark(it, true) } }; val lectures = List(100) { d.lecture("Lecture $it", subjects[it % 3]) }; d.study.add(lectures); val r = Random(1); val start = d.t.now; val ids = ArrayList<Pair<Id, Id>>()
         for (l in lectures) d.store.commit(listOf(nodeDraft(l, QueueStart(start))) + List(30) { k -> val id = newId(); ids += l to id; Draft(l, "", id, ItemCreate("b$l", 1 + k % 7, "topic $k", ItemContent("What is this question about? ".repeat(10), "Because. ".repeat(20)), start, k)) })
         for (part in ids.chunked(500)) d.store.commit(part.flatMap { (l, i) -> List(10) { k -> Draft(l, "", i, AnswerAdd(newId(), start + k * StudyDay.MS * 2 + r.nextLong(1000), 60, r.nextInt(1, 5))) } })
+        // For scripts/try_big_study.py.
+        System.getenv("BIG_DB")?.let { d.store.copyTo(it) }
         d.t.now = start + 21 * StudyDay.MS; var best = Long.MAX_VALUE; repeat(5) { val t = System.nanoTime(); val b = d.study.book(); for (s in subjects) { b.today(s); b.ofSubject(s); b.ofSubject(s, b.monday); b.states(s); b.offer(s, 80); for (l in b.queue(s)) { b.ofLecture(l.id); b.today(listOf(l)) } }; best = minOf(best, System.nanoTime() - t) }
         println("Study with 30,000 answers: ${best / 1_000_000} ms"); assertTrue(best < 500_000_000, "${best / 1_000_000} ms")
     }

@@ -101,11 +101,11 @@ fun Pressable(
 enum class ButtonKind { Normal, Primary, Destructive }
 
 @Composable
-fun AppButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, kind: ButtonKind = ButtonKind.Normal, enabled: Boolean = true) {
+fun AppButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, kind: ButtonKind = ButtonKind.Normal, enabled: Boolean = true, /** The key that does the same, shown under the mouse on the laptop. */ shortcut: String? = null) {
     val primary = kind == ButtonKind.Primary
     val color = when (kind) { ButtonKind.Primary -> Colors.OnHighlight; ButtonKind.Destructive -> Colors.Bad; ButtonKind.Normal -> Colors.Text }
     Pressable(
-        onClick, modifier.heightIn(min = MinTouch).alpha(if (enabled) 1f else .45f), enabled = enabled,
+        onClick, modifier.heightIn(min = MinTouch).alpha(if (enabled) 1f else .45f).then(if (shortcut != null && LocalShowShortcuts.current) Modifier.hoverLabel(text, shortcut) else Modifier), enabled = enabled,
         background = if (primary) Colors.Highlight else Colors.Card, hover = if (primary) Colors.HighlightHover else Color(0xFF2B303C),
         border = if (primary) null else BorderStroke(1.dp, Colors.Line),
     ) {

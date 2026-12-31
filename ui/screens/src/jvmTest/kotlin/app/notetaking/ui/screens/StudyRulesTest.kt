@@ -23,6 +23,11 @@ class StudyRulesTest {
         runBlocking { services.organizer.restore(l.id) }; until("back") { library.queue(f.id).map { it.id } == listOf(l.id, second.id) && model.book!!.ofLecture(l.id).known.percent == 50 }; sees("Lecture 1: Addition")
     }
 
+    @Test fun `PERF-2 writing in a note does not calculate Study again, and a new day does`() = appTest {
+        samples(); easyLecture(); test.runOnIdle { model.go(Place.Note(named("Eigenvalues").id)) }; settled(); val before = model.book; draw(0, 1000 to 1000, 3000 to 1500); settled(); Thread.sleep(300); test.waitForIdle(); assertSame(before, model.book)
+        test.runOnIdle { model.cameBack() }; Thread.sleep(100); test.waitForIdle(); assertSame(before, model.book); ahead = StudyDay.MS; test.runOnIdle { model.cameBack() }; until("the next day") { model.book!!.today == before!!.today + 1 }
+    }
+
     @Test fun `FILE-5 IMP-3 the same file twice gives new items and mixes nothing up`() = appTest {
         val l = easyLecture(); val before = runBlocking { store.items(l.id) }; runBlocking { services.study.answer(before[0], Outcome.Right) }; val path = File(System.getProperty("repo.root"), "testdata/study/test-subject").listFiles()!!.first { it.name.startsWith("Lecture 1") && it.name.endsWith("- Questions.zip") }.path; add(l, path)
         val all = runBlocking { store.items(l.id) }; assertEquals(32, all.size); assertEquals(32, all.map { it.id }.toSet().size); assertEquals(1, runBlocking { all.sumOf { store.answers(it.id).size } }); until("shown") { model.book!!.items(l.id).size == 32 }

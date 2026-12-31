@@ -94,9 +94,9 @@ private fun ColumnScope.Question(m: AppModel, s: SessionModel, a: Ask, field: Fo
 @Composable
 private fun MainButton(m: AppModel, s: SessionModel, a: Ask) {
     val last = s.done + 1 >= s.total && a.isChecked && (a.outcome!!.isDone || !s.comesAgain)
-    if (a.isChecked) AppButton(if (last) "Finish" else "Next", s::next, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary, enabled = !a.busy)
+    if (a.isChecked) AppButton(if (last) "Finish" else "Next", s::next, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary, enabled = !a.busy, shortcut = "Enter")
     else if (a.isTurned || a.reading != null) OpenButton(s, a)
-    else AppButton("Check answer", s::check, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary, enabled = a.isAnswered && !a.busy)
+    else AppButton("Check answer", s::check, Modifier.widthIn(min = 150.dp), kind = ButtonKind.Primary, enabled = a.isAnswered && !a.busy, shortcut = if (a.type == ItemType.OPEN) "Ctrl+Enter" else "Enter")
 }
 
 /** "One answer, Lecture 8, Indexing", and what can be done with the question after it was answered. */
@@ -183,7 +183,7 @@ private fun Result(m: AppModel, s: SessionModel, a: Ask) = CardBox(Modifier.fill
 @Composable
 fun SourceButtons(m: AppModel, s: SessionModel, i: ItemState) {
     val x = i.made!!.value; if (x.onlyInNotes || x.sources.isEmpty()) return Quiet(if (x.onlyInNotes) "Only in your handwritten notes" else "No source found")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { x.sources.forEachIndexed { n, p -> AppButton(sourceName(m, p).let { if (it.startsWith("Slide")) "Show slide ${p.page + 1}" else it }, { s.slides = SlidesOver(i.lecture, x.sources, n) }, icon = if (isAi(m, p)) Icons.Sparkles else Icons.Presentation) } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { x.sources.forEachIndexed { n, p -> AppButton(sourceName(m, p).let { if (it.startsWith("Slide")) "Show slide ${p.page + 1}" else it }, { s.slides = SlidesOver(i.lecture, x.sources, n) }, icon = if (isAi(m, p)) Icons.Sparkles else Icons.Presentation, shortcut = if (n == 0) "S" else null) } }
 }
 fun isAi(m: AppModel, p: Source) = m.library.all[p.file]?.type == NodeType.AiNote
 fun sourceName(m: AppModel, p: Source) = if (isAi(m, p)) "AI note, page ${p.page + 1}" else "Slide ${p.page + 1}"
@@ -203,7 +203,7 @@ private fun ColumnScope.CardFace(m: AppModel, s: SessionModel, a: Ask) {
         }
     }
     Box(Modifier.fillMaxWidth(), Alignment.Center) { Column(Modifier.widthIn(max = WIDE).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        if (!a.isTurned) AppButton("Show answer", s::turn, Modifier.fillMaxWidth(), kind = ButtonKind.Primary)
+        if (!a.isTurned) AppButton("Show answer", s::turn, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, shortcut = "Space")
         else {
             SourceButtons(m, s, a.item)
             @Composable fun rate(n: Int, name: String, o: Outcome, modifier: Modifier) {

@@ -11,6 +11,7 @@ Claude Code worked on steps 3 to 6 alone during the night of 2026-12-31. This li
 - [ ] Do the first real screens look right (STUDY.md, section 12)?
 - [ ] Does the tablet show "Up to date"? Then no old text notes exist there, and their code can go (MATH-6).
 - [ ] Publish the tablet fix for a damaged database as its own version, or together with Study?
+- [ ] The long random tests found a rare mistake in the sync, which the published app has too: when an old copy of the app folder is put back **and** OneDrive has lost or damaged what was sent before, both devices could say "Up to date" and still differ. It is fixed on `study` in its own commit ("Sync: an old copy of the notes is noticed"). Should it go into the normal app too, together with the tablet fix?
 - [ ] On the upright tablet the name of a lecture disappears from the top bar when there is little room. Fix it in the normal app?
 
 **Try**
