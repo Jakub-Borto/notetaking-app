@@ -38,7 +38,8 @@ object Finder {
             val p = DatagramPacket(b, b.size); try { s.receive(p) } catch (e: SocketException) { if (s.isClosed) return; throw e }
             val d = b.copyOf(p.length); if (d.size != 52 || !d.copyOf(4).contentEquals(ASK)) continue
             val nonce = d.copyOfRange(4, 20); val peer = peers().firstOrNull { same(d.copyOfRange(20, 52), tag(it.key, "find".encodeToByteArray(), nonce)) } ?: continue
-            val at = ByteBuffer.allocate(4).putInt(port).array(); val out = HERE + at + tag(peer.key, "here".encodeToByteArray(), nonce, at); s.send(DatagramPacket(out, out.size, p.socketAddress))
+            val at = ByteBuffer.allocate(4).putInt(port).array(); val out = HERE + at + tag(peer.key, "here".encodeToByteArray(), nonce, at)
+            try { s.send(DatagramPacket(out, out.size, p.socketAddress)) } catch (e: IOException) { /* Quick sync just stopped, or the Wi-Fi is changing. The laptop asks again by itself. */ if (s.isClosed) return }
         }
     }
 
