@@ -23,7 +23,8 @@ data class DeviceSettings(
     val pressure: Float = 0.25f,
     val eraserSize: Int = 500,
     val snap: Boolean = true,
-    val detail: Detail = Detail.Balanced,
+    /** Stored under a new name since "Sharpest" is the standard, so that a device with the old standard gets it too (SET-4). */
+    @kotlinx.serialization.SerialName("drawingDetail") val detail: Detail = Detail.Sharpest,
     val quickSync: Boolean = false,
     val expanded: Set<Id> = emptySet(),
     val tipsSeen: Set<String> = emptySet(),

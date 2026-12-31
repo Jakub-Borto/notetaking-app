@@ -265,7 +265,7 @@ This matters a lot to the user, who will copy errors to Claude Code to fix them.
 - **SET-1** OneDrive (connect, status, sign out), Keys and IDs, Paired devices, Pens and S Pen button (with pressure sensitivity and test area), Drawing detail, Storage, Export everything, Recent errors, Updates, Licenses.
 - **SET-2** **Keys and IDs:** a field for the Microsoft application (client) ID, with "Test connection". Values are encrypted on the device using Windows DPAPI or Android Keystore, together with the OneDrive sign-in and the pairing key. After saving, only the last 4 characters are shown. They never appear in the code, builds, logs or error reports.
 - **SET-3** Storage shows how much notes, slides and recordings use.
-- **SET-4** Drawing detail: Sharpest, Balanced (default), Fastest.
+- **SET-4** Drawing detail: Sharpest (default), Balanced, Fastest. Each device has its own. *(The default was Balanced until the user asked for more detail on 2026-12-31.)*
 - **SET-5** If notes have not synced for 3 days, a message says so and warns that uninstalling the tablet app deletes unsynced notes.
 - **HELP-1** One searchable help page, and a short tip the first time a feature is used. Tips can be dismissed and never cover the page while writing.
 - **HELP-2** First start: connect OneDrive (paste the ID, sign in) or skip it and use the app offline.
@@ -300,7 +300,7 @@ Measured on release builds. Starting targets:
 - **PERF-2** Only the current page, the one above and the one below are kept in RAM at full quality. They are drawn once, reused, and updated only where something changed.
 - **PERF-3** Pages are drawn in tiles. Large pages keep only the visible tiles and a ring around them. Only strokes near the view are looked up, through a spatial index.
 - **PERF-4** Every page has a small preview stored on the device. A page or tile that is not ready shows its preview, blurred. The user can write on it at once.
-- **PERF-5** Level of detail: when zoomed out or scrolling fast, strokes and images are simplified according to the setting. When movement stops, everything is sharp. Stored ink, exports and the stroke being written are never simplified.
+- **PERF-5** Level of detail: when zoomed out or scrolling fast, strokes and images are simplified according to the setting. When movement stops or gets slow, everything is sharp. Stored ink, exports and the stroke being written are never simplified.
 - **PERF-6** Leaving a note saves it, then removes it from RAM. If saving fails, it stays in RAM and the user is told.
 
 ## 16. Usability check

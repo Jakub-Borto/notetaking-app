@@ -99,6 +99,20 @@ class RequirementsTest {
         note("To do"); val stored = objects().map { it.content?.ink?.points }; test.runOnIdle { c.panBy(0f, -300f); assertTrue(c.tiles.coarse > 0) }; until("sharp again") { c.tiles.coarse == 0f }; settled(); assertEquals(stored, objects().map { it.content?.ink?.points })
     }
 
+    @Test fun `SET-4 a device with the old standard gets Sharpest once, keeps everything else, and its own choice from then on`() = appTest {
+        runBlocking { store.setSetting("settings", """{"detail":"Balanced","snap":false,"eraserSize":700,"activePen":2}"""); val p = app.notetaking.application.Prefs(store); p.load(); p.settings.value.let { assertEquals(app.notetaking.application.Detail.Sharpest, it.detail); assertFalse(it.snap); assertEquals(700, it.eraserSize); assertEquals(2, it.activePen) }
+            p.update { it.copy(detail = app.notetaking.application.Detail.Balanced) }; val again = app.notetaking.application.Prefs(store); again.load(); assertEquals(app.notetaking.application.Detail.Balanced, again.settings.value.detail); assertEquals(700, again.settings.value.eraserSize) }
+    }
+
+    /** A flick runs out over seconds, by less than a pixel at the end. The writing stayed simplified until then, although nothing seemed to move. */
+    @Test fun `PERF-5 SET-4 after a flick the writing is sharp as soon as it is slow, not only when it stands`() = appTest(tablet = true) {
+        val id = runBlocking { services.organizer.note("Long page", null, PageType.Endless) }; test.runOnIdle { model.go(app.notetaking.application.Place.Note(id)) }; until("page") { tab.note.pages.value.isNotEmpty() && tab.controller.view.scale > 0 }; val c = tab.controller; val p = tab.note.pages.value[0]
+        test.runOnIdle { tab.note.edit(listOf(app.notetaking.domain.model.pageDraft(p, Change.PageRect(app.notetaking.domain.geometry.IntRect(0, 0, 21000, 200000), tab.note.seen)))); c.coarseness = 1f }; settled(); test.mainClock.autoAdvance = false
+        test.runOnUiThread { c.zoomBy(.9f, 300f, 100f); c.fling(0f, -9000f) }; var fast = 0; var slowAndRough = 0; var steps = 0; var y = c.view.y
+        repeat(300) { test.mainClock.advanceTimeBy(16); val way = kotlin.math.abs(c.view.y - y); y = c.view.y; if (way > 40 * c.density) { fast++; steps = 0; assertTrue(c.tiles.coarse > 0, "Simplified while it is fast") } else if (way > 0 && ++steps > 8 && c.tiles.coarse > 0) slowAndRough++ }
+        test.mainClock.autoAdvance = true; assertTrue(fast > 3, "$fast"); assertEquals(0, slowAndRough, "It crept on and was still simplified")
+    }
+
     @Test fun `PERF-2 PERF-4 only pages near the view are kept, and a page that is not ready shows its preview`() = appTest {
         val id = runBlocking { val n = services.organizer.note("Long", null, PageType.A4); var last = store.pages(n)[0]; repeat(29) { i -> val p = newId(); store.commit(listOf(Draft(n, p, p, Change.PageCreate(Order.between(last.order, null, "a"), PageType.A4, app.notetaking.domain.edit.Edits.firstRect(PageType.A4))))); last = store.page(p)!! }; for ((i, p) in store.pages(n).withIndex()) store.commit(app.notetaking.testkit.handwriting(n, p.id, i)); n }
         test.runOnIdle { model.go(app.notetaking.application.Place.Note(id)) }; settled(); val c = tab.controller; val start = c.tiles.tileCount; repeat(12) { test.runOnIdle { c.panBy(0f, -2500f) }; settled() }; assertTrue(c.currentPage > 10, "${c.currentPage}"); assertTrue(c.tiles.tileCount <= start * 3 + 20, "$start tiles became ${c.tiles.tileCount}")
