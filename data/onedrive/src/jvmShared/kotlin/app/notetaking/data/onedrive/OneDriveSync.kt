@@ -13,8 +13,11 @@ import java.io.File
 import kotlin.math.min
 
 /**
- * Keeps this device and OneDrive the same. Only one round runs at a time, and it can stop at any point: everything is
- * derived from what the server lists and from what the database has, so the next round simply continues.
+ * Keeps this device and OneDrive the same. A round can stop at any point: everything is derived from what the server
+ * lists and from what the database has, so the next round simply continues.
+ *
+ * A round has two parts. First the changes, which are small and must be quick: only one round at a time does that. Then
+ * the files, which can take hours. Meanwhile the next rounds go on with new changes (SYNC3-6).
  *
  * ```
  * v1/devices/<device>.json   name, version, what it has received
@@ -46,10 +49,16 @@ class OneDriveSync(
     override var account: CloudAccount? = null
     private val json = Json { ignoreUnknownKeys = true }
     private val running = Mutex()
+    /** Who sends and gets files. Never taken by somebody who has [running]. */
+    private val moving = Mutex()
+    /** Rounds that are not over, and those among them that came while another one was at the files. */
+    private val open = java.util.concurrent.atomic.AtomicInteger(); private val waiting = java.util.concurrent.atomic.AtomicInteger()
+    /** The number of the last round, and of the last one that got all changes. */
+    private val rounds = java.util.concurrent.atomic.AtomicLong(); @Volatile private var goodRound = 0L
     private var firstChange = 0L; private var lastChange = 0L; private var failures = 0
     private var timer: Job? = null
     /** Files that OneDrive is known to have. */
-    private var there: MutableSet<String>? = null
+    @Volatile private var there: MutableSet<String>? = null
 
     // ---- when to sync (SYNC-2, SYNC-5)
 
@@ -99,10 +108,18 @@ class OneDriveSync(
 
     override suspend fun leaving() { if (firstChange > 0) round(null) }
 
-    private suspend fun round(place: Id?, byUser: Boolean = false): SyncResult = running.withLock {
-        val collected = Collected(place)
+    private suspend fun round(place: Id?, byUser: Boolean = false): SyncResult {
+        val collected = Collected(place); val number = rounds.incrementAndGet(); open.incrementAndGet()
         val now = try {
-            withContext(Dispatchers.Default) { exchange(collected) }
+            withContext(Dispatchers.Default) {
+                val (files, trouble) = running.withLock { exchange(collected).also { if (it.second == null) goodRound = number } }
+                // Said now, and not after a recording that takes an hour.
+                collected.tell(byUser)
+                // The next try does not wait for the files either.
+                if (trouble != null) background(limits.retryMs * (1L shl (++failures).coerceAtMost(8)))
+                moveFiles(files)
+                if (trouble != null && goodRound < number) throw trouble
+            }
             failures = 0; problem.value = null; lastSyncMs.value = nowMs(); store.setSetting("synced", "${nowMs()}"); SyncState.UpToDate(nowMs())
         } catch (e: CancellationException) { throw e } catch (e: RemoteProblem) {
             failures++; val why = reason(e); problem.value = SyncProblem(nowMs(), why, exact(e))
@@ -111,9 +128,12 @@ class OneDriveSync(
                 is RemoteProblem.Busy, is RemoteProblem.Full, is RemoteProblem.Damaged, is RemoteProblem.Missing -> SyncState.Failed(reason = why)
             }.also { if (e !is RemoteProblem.SignIn) background(maxOf((e as? RemoteProblem.Busy)?.waitMs ?: 0, limits.retryMs * (1L shl failures.coerceAtMost(8)))) }
         } catch (e: Exception) { failures++; onError(e, "syncing with OneDrive"); background(limits.retryMs * (1L shl failures.coerceIn(3, 9))); SyncState.Failed(reason = "An error stopped the sync.").also { problem.value = SyncProblem(nowMs(), it.reason, exact(e)) } }
-        state.value = now; firstLook.complete(Unit)
-        if (now is SyncState.UpToDate && lastChange > 0 && ownLeft() > 0) state.value = SyncState.Waiting(1)
-        collected.report(now, byUser)
+        finally { open.decrementAndGet() }
+        // Another round is still on its way with something newer. It says when everything is there.
+        if (open.get() == 0 || now !is SyncState.UpToDate) state.value = now
+        firstLook.complete(Unit)
+        if (now is SyncState.UpToDate && open.get() == 0 && lastChange > 0 && ownLeft() > 0) state.value = SyncState.Waiting(1)
+        collected.tell(byUser); return collected.result(now)
     }
 
     private fun reason(e: RemoteProblem) = when (e) {
@@ -148,7 +168,8 @@ class OneDriveSync(
         Cloud(infos.await().first, infos.await().second, snapshots.await().first, snapshots.await().second, ops.await(), files.await())
     }
 
-    private suspend fun exchange(c: Collected) {
+    /** The first part: the changes. Returns the files in OneDrive, and what keeps this from being complete. The files are moved anyway. */
+    private suspend fun exchange(c: Collected): Pair<List<RemoteFile>, RemoteProblem?> {
         firstChange = 0; damage = null
         val cloud = look()
         whoAmI(cloud); knowsItself = true; firstLook.complete(Unit)
@@ -164,14 +185,14 @@ class OneDriveSync(
         val complete = download(cloud, c)
         // Operations that were brought back or made meanwhile.
         upload()
-        transferFiles(cloud.files)
         report(store.device in cloud.names)
         tidy(infos.filter { !it.removed }, cloud)
-        damage?.let { throw RemoteProblem.Damaged(it) }
-        if (!complete) throw RemoteProblem.Busy(0)
+        damage?.let { return cloud.files to RemoteProblem.Damaged(it) }
+        if (!complete) return cloud.files to RemoteProblem.Busy(0)
         // Never "Up to date" while another device has reported changes that are neither here nor in OneDrive.
         fun behind() = infos.filter { d -> !d.removed && !(store.seen.devices[d.id] ?: Ranges.EMPTY).containsAll(seenOf(d.seen).devices[d.id] ?: Ranges.EMPTY) }
-        if (behind().isNotEmpty()) { val again = look(); fromSnapshot(again, c); download(again, c); behind().firstOrNull()?.let { throw RemoteProblem.Missing(it.name) } }
+        if (behind().isNotEmpty()) { val again = look(); fromSnapshot(again, c); download(again, c); behind().firstOrNull()?.let { return cloud.files to RemoteProblem.Missing(it.name) } }
+        return cloud.files to null
     }
 
     private var known = emptyList<DeviceInfo>()
@@ -329,44 +350,70 @@ class OneDriveSync(
 
     // ---- images, PDFs and recordings (SYNC-7: every file is sent once)
 
-    private suspend fun transferFiles(listed: List<RemoteFile>) {
-        val used = store.usedFiles(); if (used.isEmpty()) return
+    /** The second part. [listed]: what OneDrive had a moment ago. */
+    private suspend fun moveFiles(listed: List<RemoteFile>) {
+        var list: List<RemoteFile>? = listed; if (!moving.tryLock()) { waiting.incrementAndGet(); try { moving.lock() } finally { waiting.decrementAndGet() }; list = null }
+        while (true) {
+            // Between two files, a round with something new gets its turn. Then this one goes on.
+            val done = try { transferFiles(list ?: remote.list("v1/files")).also { if (it) running.withLock { removeUnusedFiles(known.filter { d -> !d.removed }) } } } finally { moving.unlock() }
+            if (done) return
+            moving.lock(); list = null
+        }
+    }
+    /** How far it is, also when several rounds share the work. */
+    private class Tally { var files = 0; var bytes = 0L; fun done(f: FileRef) { files++; bytes += f.size }; fun clear() { files = 0; bytes = 0 } }
+    private val sentFiles = Tally(); private val gotFiles = Tally()
+
+    /** False when it stopped to let another round in. */
+    private suspend fun transferFiles(listed: List<RemoteFile>): Boolean {
+        val used = store.usedFiles(); if (used.isEmpty()) return true
+        var broken: String? = null
         // One with another size than it should have does not count. Also not on this device, then it is fetched again.
         fun good(f: RemoteFile) = f.size == (used[f.name]?.size ?: f.size)
         val there = listed.filter(::good).mapTo(HashSet()) { it.name }.also { there = it }
         // An empty one can be an upload of the other device that is still running.
         for (f in listed) if (!good(f) && f.size > 0 && files.whole(used.getValue(f.name)) != null) remote.delete("v1/files/${f.name}")
-        val here = used.values.filter { it.hash !in there && files.whole(it) != null }; var bytes = 0L; var all = here.sumOf { it.size }
-        inOrder(here) { i, f ->
+        val here = used.values.filter { it.hash !in there && files.whole(it) != null }; var count = sentFiles.files + here.size; var all = sentFiles.bytes + here.sumOf { it.size }
+        val sentAll = inOrder(here) { f ->
             // A file that was damaged on this device is never sent.
             val path = files.whole(f)
-            if (path != null && files.check(f.hash)) { fun at(b: Long) { state.value = SyncState.Uploading(i, here.size, Moved.Files, bytes + b, all) }; at(0); remote.upload("v1/files/${f.hash}", path, ::at); there += f.hash }
-            bytes += f.size
+            if (path != null && files.check(f.hash)) { fun at(b: Long) { state.value = SyncState.Uploading(sentFiles.files, count, Moved.Files, sentFiles.bytes + b, all) }; at(0); remote.upload("v1/files/${f.hash}", path, ::at); there += f.hash }
+            sentFiles.done(f)
         }
+        if (!sentAll) return false
+        sentFiles.clear()
         if (state.value is SyncState.Uploading) state.value = SyncState.Uploaded(nowMs())
-        val missing = used.values.filter { files.whole(it) == null }; if (missing.isEmpty()) return
+        val missing = used.values.filter { files.whole(it) == null }; if (missing.isEmpty()) return true
         // The other device may have uploaded them since the last look.
         if (missing.any { it.hash !in there }) there += remote.list("v1/files").filter(::good).map { it.name }
-        val coming = missing.filter { it.hash in there }; bytes = 0; all = coming.sumOf { it.size }
-        inOrder(coming) { i, f ->
-            fun at(b: Long) { state.value = SyncState.Downloading(i, coming.size, Moved.Files, bytes + b, all) }; at(0)
+        val coming = missing.filter { it.hash in there }; count = gotFiles.files + coming.size; all = gotFiles.bytes + coming.sumOf { it.size }
+        val gotAll = inOrder(coming) { f ->
+            fun at(b: Long) { state.value = SyncState.Downloading(gotFiles.files, count, Moved.Files, gotFiles.bytes + b, all) }; at(0)
             val part = "$tmp/file-${f.hash}"
             // A second time from the beginning, because a part from an earlier try could be wrong.
             for (attempt in 1..2) {
                 if (!remote.download("v1/files/${f.hash}", part, ::at)) { there -= f.hash; break }
                 if (files.accept(part, f.hash)) { onFile(f.hash); break }
-                File(part).delete(); if (attempt == 2) { remote.delete("v1/files/${f.hash}"); there -= f.hash; damage = "v1/files/${f.hash}" }
+                File(part).delete(); if (attempt == 2) { remote.delete("v1/files/${f.hash}"); there -= f.hash; broken = "v1/files/${f.hash}" }
             }
-            bytes += f.size
+            gotFiles.done(f)
         }
+        if (!gotAll) return false
+        gotFiles.clear(); broken?.let { throw RemoteProblem.Damaged(it) }
+        return true
     }
-    /** What the user looks at goes first, also when that changes meanwhile (SYNC-2). Then the small ones. */
-    private suspend fun inOrder(list: List<FileRef>, each: suspend (Int, FileRef) -> Unit) {
-        val left = list.sortedBy { it.size }.toMutableList(); var place: Id? = null; var first = emptySet<String>(); var i = 0
+    /**
+     * What the user looks at goes first, also when that changes meanwhile (SYNC-2). Then the small ones, and recordings
+     * last (SYNC3-6). False when it stopped, because another round has something new.
+     */
+    private suspend fun inOrder(list: List<FileRef>, each: suspend (FileRef) -> Unit): Boolean {
+        val left = list.sortedWith(compareBy({ it.durationMs > 0 }, { it.size })).toMutableList(); var place: Id? = null; var first: Set<String>? = null
         while (left.isNotEmpty()) {
-            if (i == 0 || wanted != place) { place = wanted; first = wantedFiles() }
-            val f = left.firstOrNull { it.hash in first } ?: left.first(); left -= f; each(i++, f)
+            if (first == null || wanted != place) { place = wanted; first = wantedFiles() }
+            val f = left.firstOrNull { it.hash in first } ?: left.first(); left -= f; each(f)
+            if (left.isNotEmpty() && waiting.get() > 0) return false
         }
+        return true
     }
     private fun FileStore.whole(f: FileRef) = path(f.hash)?.takeIf { File(it).length() == f.size }
     private suspend fun wantedFiles(): Set<String> {
@@ -414,7 +461,6 @@ class OneDriveSync(
         for (f in inside) if (f !in waitedFor) remote.delete(f.path)
         // One older snapshot stays as a second copy, unless it still has something that was deleted for good.
         for ((i, s) in all.withIndex().drop(1)) { val old = seenOf(s.second.seen); if (has.containsAll(old) && (i > 1 || purges.any { it in has && it !in old })) { remote.delete("v1/snapshots/${s.first}"); s.second.parts.forEach { remote.delete("v1/snapshots/${it.name}") } } }
-        removeUnusedFiles(others)
     }
 
     /**
@@ -468,21 +514,29 @@ class OneDriveSync(
         suspend fun before(new: List<Op>) { val library = store.library.value; for (n in new.filter { it.isInNote() }.mapTo(HashSet()) { it.note }) if (library.all.containsKey(n) && marked.add(n)) store.addHistory(n, HistoryPoint.Reason.BeforeSync) }
         fun merged(c: app.notetaking.domain.merge.Changes) { ops += c.ops.filter { it.id.device != store.device }; back += c.revivals.map { it.name } }
 
-        suspend fun report(state: SyncState, byUser: Boolean): SyncResult {
-            val library = store.library.value; val device = known.firstOrNull { d -> ops.any { it.id.device == d.id } }?.name.orEmpty()
-            val scopeNotes = place?.let { p -> val n = library.all[p]; if (n == null) emptySet() else (listOf(n) + library.inside(n)).mapTo(HashSet()) { it.id } }
-            val here = if (scopeNotes == null) ops else ops.filter { it.note in scopeNotes || it.target in scopeNotes }
-            val texts = here.filter { it.change is Change.TextSet && it.note.isNotEmpty() }.groupBy({ it.page }, { it.target })
-            val conflicts = texts.flatMap { (page, ids) -> store.objects(page).filter { it.id in ids && it.isShown && it.text.sorted.size > 1 }.map { it.id } }
-            if (!byUser) ops.filter { it.isInNote() && library.all.containsKey(it.note) }.groupBy { it.note }.mapValues { (_, l) -> l.distinctBy { it.group }.size }.let { if (it.isNotEmpty()) notices.tryEmit(SyncNotice.Added(it, device)) }
+        private val from get() = known.firstOrNull { d -> ops.any { it.id.device == d.id } }?.name.orEmpty()
+        private var told = false
+
+        /** What the user should hear about, once. */
+        suspend fun tell(byUser: Boolean) {
+            if (told) return; told = true; val library = store.library.value
+            if (!byUser) ops.filter { it.isInNote() && library.all.containsKey(it.note) }.groupBy { it.note }.mapValues { (_, l) -> l.distinctBy { it.group }.size }.let { if (it.isNotEmpty()) notices.tryEmit(SyncNotice.Added(it, from)) }
             for (o in ops) if ((o.change as? Change.Bin)?.let { it.binned && !it.quiet } == true && o.note.isEmpty()) {
                 val n = library.all[o.target] ?: continue; val inside = (listOf(n) + library.inside(n)).map { it.id }.toSet()
                 val working = unsent.pairs().any { (a, b) -> store.ownOps(a, (b - a + 1).coerceAtMost(5000).toInt()).any { it.note in inside } }
                 if (working) notices.tryEmit(SyncNotice.DeletedWhileWorking(n.id, n.name))
             }
             for (n in back) notices.tryEmit(SyncNotice.CameBack(n))
+        }
+
+        suspend fun result(state: SyncState): SyncResult {
+            val library = store.library.value
+            val scopeNotes = place?.let { p -> val n = library.all[p]; if (n == null) emptySet() else (listOf(n) + library.inside(n)).mapTo(HashSet()) { it.id } }
+            val here = if (scopeNotes == null) ops else ops.filter { it.note in scopeNotes || it.target in scopeNotes }
+            val texts = here.filter { it.change is Change.TextSet && it.note.isNotEmpty() }.groupBy({ it.page }, { it.target })
+            val conflicts = texts.flatMap { (page, ids) -> store.objects(page).filter { it.id in ids && it.isShown && it.text.sorted.size > 1 }.map { it.id } }
             val sent = if (state is SyncState.UpToDate) unsent.pairs().flatMap { (a, b) -> store.ownOps(a, 5000).filter { it.id.seq <= b } }.distinctBy { it.group }.size else 0
-            return SyncResult(state, here.count { (it.change as? Change.NodeCreate)?.type == NodeType.Note }, here.count { it.change is Change.PageCreate }, here.distinctBy { it.group }.size, conflicts.distinct(), device, sent)
+            return SyncResult(state, here.count { (it.change as? Change.NodeCreate)?.type == NodeType.Note }, here.count { it.change is Change.PageCreate }, here.distinctBy { it.group }.size, conflicts.distinct(), from, sent)
         }
     }
 }
