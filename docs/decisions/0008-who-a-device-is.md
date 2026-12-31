@@ -4,6 +4,7 @@
 
 **Decision.**
 - The app remembers which of its own numbers OneDrive certainly has (`sent`). Anything else with its name there is compared with its own changes. If it is not the same, or if another device knows numbers that are not here, this device takes a new name, and all changes that were not sent move to it (`Moved`). This happens in one transaction. Changes from open notes that still use the old name are translated when they are written.
+- If this device's own report in OneDrive, or a file there that cannot be read, has numbers that it neither remembers sending nor can compare, it also takes a new name. (Added on 2026-12-31. `ChaosTest` with 320 histories of each kind found one in which an old copy was put back, its changes were gone from OneDrive, and both devices were "Up to date" with different notes.)
 - The database remembers its folder. In another folder it takes a new name at once.
 - Quick sync waits up to 10 seconds for the first look into OneDrive.
 - What is in OneDrive is listed again in every round. What is missing is sent again: own changes and reported ones at once, others after ten minutes, because their device usually sends them itself.

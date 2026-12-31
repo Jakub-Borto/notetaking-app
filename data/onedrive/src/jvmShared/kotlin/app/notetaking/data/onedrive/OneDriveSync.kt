@@ -199,15 +199,20 @@ class OneDriveSync(
         val me = store.device; val own = own(); val sent = store.sent(); val sure = sent ?: Ranges.EMPTY
         // Read after the lists, so what this device wrote meanwhile is already in it.
         val claimed = cloud.infos.fold(cloud.inFiles(me).union(cloud.inSnapshots(me))) { r, i -> r.union(seenOf(i.seen).devices[me] ?: Ranges.EMPTY) }
-        var same = own.containsAll(claimed); var checked = sure
-        for (f in cloud.opFiles[me].orEmpty()) if (!checked.containsAll(f.range)) { val ops = readOps(f) ?: continue; if (isMine(ops, f.range)) checked = checked.plus(f.from, f.to) else same = false }
+        var same = own.containsAll(claimed); var checked = sure; var unread = Ranges.EMPTY
+        for (f in cloud.opFiles[me].orEmpty()) if (!checked.containsAll(f.range)) { val ops = readOps(f); if (ops == null) { unread = unread.plus(f.from, f.to); continue }; if (isMine(ops, f.range)) checked = checked.plus(f.from, f.to) else same = false }
         // The other device can have put changes into a snapshot that came to it directly, before this one had sent them.
         for ((_, s) in cloud.snapshots) {
             val open = (seenOf(s.seen).devices[me] ?: Ranges.EMPTY).let { it.minus(checked).minus(it.minus(own)) }; if (open.isEmpty || !same) continue
             val ops = ArrayList<Op>(); var whole = true
             for (p in s.parts) ops += readPart(p)?.filter { it.id.device == me && it.id.seq in open } ?: run { whole = false; emptyList() }
-            if (!isMine(ops, open)) same = false else if (whole) checked = checked.union(open)
+            if (!isMine(ops, open)) same = false else if (whole) checked = checked.union(open) else unread = unread.union(open)
         }
+        // Something with this name was sent, but this device does not remember sending it and nobody can say what it was. In
+        // an old copy that was put back it is something else, and then both would be "Up to date" and never have the same.
+        // What only the other device reports is not enough: it can have come to it directly.
+        val said = cloud.infos.firstOrNull { it.id == me }?.let { seenOf(it.seen).devices[me] } ?: Ranges.EMPTY
+        if (!said.union(unread).minus(checked).isEmpty) same = false
         if (checked != sent) store.setSent(checked)
         if (!same) { store.newIdentity(); there = null; lastReport = "" }
     }

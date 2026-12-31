@@ -34,7 +34,7 @@ class ChaosTest {
         suspend fun picture() = store.library.value.all.values.sortedBy { it.id }.joinToString("\n") { "${it.id} ${it.name} in ${it.parent} ${it.isBinned} ${it.file?.hash?.take(6)}" } + "\n" + strokes().sortedBy { it.id }.joinToString("\n") { "${it.page}/${it.id} ${it.transform} ${it.text.sorted.map { t -> t.value.text }}" }
     }
 
-    private fun chaos(seed: Int, off: Set<Int>, trace: Boolean = false) = runBlocking {
+    private fun chaos(seed: Int, off: Set<Int>, trace: Boolean = false, println: (String) -> Unit = ::println) = runBlocking {
         val rnd = Random(seed); val root = Files.createTempDirectory("chaos").toFile(); val scope = CoroutineScope(Dispatchers.Default + Job())
         val luck = Random(seed + 1); var time = 1_800_000_000_000; var trouble = 0; var ids = 0; val cloud = MemoryRemote(fail = { trouble > 0 && luck.nextInt(trouble) == 0 })
         val limits = OneDriveSync.Limits(opsPerFile = rnd.nextInt(2, 40), filesBeforeSnapshot = rnd.nextInt(2, 14), quietMs = 1_000_000_000, latestMs = 1_000_000_000, retryMs = 1_000_000_000)
@@ -92,14 +92,33 @@ class ChaosTest {
             val new = open(File(root, "last")); pcs += new; repeat(2) { sync(new) }
             // It is the first one that reads everything, and may have found damage that only the others can repair.
             repeat(3) { time += 660_000; for (p in pcs) sync(p) }
-            if (trace) { history.forEach(::println); for (p in pcs) println("${p.home.name} texts ${p.strokes().filter { it.content?.text != null }.map { o -> o.id to o.text.versions.map { "${it.key.device.take(4)}:${it.key.seq} ${it.value.value.text}" } }}"); for (p in pcs) println("${p.home.name} lacks ${want - p.strokes().map { it.id }.toSet()}") }
+            if (trace) { history.forEach(println); for (p in pcs) println("${p.home.name} texts ${p.strokes().filter { it.content?.text != null }.map { o -> o.id to o.text.versions.map { "${it.key.device.take(4)}:${it.key.seq} ${it.value.value.text}" } }}"); for (p in pcs) println("${p.home.name} lacks ${want - p.strokes().map { it.id }.toSet()}") }
             for (p in pcs) { val lost = want - p.strokes().map { it.id }.toSet(); assertTrue(lost.isEmpty(), "Seed $seed: ${p.home.name} lost ${lost.size} of ${want.size}, for example ${lost.firstOrNull()}") }
             for (p in pcs) assertEquals(pcs[0].picture(), p.picture(), "Seed $seed: ${p.home.name} differs from ${pcs[0].home.name}")
             for (p in pcs) for (h in files) assertNotNull(p.files.path(h), "Seed $seed: ${p.home.name} misses a file")
+            // Without old copies and damage, nobody needs another name.
+            if ((0..8).all { it in off }) for (p in pcs) assertTrue(p.store.former().isEmpty(), "Seed $seed: ${p.home.name} took a new name for nothing")
             // Something can only be missing for good when a device disappeared and its files in OneDrive too. Then the app says so.
             for (p in pcs) { val s = p.sync.sync(null).state; if (s !is SyncState.UpToDate) { val why = p.sync.problem.value!!.text; assertTrue("missing in OneDrive" in why, "Seed $seed: $s") } }
         } finally { scope.cancel(); pcs.forEach { it.close() }; root.deleteRecursively() }
     }
+
+    /** Found by the random test with -Pstress=8: both said "Up to date", and each lacked what the other one had. [spoil]: what happens to OneDrive meanwhile. */
+    private fun oldCopy(spoil: (MemoryRemote, String) -> Unit) = runBlocking {
+        val root = Files.createTempDirectory("chaos").toFile(); val scope = CoroutineScope(Dispatchers.Default + Job()); var time = 1_800_000_000_000; val cloud = MemoryRemote(fail = { false }); val pcs = ArrayList<Pc>()
+        val limits = OneDriveSync.Limits(opsPerFile = 4, filesBeforeSnapshot = 1, quietMs = 1_000_000_000, latestMs = 1_000_000_000, retryMs = 1_000_000_000); fun open(name: String) = Pc(File(root, name), cloud, scope, { time }, limits).also { pcs += it }
+        suspend fun write(p: Pc, n: String) { time += 1000; p.store.commit(listOf(nodeDraft(n, Change.NodeCreate(NodeType.Note, null, "Note $n")), Draft(n, "p$n", "p$n", Change.PageCreate("i", PageType.A4, Edits.firstRect(PageType.A4))), Draft(n, "p$n", "s$n", Change.ObjectAdd(1, stroke(0, 10, 40, 5000, 10, 40))))) }
+        try {
+            open("a").close(); File(root, "a").copyRecursively(File(root, "old")); val a = open("a"); val b = open("b"); val name = a.store.device
+            write(a, "first"); assertIs<SyncState.UpToDate>(a.sync.sync(null).state); b.sync.sync(null); a.close()
+            // The old copy is put back, and the next change gets the numbers of the first one.
+            File(root, "a").deleteRecursively(); File(root, "old").copyRecursively(File(root, "a")); spoil(cloud, name); val again = open("a"); assertEquals(name, again.store.device); write(again, "second")
+            repeat(4) { time += 660_000; again.sync.sync(null); b.sync.sync(null) }
+            for (p in listOf(again, b)) assertEquals(setOf("sfirst", "ssecond"), p.strokes().map { it.id }.toSet(), p.home.name)
+        } finally { scope.cancel(); pcs.drop(1).forEach { try { it.close() } catch (e: IllegalStateException) { /* closed already */ } }; root.deleteRecursively() }
+    }
+    @Test fun `SYNC-10 SYNC-11 an old copy is noticed, also when its changes are gone from OneDrive`() = oldCopy { cloud, name -> cloud.files.keys.removeAll { it.startsWith("v1/ops/$name/") || "/snapshots/" in it } }
+    @Test fun `SYNC-10 SYNC-11 an old copy is noticed, also when its changes are damaged and its report is gone`() = oldCopy { cloud, name -> cloud.files.keys.removeAll { it == "v1/devices/$name.json" }; for (k in cloud.files.keys.filter { it.endsWith(".bin") }) cloud.files[k] = cloud.files[k]!!.let { it.copyOf(it.size / 2) } }
 
     /** Kinds of trouble, tried alone and together: a failure then says what it needs. The numbers are those in [chaos]. */
     private val kinds = mapOf(
@@ -108,7 +127,11 @@ class ChaosTest {
     )
 
     @Test fun `SYNC-10 SYNC-11 SYNC-6 old copies, twins, an emptied or damaged OneDrive and lost devices lose nothing`() {
-        System.getenv("SEED")?.split(":")?.let { (kind, seed) -> chaos(seed.toInt(), kinds.entries.first { kind in it.key }.value, true); return }
+        System.getenv("SEED")?.split(":")?.let { (kind, seed) -> 
+            // SEED=everything:135 shows what happens. SEED=everything:135x200 repeats it, because the order of what runs at the same time differs, and shows the first run that fails.
+            val off = kinds.entries.first { kind in it.key }.value; val times = seed.substringAfter('x', "1").toInt(); val number = seed.substringBefore('x').toInt(); if (times == 1) { chaos(number, off, true); return }
+            val first = java.util.concurrent.atomic.AtomicReference<Pair<List<String>, Throwable>>(); IntStream.range(0, times).parallel().forEach { if (first.get() == null) { val lines = java.util.Collections.synchronizedList(ArrayList<String>()); try { chaos(number, off, true) { l -> lines += l } } catch (e: Throwable) { first.compareAndSet(null, lines to e) } } }
+            first.get()?.let { (lines, e) -> println("FAILED: ${e.message}"); lines.toList().forEach(::println); throw e }; return }
         val runs = 40 * System.getProperty("stress", "1").toInt(); val failed = java.util.concurrent.ConcurrentSkipListMap<String, Throwable>()
         val pool = java.util.concurrent.ForkJoinPool(maxOf(2, Runtime.getRuntime().availableProcessors() / 2)); val all = kinds.entries.flatMap { k -> List(runs) { k to it } }
         try { pool.submit { all.parallelStream().forEach { (k, s) -> try { chaos(s, k.value) } catch (e: Throwable) { failed["${k.key}:$s"] = e } } }.get() } finally { pool.shutdown() }
