@@ -96,7 +96,7 @@ private fun DrawScope.laser(c: NoteController) {
 /** What something lines up with (OBJ-7). Above all pages, because it can be on the next one. */
 private fun DrawScope.guides(c: NoteController) {
     val all = c.select.guides; if (all.isEmpty()) return
-    val p = c.layout.find(c.select.selection?.page ?: return) ?: return
+    val p = c.layout.find(c.select.selection?.page ?: c.select.guidePage ?: return) ?: return
     val x = c.originX(p); val y = c.originY(p); val k = c.view.scale.toFloat()
     for (g in all) { val at = g.at * k; val a = g.from * k; val b = g.to * k; drawLine(Color(0xFFE0457B), if (g.vertical) Offset(x + at, y + a) else Offset(x + a, y + at), if (g.vertical) Offset(x + at, y + b) else Offset(x + b, y + at), 1.2.dp.toPx()) }
 }

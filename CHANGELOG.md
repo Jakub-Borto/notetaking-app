@@ -6,6 +6,7 @@ The text of a version is shown in the app when the update is ready.
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
 
+- An open text box has a frame: drag its dots to make it wider, narrower, taller or shorter, and drag the frame or the round handle below it to move it. No lasso needed.
 - Fixed on the tablet: if the file with your notes is ever damaged, the app now keeps it and brings your notes back from the last backup, as it already did on the laptop. Before, Android deleted the damaged file and the app started empty.
 - Fixed: if an old copy of the app folder was put back or copied to another place, and OneDrive had lost or damaged files as well, both devices could say "Up to date" and still differ. The app now notices this, and both end up with everything.
 - Fixed: very rarely, the code for pairing both devices could not be read from a photo.

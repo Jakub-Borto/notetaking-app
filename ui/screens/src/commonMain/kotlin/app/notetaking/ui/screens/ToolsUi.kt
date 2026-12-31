@@ -236,10 +236,14 @@ class TextEditing(val page: Id, val id: Id, x: Int, y: Int, width: Int, text: Ri
     var lists by mutableStateOf(false)
     /** The versions of the text that this one was made from. One that arrives meanwhile is not replaced (MERGE-5). */
     var known: Set<OpId> = emptySet()
-    var saved: RichText? = if (exists) text else null; var firstSave = true; var transform = Affine.IDENTITY
+    var saved: RichText? = if (exists) text else null; var firstSave = true; var transform by mutableStateOf(Affine.IDENTITY)
+    /** The height that the user wants, or 0 when the box is as tall as its text (TXT-5). */
+    var tall by mutableStateOf(0)
+    /** How tall the box is on the screen right now. While typing, it is ahead of what is saved. */
+    var shown by mutableStateOf(1000)
 }
 
-/** Pressing a text box edits it, pressing anywhere else makes a new one (TXT-2). */
+/** Pressing a text box edits it, pressing anywhere else makes a new one (TXT-2). While it is open, its frame moves it and changes its size (TXT-5). */
 fun pressText(m: AppModel, tab: NoteTab, page: PageState, x: Double, y: Double) {
     if (tab.text != null) { finishText(m, tab); return }
     val hit = tab.note.objects(page.id)?.near(IntRect(x.toInt() - 1, y.toInt() - 1, x.toInt() + 1, y.toInt() + 1))?.lastOrNull { it.content?.text != null }
@@ -248,7 +252,7 @@ fun pressText(m: AppModel, tab: NoteTab, page: PageState, x: Double, y: Double) 
 }
 
 fun startText(m: AppModel, tab: NoteTab, page: PageState, o: ObjectState?, x: Double = 0.0, y: Double = 0.0) {
-    val e = if (o != null) { val b = o.box!!; TextEditing(page.id, o.id, b.x0, b.y0, b.width, o.text.sorted.first().value, true).also { it.transform = o.transform; it.box = b; it.known = o.text.versions.keys } }
+    val e = if (o != null) { val b = o.box!!; TextEditing(page.id, o.id, b.x0, b.y0, b.width, o.text.sorted.first().value, true).also { it.transform = o.transform; it.box = b; it.shown = b.height; it.tall = m.texts?.let { t -> TextFrame.chosen(b.height, t.height(it.text, b.width)) } ?: 0; it.known = o.text.versions.keys } }
         else { val w = min(TextBox.DEFAULT_WIDTH, page.rect.width - 400); val left = (x.toInt() - TextBox.PAD_X).coerceIn(page.rect.x0, max(page.rect.x0, page.rect.x1 - w)); TextEditing(page.id, newId(), left, y.toInt() - 580, w, RichText(size = m.textSize, color = 0xFF1B2233.toInt()), false) }
     tab.text = e
     if (o != null) tab.controller.hide(page.id, setOf(o.id))
@@ -257,7 +261,7 @@ fun startText(m: AppModel, tab: NoteTab, page: PageState, o: ObjectState?, x: Do
 /** Saves what was typed so far. Everything typed in one go is one step for undo. */
 fun saveText(m: AppModel, tab: NoteTab, e: TextEditing) {
     val p = tab.controller.page(e.page) ?: return; val o = tab.note.objects(e.page)?.get(e.id); if (e.text == e.saved) return
-    val height = m.texts?.height(e.text, e.box.width) ?: e.box.height; e.box = e.box.copy(y1 = e.box.y0 + height)
+    val height = max(m.texts?.height(e.text, e.box.width) ?: e.box.height, e.tall); e.box = e.box.copy(y1 = e.box.y0 + height)
     if (!e.exists) {
         if (e.text.text.isBlank()) return
         val made = tab.note.edit(tab.controller.preparePage(p, e.box.y1) + Draft(p.note, p.id, e.id, Change.ObjectAdd(tab.controller.nextZ(), Content(text = TextBox(e.box.x0, e.box.y0, e.box.width, e.text, height)), pageRect = p.rectOp)))
@@ -297,21 +301,21 @@ fun TextEditor(m: AppModel, tab: NoteTab) {
     // Inside, one pixel is one unit of the page, so that lines break as they do on the page.
     CompositionLocalProvider(LocalDensity provides Density(real / k, k / real)) {
         Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; rotationZ = angle.toFloat() }.wrapContentSize(Alignment.TopStart, unbounded = true)) {
-            BasicTextField(
-                e.field, Modifier.layoutWidth(e.box.width).focusRequester(focus).onPreviewKeyEvent { textKey(e, look, it) }.testTag("text-editor"),
+            TextFrameBox(m, tab, e) { BasicTextField(
+                e.field, Modifier.onSizeChanged { e.shown = it.height }.layoutWidth(e.box.width, e.tall).focusRequester(focus).onPreviewKeyEvent { textKey(e, look, it) }.testTag("text-editor"),
                 // Within the same step as the key, so that nothing is lost however fast the keys come.
                 inputTransformation = { typed(e) },
                 textStyle = texts.style(e.text), cursorBrush = SolidColor(Colors.Handle),
                 outputTransformation = { show(texts.shown(e.text, e.box.width), e.text.text) },
                 decorator = { field -> Box(Modifier.drawBox().paddingUnits(TextBox.PAD_X, TextBox.PAD_Y)) { field() } },
-            )
+            ) }
         }
     }
     TextBar(e, look, (x).roundToInt(), y.roundToInt(), c)
 }
 
 /** Sizes in page units: the density around the editor is not made for them. */
-private fun Modifier.layoutWidth(w: Int) = layout { m, _ -> val q = m.measure(Constraints(minWidth = w, maxWidth = w)); layout(q.width, q.height) { q.place(0, 0) } }
+private fun Modifier.layoutWidth(w: Int, tall: Int) = layout { m, _ -> val q = m.measure(Constraints(minWidth = w, maxWidth = w, minHeight = tall)); layout(q.width, q.height) { q.place(0, 0) } }
 private fun Modifier.paddingUnits(x: Int, y: Int) = layout { m, c -> val q = m.measure(c.offset(-2 * x, -2 * y)); layout(q.width + 2 * x, q.height + 2 * y) { q.place(x, y) } }
 private fun Modifier.drawBox() = drawBehind { drawIntoCanvas { ComposeTexts.frame(it, 0f, 0f, size.width, size.height, Paint().apply { isAntiAlias = true }) } }
 
@@ -363,7 +367,7 @@ private fun TextBar(e: TextEditing, look: Look, x: Int, y: Int, c: NoteControlle
     fun list(change: (Int, Int) -> Edited) { val s = e.field.selection; e.put(change(s.min, s.max)) }
     val high = if (e.lists) 106 else 56
     var width by remember { mutableIntStateOf(0) }
-    Column(Modifier.offset { IntOffset(x.coerceIn(8, maxOf(8, c.width - width - 8)), if (y > (high + 8).dp.toPx()) y - high.dp.roundToPx() else (y + e.box.height * c.view.scale).toInt() + 12.dp.roundToPx()) }.onSizeChanged { width = it.width }.background(Colors.Card, RoundedCornerShape(12.dp)).border(1.dp, Colors.Line, RoundedCornerShape(12.dp)).padding(3.dp).testTag("text-bar")
+    Column(Modifier.offset { IntOffset(x.coerceIn(8, maxOf(8, c.width - width - 8)), (FRAME_ABOVE * c.view.scale).toInt().let { above -> if (y - above > (high + 8).dp.toPx()) y - above - high.dp.roundToPx() else (y + (e.shown * e.transform.scale + FRAME_BELOW) * c.view.scale).toInt() + 8.dp.roundToPx() }) }.onSizeChanged { width = it.width }.background(Colors.Card, RoundedCornerShape(12.dp)).border(1.dp, Colors.Line, RoundedCornerShape(12.dp)).padding(3.dp).testTag("text-bar")
         // The keyboard stays with the text, whatever is pressed here.
         .focusProperties { canFocus = false }) {
         @Composable fun toggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, run: () -> Unit) = Pressable(run, Modifier.size(MinTouch), label, background = if (on) Colors.Active else Color.Transparent) { Icon(icon, 20.dp, if (on) Colors.OnActive else Colors.Text) }

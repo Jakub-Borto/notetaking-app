@@ -6,6 +6,7 @@ import androidx.compose.ui.test.*
 import app.notetaking.application.HistoryPoint
 import app.notetaking.application.PickedFile
 import app.notetaking.application.Place
+import app.notetaking.domain.geometry.Affine
 import app.notetaking.domain.model.*
 import app.notetaking.ui.canvas.*
 import kotlinx.coroutines.runBlocking
@@ -195,6 +196,60 @@ class WritingTest {
         // An empty box leaves nothing behind.
         press("Text box"); draw(0, 3000 to 9000, 3000 to 9000); until("editor") { tab.text != null }; press("Black pen"); until("closed") { tab.text == null }; assertTrue(objects().isEmpty())
     }
+    private fun TestApp.typed(text: String, x: Int = 3000, y: Int = 3000) { press("Text box"); draw(0, x to y, x to y); until("editor") { tab.text != null }; test.onNodeWithTag("text-editor").performTextInput(text); until("saved") { objectsWithText().any { it == text } } }
+    private fun TestApp.snapping(on: Boolean) { if (tab.controller.snapping != on) test.onNodeWithContentDescription(if (on) "Snapping is off" else "Snapping is on").performClick(); until("snapping") { tab.controller.snapping == on } }
+    private fun TestApp.box() = tab.note.objects(tab.note.pages.value[0].id)!!.shown.single { it.content?.text != null }.let { it.transform.bounds(it.box!!) }
+    private val long = "Some words that need more than one line in a box, so that its height changes with its width."
+
+    @Test fun `TXT-5 an open text box gets wider, narrower, taller and shorter with its frame`() = appTest {
+        note(); snapping(false); typed(long); val b = box(); val e = tab.text!!; settled(); picture("text-frame")
+        draw(0, b.x1 to b.centerY, b.x1 + 4000 to b.centerY); until("wider") { box().let { it.x0 == b.x0 && it.y0 == b.y0 && it.width in b.width + 3800..b.width + 4200 && it.height < b.height } }; assertSame(e, tab.text, "It stays open"); val wide = box()
+        draw(0, wide.x1 to wide.centerY, wide.x1 - 7000 to wide.centerY); until("narrower") { box().let { it.width in wide.width - 7200..wide.width - 6800 && it.height > b.height } }; settled(); val narrow = box()
+        draw(0, narrow.centerX to narrow.y1, narrow.centerX to narrow.y1 + 3000); until("taller") { box().height in narrow.height + 2800..narrow.height + 3200 }; val tall = box(); picture("text-frame-tall")
+        // Typing does not make it shorter again, and it is still that tall when it is opened again.
+        test.onNodeWithTag("text-editor").performTextInput("!"); until("typed") { objectsWithText().single().endsWith("!") }; assertEquals(tall, box()); press("Black pen"); until("closed") { tab.text == null }; press("Text box"); draw(0, tall.x0 + 600 to tall.y0 + 600, tall.x0 + 600 to tall.y0 + 600); until("open again") { tab.text != null }; until("as tall") { tab.text!!.shown == tall.height }
+        draw(0, tall.centerX to tall.y1, tall.centerX to tall.y1 - 9000); until("as short as the text") { box().height in narrow.height - 10..narrow.height + 700 && box().y0 == tall.y0 }
+        // A corner changes both, and the opposite one stays.
+        val c = box(); draw(0, c.x0 to c.y0, c.x0 - 1000 to c.y0 - 1500); until("the corner") { box().let { it.x1 == c.x1 && it.y1 == c.y1 && it.x0 in c.x0 - 1200..c.x0 - 800 && it.y0 in c.y0 - 1700..c.y0 - 1300 } }
+    }
+
+    @Test fun `TXT-5 it moves with its frame and with the handle below, and each is one step for undo`() = appTest {
+        note(); snapping(false); typed("Hello"); val b = box()
+        draw(0, b.x0 + 1500 to b.y0 - 150, b.x0 + 2500 to b.y0 + 1850); until("the frame") { box().let { it.x0 in b.x0 + 950..b.x0 + 1050 && it.y0 in b.y0 + 1950..b.y0 + 2050 && it.width == b.width } }; val first = box(); assertNotNull(tab.text)
+        draw(0, first.centerX to first.y1 + 950, first.centerX + 3000 to first.y1 + 4950); until("the handle") { box().let { it.x0 in first.x0 + 2950..first.x0 + 3050 && it.y0 in first.y0 + 3950..first.y0 + 4050 } }; val second = box(); settled(); picture("text-moved")
+        // What is typed now is a step of its own.
+        test.onNodeWithTag("text-editor").performTextInput(" you"); until("typed") { objectsWithText().single() == "Hello you" }; assertEquals(second, box()); press("Undo"); until("the typing") { objectsWithText().singleOrNull() == "Hello" }; assertEquals(second, box()); press("Undo"); until("the handle back") { box() == first }; press("Undo"); until("the frame back") { box() == b }; press("Undo"); until("the text") { objectsWithText().isEmpty() }
+        press("Redo"); press("Redo"); until("again") { objectsWithText().size == 1 && box() == first }
+    }
+
+    @Test fun `TXT-5 dragging inside selects text, a press outside closes it, and an empty box can be moved before typing`() = appTest {
+        note(); snapping(false); typed("Hello world"); val b = box(); draw(0, b.x0 + 400 to b.centerY, b.x0 + 3500 to b.centerY); assertEquals(b, box()); assertFalse(tab.text!!.field.selection.collapsed); draw(0, 15000 to 15000, 15000 to 15000); until("closed") { tab.text == null }; assertEquals(b, box())
+        draw(0, 3000 to 12000, 3000 to 12000); until("a new one") { tab.text != null }; test.waitForIdle(); val e = tab.text!!; val was = e.box; draw(0, was.centerX to was.y0 + e.shown + 950, was.centerX + 2000 to was.y0 + e.shown + 2950); until("moved") { e.box.x0 in was.x0 + 1950..was.x0 + 2050 && e.box.y0 in was.y0 + 1950..was.y0 + 2050 }; assertEquals(1, objectsWithText().size, "Nothing is saved without text")
+        draw(0, e.box.x1 to e.box.y0 + e.shown / 2, e.box.x1 - 3000 to e.box.y0 + e.shown / 2); val placed = e.box; assertTrue(placed.width in was.width - 3200..was.width - 2800); test.onNodeWithTag("text-editor").performTextInput("New"); until("there") { objectsWithText().size == 2 }; val o = tab.note.objects(tab.note.pages.value[0].id)!!.shown.first { it.text.sorted[0].value.text == "New" }; assertEquals(placed.x0 to placed.y0, o.box!!.x0 to o.box!!.y0); assertEquals(placed.width, o.box!!.width)
+    }
+
+    @Test fun `TXT-5 OBJ-7 it snaps to other things, with a guide`() = appTest {
+        note(); snapping(true); typed("One", 3000, 3000); press("Black pen"); until("closed") { tab.text == null }; typed("Two", 6000, 9000); val (one, two) = tab.note.objects(tab.note.pages.value[0].id)!!.shown.sortedBy { it.box!!.y0 }.map { it.box!! }
+        val near = (4 * tab.controller.density / tab.controller.view.scale).toInt(); draw(0, two.x0 + 1500 to two.y0 - 150, two.x0 + 1500 + (one.x0 - two.x0) + near to two.y0 + 850); until("the same left edge") { tab.note.objects(tab.note.pages.value[0].id)!!.shown.maxOf { it.transform.bounds(it.box!!).y0 } > two.y0 + 500 }
+        assertEquals(one.x0, tab.note.objects(tab.note.pages.value[0].id)!!.shown.maxBy { it.transform.bounds(it.box!!).y0 }.let { it.transform.bounds(it.box!!).x0 }); assertTrue(tab.controller.select.guides.isEmpty(), "The guide goes away")
+    }
+
+    @Test fun `TXT-5 a box that was turned or made larger with the lasso keeps that`() = appTest {
+        note(); snapping(false); typed(long, 6000, 9000); press("Black pen"); until("closed") { tab.text == null }; val p = tab.note.pages.value[0]; val o = tab.note.objects(p.id)!!.shown.single(); val turned = Affine.scale(1.3, 1.3, 6000.0, 9000.0).then(Affine.rotate(.4, 6000.0, 9000.0))
+        test.runOnIdle { tab.note.edit(listOf(objectDraft(o, Change.ObjectMove(turned, p.rectOp)))) }; settled()
+        fun now() = tab.note.objects(p.id)!!.shown.single()
+        fun at(x: Int, y: Int) = now().transform.let { m -> m.x(x.toDouble(), y.toDouble()).toInt() to m.y(x.toDouble(), y.toDouble()).toInt() }
+        val b = o.box!!; press("Text box"); draw(0, at(b.centerX, b.centerY), at(b.centerX, b.centerY)); until("open") { tab.text != null }; settled(); picture("text-turned"); val from = at(b.x1, b.centerY); val to = at(b.x1 + 2000, b.centerY); draw(0, from, to); until("wider") { now().box!!.width in b.width + 1900..b.width + 2100 }; assertEquals(turned, now().transform); assertEquals(b.x0 to b.y0, now().box!!.let { it.x0 to it.y0 })
+        val q = now().box!!; val grip = at(q.centerX, q.y1 + 950); draw(0, grip, grip.first + 1000 to grip.second - 2000); until("moved") { now().transform.let { it.e - turned.e in 950.0..1050.0 && it.f - turned.f in -2050.0..-1950.0 } }; assertEquals(listOf(turned.a, turned.b, turned.c, turned.d), now().transform.let { listOf(it.a, it.b, it.c, it.d) }); assertEquals(q, now().box)
+    }
+
+    @Test fun `TXT-5 UI-5 a finger drags the frame on the tablet, also when the page is small, and the page stays`() = appTest(tablet = true) {
+        note(); snapping(false); typed("Hello"); val b = box(); val c = tab.controller; test.runOnIdle { c.zoomBy(.6f, c.width / 2f, 100f) }; settled(); val y = c.view.y; val p = c.layout.pages[0]
+        fun px(x: Int, y: Int) = androidx.compose.ui.geometry.Offset(c.originX(p) + (x * c.view.scale).toFloat(), c.originY(p) + (y * c.view.scale).toFloat())
+        val from = px(b.centerX, b.y1 + 950); val to = px(b.centerX + 3000, b.y1 + 4950)
+        test.onNodeWithTag("canvas").performMouseInput { exit() }; test.onNodeWithTag("canvas").performTouchInput { down(from); for (i in 1..10) moveTo(from + (to - from) * (i / 10f)); up() }; until("moved") { box().let { it.x0 in b.x0 + 2900..b.x0 + 3100 && it.y0 in b.y0 + 3900..b.y0 + 4100 } }; assertEquals(y, c.view.y); picture("text-frame-small")
+    }
+
     private fun TestApp.objectsWithText() = tab.note.objects(tab.note.pages.value[0].id)?.shown.orEmpty().filter { it.content?.text != null }.map { it.text.sorted[0].value.text }
 
     private fun png(w: Int, h: Int) = File.createTempFile("test", ".png").apply { deleteOnExit(); ImageIO.write(BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).also { it.createGraphics().run { color = java.awt.Color.ORANGE; fillRect(0, 0, w, h); color = java.awt.Color.BLUE; fillRect(0, 0, w / 2, h / 2); dispose() } }, "png", this) }

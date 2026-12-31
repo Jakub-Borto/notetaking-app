@@ -127,7 +127,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 
 ## 7. Lasso, shapes and snapping
 
-- **OBJ-1** Nothing on a page moves unless it was selected with the lasso first.
+- **OBJ-1** Nothing on a page moves unless it was selected with the lasso first. The only exception is a text box that is open for typing (TXT-5).
 - **OBJ-2** The lasso selects any mix of ink, shapes, images and text boxes. A selection can be moved, resized, rotated, copied, cut, pasted (also to another page or note) and deleted.
 - **OBJ-3** Copying a selection also puts a picture of it on the system clipboard, for other apps.
 - **OBJ-4** The shapes panel has: basic shapes and many kinds of triangles; polygons, stars and arrows; axes and 3D solids; "My shapes". Pick one and drag to place it. A placed shape can be reshaped by its corners after selecting it.
@@ -145,9 +145,10 @@ All positions are stored in content coordinates that never move, in hundredths o
 ## 8. Text and images
 
 - **TXT-1** Typed text lives in boxes that can be placed anywhere. There is no flowing document text. The box is only visible while typing in it; afterwards only the text is seen, and the paper behind it shows through, also in PDFs. Bold, italic, size, color and lists (TXT-4) are enough.
-- **TXT-2** Pressing a text box with the text tool edits it. Moving it needs the lasso.
+- **TXT-2** Pressing a text box with the text tool edits it. While it is open, it can be moved and resized (TXT-5).
 - **TXT-3** Autosave while typing: at the latest half a second after the last key, and always when leaving the box or the app. Someone who types without a pause is saved every 1.5 seconds.
 - **TXT-4** Lists and indentation as in Word: bullet points, numbers, letters and arrows. Enter begins the next item, Enter in an empty item goes back a level or ends the list, and Backspace after the marker removes it. Tab goes one level deeper with another marker (• ◦ › and 1. a. i.), Shift+Tab goes back. Without a list, Tab at the start of a line indents it, and elsewhere it leaves a gap. "- " and "* " begin a list, and numbers always count through. Further lines of an item begin below its first word. The tablet has buttons for all of it. Ctrl+B and Ctrl+I make text bold and italic.
+- **TXT-5** An open text box has a frame. Its dots change the size: the sides make it wider or narrower, top and bottom taller or shorter, and the corners both, when there is room for them. The letters keep their size, and the lines break anew. A box is never shorter than its text, and it grows while typing. Dragging the frame or the round handle below it moves the box, and at least a part of it stays on the page. Both snap (OBJ-7), work with finger, pen and mouse, and each is one step for undo. Dragging inside the box still selects text. The dots are zoomed with the page. *(Asked for by the user 2026-12-31.)*
 - **IMG-1** Insert images from a file, the gallery, the camera (tablet), drag and drop (laptop) and the clipboard. Ctrl+V places the image at the pointer or in the middle of the view.
 - **IMG-2** The image appears within half a second. The original is stored once and never changed.
 
