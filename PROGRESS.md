@@ -15,7 +15,7 @@ A new session continues from here. Read CLAUDE.md first.
 
 ## MD files for prompts (version 3.2.0, 2027-01-01)
 
-Each of the three prompts can have an MD file (AI-8, decision 14): `PromptFile`, `AiPrompt`, `promptDialog`. Not published yet: the user has to say yes.
+Each of the three prompts can have an MD file (AI-8, decision 14): `PromptFile`, `AiPrompt`, `promptDialog`. `scripts/try_prompt_file.py` tries it with both real apps. `docs/QUESTION_FILES.md` is the guide that the user gives to other chats. Not published yet: the user has to say yes.
 
 ## Files for AI (version 3.1.1, 2027-01-01)
 

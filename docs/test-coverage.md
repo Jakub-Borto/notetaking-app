@@ -156,7 +156,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | AI-5 Without any prompt, the user can write one and choose where to save it, or continue … | LectureToolsTest: files for AI with a prompt, without one, and what is missing |
 | AI-6 AI notes are PDFs that the user adds to a lecture with "Add PDF". They are kept apart … | LectureToolsTest: Markdown, tables, code and formulas are understood<br>LectureToolsTest: a version of an AI note that arrives while it is being edited is not replaced<br>LectureToolsTest: an AI note from before they were PDFs can still be read, edited, renamed and deleted<br>PdfScreenTest: AI notes are a PDF that opens in a tab, and the file stays as it is<br>PdfScreenTest: a damaged PDF gives a message and adds nothing |
 | AI-7 The app needs no API key and never contacts an AI service, with one exception: Claude … | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
-| AI-8 Each of the three prompts can have one MD or TXT file of up to 500 KB, in UTF-8. It is … | AiPlanTest: the MD file of the prompt keeps its name, and the copied text says it<br>SqlStoreTest: an MD file that version 3_1_1 received without understanding it is there after the update<br>StudyStoreTest: text and MD file are one prompt, each of the three on its own, and both stay after a restart<br>LectureToolsTest: each of the three prompts has a text and an MD file, which comes along in the zip<br>LectureToolsTest: on the tablet the MD file is shared with the others, and a note with the same name moves aside |
+| AI-8 Each of the three prompts can have one MD or TXT file of up to 500 KB, in UTF-8. It is … | AiPlanTest: the MD file of the prompt keeps its name, and the copied text says it<br>SqlStoreTest: an MD file that version 3_1_1 received without understanding it is there after the update<br>StudyStoreTest: text and MD file are one prompt, each of the three on its own, and both stay after a restart<br>LectureToolsTest: each of the three prompts has a text and an MD file, which comes along in the zip<br>LectureToolsTest: on the tablet the MD file is shared with the others, and a note with the same name moves aside<br>PhoneTest: the window for prompts with its MD files fits an upright phone |
 
 ## SAVE
 
@@ -323,7 +323,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | MAKE-3 PDFs are always sent complete with their pictures, never as text only. | StudyImportTest: files for a quiz, and for more questions later |
 | MAKE-4 What the app copies has two parts: the quiz prompt, which the user can edit, and the … | StudyImportTest: files for a quiz, and for more questions later |
 | MAKE-5 The first quiz prompt, used until the user writes one: | StudyRulesTest: the first quiz prompt is there until the user writes one |
-| MAKE-6 The fixed part. Fill in the braces. Keep this text in one place in the code and test … | QuizPromptTest: the examples in the prompt are read by the same code as a real file<br>StudyImportTest: files for a quiz, and for more questions later |
+| MAKE-6 The fixed part. Fill in the braces. Keep this text in one place in the code and test … | QuizPromptTest: the examples in the prompt are read by the same code as a real file<br>QuizPromptTest: every example in the guide for other chats can be imported<br>StudyImportTest: files for a quiz, and for more questions later |
 | MAKE-7 "More questions" works at any time. It also sends the existing questions as … | LearningRulesTest: what is due in a lecture, weak topics, and starting again<br>QuizPromptTest: more questions name what is there and what is often wrong<br>QuestionFileTest: the second file works, and has the picture it names<br>StudyImportTest: files for a quiz, and for more questions later |
 | MAKE-8 After the files are ready, the list of next steps says: paste the prompt into Claude, … | StudyImportTest: files for a quiz, and for more questions later |
 
@@ -332,7 +332,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | Requirement | Tests |
 | --- | --- |
 | FILE-1 The app accepts a zip with questions.json and img/, and also a single .json file … | QuestionFileTest: a folder around everything and a file without pictures are fine |
-| FILE-2 The whole format. testdata/study/good.zip has one valid example of every type. | QuestionFileTest: the good file has one item of every type |
+| FILE-2 The whole format. testdata/study/good.zip has one valid example of every type. | QuizPromptTest: every example in the guide for other chats can be imported<br>QuestionFileTest: the good file has one item of every type |
 | FILE-3 Texts may contain Markdown as in the app today: bold, italic, code, code blocks, line … | StudyRulesTest: HTML is plain text, and a broken formula is shown as it is written |
 | FILE-4 All of this works in every text the user reads: question, options, steps, pairs, … | StudyRulesTest: HTML is plain text, and a broken formula is shown as it is written |
 
@@ -585,7 +585,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | --- | --- |
 | LAY-1 One app and one APK for tablet and phone. The layout depends on the available width, … | By hand: PhoneTest: the layout only gets the room, never the device |
 | LAY-2 Nothing changes on the tablet and the laptop, except where the user agrees. | By hand: PhoneTest compares the tablet, and all older pictures and tests still pass |
-| LAY-3 Upright and sideways both work. Content keeps clear of the camera, the rounded corners … | PhoneTest: every place fits an upright phone, and its name can be read<br>PhoneTest: sideways everything fits too, and nothing changes on a tablet<br>PhoneTest: Study, a subject and a lecture with questions fit an upright phone<br>PhoneTest: every type of question and the cards can be done with one hand<br>PhoneTest: a card and a question fit when the phone is held sideways<br>PhoneTest: a PDF gets the whole height sideways, and pressing it brings the bars back |
+| LAY-3 Upright and sideways both work. Content keeps clear of the camera, the rounded corners … | PhoneTest: every place fits an upright phone, and its name can be read<br>PhoneTest: the window for prompts with its MD files fits an upright phone<br>PhoneTest: sideways everything fits too, and nothing changes on a tablet<br>PhoneTest: Study, a subject and a lecture with questions fit an upright phone<br>PhoneTest: every type of question and the cards can be done with one hand<br>PhoneTest: a card and a question fit when the phone is held sideways<br>PhoneTest: a PDF gets the whole height sideways, and pressing it brings the bars back |
 | LAY-4 Nothing is cut off with a larger font size set in Android. Long names get shortened … | PhoneTest: every place fits an upright phone, and its name can be read |
 
 ## NOTE

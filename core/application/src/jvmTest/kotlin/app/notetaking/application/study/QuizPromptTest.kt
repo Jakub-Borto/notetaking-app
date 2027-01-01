@@ -14,6 +14,11 @@ class QuizPromptTest {
         assertEquals("\$\\lfloor 8192 / 40 \\rfloor = 204\$", f.items[5].content.explanation); assertTrue(text.startsWith("Make questions.\n")); assertTrue("\$\$\\\\int_0^1 x\\\\,dx\$\$" in text, "Backslashes are shown twice, as JSON needs them"); assertFalse("existing" in text)
     }
 
+    @Test fun `MAKE-6 FILE-2 every example in the guide for other chats can be imported`() {
+        val guide = java.io.File(System.getProperty("repo.root"), "docs/QUESTION_FILES.md").readText().replace("\r\n", "\n"); val files = Regex("```json\n([\\s\\S]*?)\n```").findAll(guide).map { QuestionReader.read(QuestionZip(it.groupValues[1], emptyMap())) }.toList()
+        assertEquals(8, files.size); for (f in files) assertEquals(emptyList(), f.problems); assertEquals(QuestionFile.TYPES.values.toSet(), files.flatMap { it.items }.map { it.type }.toSet()); assertTrue(guide.contains(QuizPrompt.EXISTING))
+    }
+
     @Test fun `FILE-6 every file gets a key, parts of one file belong together, and own notes get none`() {
         val s = names(listOf(part(AiPart.Kind.Note, "n", 3), part(AiPart.Kind.Slides, "a", 230), part(AiPart.Kind.Slides, "b", 10), part(AiPart.Kind.AiPdf, "x", 6)))
         assertEquals(listOf(null, "slides-1", "slides-1b", "slides-1c", "slides-2", "ai-note-1"), s.map { it.key?.key }); assertEquals(listOf(KeyPart("a", 200, 30)), s[3].key!!.parts); assertEquals(listOf(3, 100, 100, 30, 10, 6), s.map { it.pages })

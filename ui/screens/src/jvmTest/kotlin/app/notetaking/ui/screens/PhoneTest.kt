@@ -35,6 +35,10 @@ class PhoneTest {
         show(Place.Bin); fits("bin", 384, 780); show(Place.Settings); fits("settings", 384, 780); show(Place.Help); fits("help", 384, 780); show(Place.Study); fits("study-empty", 384, 780)
         test.runOnIdle { model.foldersOpen = true }; fits("sidebar", 384, 780)
     }
+    @Test fun `AI-8 LAY-3 the window for prompts with its MD files fits an upright phone`() = phone {
+        samples(); val l = library.all.values.first { it.type == NodeType.Lecture }; runBlocking { services.organizer.prompts(l.id, listOf(Change.NodePrompt("Short"), PromptFile(PromptOf.NOTES, "A rather long name for a file with instructions.md", "x"))) }
+        show(Place.Inside(l.id)); press("Edit prompt"); sees("Replace"); fits("prompts", 384, 780); press("Cancel"); press("Get files for AI"); sees("comes along", true); fits("ai-files", 384, 780)
+    }
     /** Not shortened to a few letters. It may take two lines. */
     private fun TestApp.nameIsWhole(name: String) = test.onAllNodesWithText(name).fetchSemanticsNodes().any { val b = it.boundsInRoot; b.top < 72 && b.width * (if (b.height > 40) 2 else 1) > minOf(160, name.length * 7) }
 
