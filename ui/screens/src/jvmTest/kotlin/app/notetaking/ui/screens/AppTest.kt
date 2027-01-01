@@ -32,6 +32,8 @@ import kotlin.test.assertNull
 class FakePlatform(override val isTablet: Boolean, phone: Boolean = false) : Platform, ReportActions {
     override val word = if (phone) "phone" else if (isTablet) "tablet" else "laptop"; override val hasQuickSync = !phone
     var clipboard = ""; var picture: ByteArray? = null; val delivered = ArrayList<OutFile>(); val handedOver = ArrayList<OutFile>()
+    /** What came into Downloads: the name and the bytes, because the app cleans up afterwards. */
+    val downloads = LinkedHashMap<String, ByteArray>(); override suspend fun toDownloads(file: OutFile): String { check(!isTablet); downloads[file.name] = File(file.path).readBytes(); return file.name }
     var picks: List<PickedFile> = emptyList(); var paste: PickedFile? = null
     override fun copyText(text: String) { clipboard = text }
     override fun copyPicture(png: ByteArray) { picture = png; ownsClipboard = true }

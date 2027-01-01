@@ -13,6 +13,10 @@ A new session continues from here. Read CLAUDE.md first.
 - **Both apps with a pretended OneDrive:** `./gradlew :data:onedrive:fakeCloud`, `./gradlew :app:desktop:drive -Pfake=http://127.0.0.1:8787`, then `python scripts/try_sync.py`. `scripts/laptop.py` uses the Windows window like a person, without touching the real mouse.
 - **Trying the tablet app:** build with `scripts/g.sh :app:android:assembleFast`, then `python scripts/try_menus.py` or `try_writing.py`.
 
+## Files for AI (version 3.1.1, 2027-01-01)
+
+On the laptop "Get files for AI" makes one zip in the Downloads folder (`Platform.toDownloads`) and cleans up its own copies (`Packer.clean`). Endless pages are only split when the user turns it on, also in "Export PDF". PDFs over 100 pages are still split, because Claude looks at pictures only up to 100 pages. Not published yet: the user has to say yes.
+
 ## Phone (branch `phone`, started 2026-12-31)
 
 The plan is `docs/PHONE.md`. The user has answered everything: section 9 has the questions, and each rule has its decision. `study` was merged into `main`, and `phone` starts from `main`. Do not merge `phone` until the user says so.

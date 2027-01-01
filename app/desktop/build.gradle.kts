@@ -23,6 +23,7 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(compose.desktop.currentOs)
     implementation(libs.coroutines.swing)
+    implementation(libs.jna.platform)
 }
 
 // The library that draws formulas would write its native part into the user's profile. The app brings it along under

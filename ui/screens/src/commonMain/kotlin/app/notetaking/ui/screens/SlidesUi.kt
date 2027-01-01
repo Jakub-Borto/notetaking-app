@@ -204,7 +204,7 @@ fun exportDialog(m: AppModel, tab: NoteTab) {
     val pages = tab.note.pages.value; if (pages.isEmpty()) return m.toasts.show("There are no pages to export yet.")
     m.show { close ->
         var name by remember { mutableStateOf(m.library[tab.note.id]?.name.orEmpty()) }; var which by remember { mutableIntStateOf(0) }; var list by remember { mutableStateOf("") }
-        var grid by remember { mutableStateOf(true) }; var split by remember { mutableStateOf(true) }; var done by remember { mutableStateOf<Pair<Int, Int>?>(null) }; var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+        var grid by remember { mutableStateOf(true) }; var split by remember { mutableStateOf(false) }; var done by remember { mutableStateOf<Pair<Int, Int>?>(null) }; var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
         val chosen = when (which) { 0 -> null; 1 -> setOf(tab.controller.currentPage); else -> pageNumbers(list, pages.size) }
         fun start() {
             job = m.run("The PDF could not be made.", "exporting a PDF") {

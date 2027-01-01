@@ -22,6 +22,8 @@ import kotlinx.coroutines.withContext
 import java.awt.*
 import java.awt.datatransfer.*
 import java.awt.image.BufferedImage
+import com.sun.jna.platform.win32.KnownFolders
+import com.sun.jna.platform.win32.Shell32Util
 import java.io.File
 import java.util.UUID
 import javax.imageio.ImageIO
@@ -85,7 +87,14 @@ class DesktopPlatform(private val folders: Folders) : Platform, ReportActions {
         return if (files.size == 1) "“${files[0].name}” was saved" else "${files.size} files were saved"
     }
 
-    override suspend fun handOver(folder: String, files: List<OutFile>) = withContext(Dispatchers.IO) { Desktop.getDesktop().open(File(folder)) }
+    override suspend fun handOver(folder: String, files: List<OutFile>) = throw UnsupportedOperationException()
+    override suspend fun toDownloads(file: OutFile): String = withContext(Dispatchers.IO) {
+        // Windows knows where it is, also when the user has moved it to another drive.
+        val folder = File(Shell32Util.getKnownFolderPath(KnownFolders.FOLDERID_Downloads)); val to = freeName(folder, file.name)
+        to.writeAtomically { out -> File(file.path).inputStream().use { it.copyTo(out) } }
+        // In two parts: in one, a name with spaces opens "Documents" instead.
+        ProcessBuilder("explorer.exe", "/select,", to.path).start(); to.name
+    }
 
     override fun save(name: String, text: String, done: (String?) -> Unit) {
         val d = FileDialog(window, "Save report", FileDialog.SAVE).apply { file = name; isVisible = true }
@@ -103,4 +112,9 @@ fun ErrorOnlyWindow(errors: ErrorCenter, exit: () -> Unit) = Window(exit, title 
     val toasts = remember { Toasts() }; val platform = remember { DesktopPlatform(Folders.find()) }; val shown by errors.shown.collectAsState()
     AppTheme { Box(Modifier.fillMaxSize()) { ErrorPopUp(errors, platform, toasts) } }
     if (shown == null) LaunchedEffect(Unit) { exit() }
+}
+
+/** "Lecture 9.zip", or "Lecture 9 (2).zip" when there is one already. */
+internal fun freeName(folder: File, name: String): File {
+    var f = File(folder, name); var i = 2; while (f.exists()) f = File(folder, "${name.substringBeforeLast('.')} (${i++}).${name.substringAfterLast('.')}"); return f
 }

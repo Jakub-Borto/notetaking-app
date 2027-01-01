@@ -104,7 +104,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **PDF-4** If a lecture has several PDFs, the panel lets the user choose one.
 - **PDF-5** The user can **write and draw on the slide itself** and in the space around it. Ink stays in place on the slide when the space changes.
 - **PDF-6** "Import a PDF" outside of a lecture opens the whole PDF as a note, with one page per PDF page in its own size.
-- **PDF-7** "Export PDF" in every note: file name, whole note, this page or chosen pages, with or without the grid, and "split endless pages into A4 pages" when there are any.
+- **PDF-7** "Export PDF" in every note: file name, whole note, this page or chosen pages, with or without the grid, and "split endless pages into A4 pages" when there are any. That is off at first.
 - **PDF-8** In an exported PDF every page keeps its own size, so sizes can be mixed. Ink and text are vector, and the original PDF pages keep their quality and selectable text.
 - **PDF-9** After export the tablet opens the share menu and the laptop asks where to save.
 - **PDF-10** Password-protected or damaged PDFs give a clear message, not an error pop-up.
@@ -164,9 +164,9 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **REC-7** Below is the timeline of the whole recording, a plain line with a dot. What was heard already is blue. Pressing or dragging goes to that place, with its time above the finger or the mouse.
 - **REC-5** Every stroke stores when it was written, for a possible later feature. Do not build that feature.
 - **AI-1** "Get files for AI" in a lecture asks which of the three prompts is wanted, shows it, and chooses the files that fit. The user can change them: notes, slides, recordings, AI notes. What belongs to questions is in `docs/STUDY.md`, section 6.
-- **AI-2** It copies the prompt to the clipboard and prepares the files, both as a zip and separately: notes, slides and AI notes as PDF, recordings as audio. AI notes from before they were PDFs are text files.
-- **AI-3** The laptop then opens the folder with the files. The tablet opens the share menu. A dialog lists the next steps.
-- **AI-4** PDFs over 100 pages are split. If there would be more than 20 separate files, notes are combined first. Claude accepts at most 20 files per chat.
+- **AI-2** It copies the prompt to the clipboard and prepares the files: notes, slides and AI notes as PDF, recordings as audio. AI notes from before they were PDFs are text files. Endless pages stay one page. When a chosen note has one, "Split endless pages into A4 pages" can be turned on.
+- **AI-3** The laptop puts **one zip** into the user's Downloads folder, never replaces one that is there, and shows it in the Explorer. Nothing else is left over. The user asked for this on 2027-01-01. It is the only place outside the app folder that is used without asking where to save. The tablet and the phone open the share menu with the files, or with one zip. A dialog lists the next steps.
+- **AI-4** PDFs over 100 pages are split, because Claude looks at pictures only in PDFs of up to 100 pages. If there would be more than 20 separate files, notes are combined first. Claude accepts at most 20 files per chat.
 - **AI-5** Without any prompt, the user can write one and choose where to save it, or continue with just the files.
 - **AI-6** AI notes are PDFs that the user adds to a lecture with "Add PDF". They are kept apart from the user's own notes and open in the viewer (PDF-11). They can be renamed, moved and deleted. Text notes from earlier versions of the app stay: they are shown formatted (Markdown, tables, code and formulas) and can be edited.
 - **AI-7** The app needs no API key and never contacts an AI service, with one exception: Claude Haiku grades open answers in Study, when the user has added a key for it (GRADE-1 in [STUDY.md](STUDY.md)).

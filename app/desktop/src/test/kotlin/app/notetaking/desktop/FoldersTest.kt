@@ -23,4 +23,10 @@ class FoldersTest {
         try { val data = java.io.File(home, "data"); Folders(data).useForEverything(); val dll = java.io.File(data, "native/formulas/ratex_ffi.dll"); assertTrue(dll.length() > 1_000_000); assertEquals(dll.parentFile.path, System.getProperty("jna.library.path")); val made = dll.lastModified(); Folders(data).useForEverything(); assertEquals(made, dll.lastModified(), "Only once") }
         finally { for ((k, v) in before) if (v == null) System.clearProperty(k) else System.setProperty(k, v); home.deleteRecursively() }
     }
+
+    @Test fun `AI-3 a zip in Downloads never replaces one that is there`() {
+        val d = java.nio.file.Files.createTempDirectory("downloads").toFile(); try {
+            assertEquals("Lecture 9.zip", freeName(d, "Lecture 9.zip").name); java.io.File(d, "Lecture 9.zip").writeText("old"); assertEquals("Lecture 9 (2).zip", freeName(d, "Lecture 9.zip").name); java.io.File(d, "Lecture 9 (2).zip").writeText("old"); assertEquals("Lecture 9 (3).zip", freeName(d, "Lecture 9.zip").name)
+        } finally { d.deleteRecursively() }
+    }
 }

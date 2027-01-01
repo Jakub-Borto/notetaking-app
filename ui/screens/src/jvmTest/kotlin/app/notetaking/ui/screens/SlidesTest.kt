@@ -58,8 +58,8 @@ class SlidesTest {
         val id = runBlocking { services.organizer.note("Mixed: a?b", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(id)) }; until("open") { tab.note.pages.value.size == 1 }; test.runOnIdle { addPage(model, tab, PageType.Endless, rect = IntRect(0, 0, 21000, 70000)); addPage(model, tab, PageType.Custom, rect = IntRect(0, 0, 12000, 8000)) }; until("three") { tab.note.pages.value.size == 3 }
         fun export(vararg clicks: String): PDDocument { platform.delivered.clear(); press("Export as PDF"); clicks.forEach { press(it) }; picture("export"); press("Export PDF"); until("delivered") { platform.delivered.size == 1 }; assertEquals("Mixed- a-b.pdf", platform.delivered[0].name); return Loader.loadPDF(File(platform.delivered[0].path)) }
         fun mm(points: Float) = (points * 25.4 / 72).toInt()
-        export().use { d -> assertEquals(listOf(297, 297, 297, 297, 80), d.pages.map { mm(it.mediaBox.height + .5f) }) }
-        export("Split endless pages into A4 pages").use { d -> assertEquals(listOf(210 to 297, 210 to 700, 120 to 80), d.pages.map { mm(it.mediaBox.width + .5f) to mm(it.mediaBox.height + .5f) }, "Every page keeps its own size") }
+        export("Split endless pages into A4 pages").use { d -> assertEquals(listOf(297, 297, 297, 297, 80), d.pages.map { mm(it.mediaBox.height + .5f) }) }
+        export().use { d -> assertEquals(listOf(210 to 297, 210 to 700, 120 to 80), d.pages.map { mm(it.mediaBox.width + .5f) to mm(it.mediaBox.height + .5f) }, "Every page keeps its own size") }
         export("This page").use { d -> assertEquals(1, d.numberOfPages) }
         assertEquals(setOf(0, 1, 2, 4), pageNumbers("1-3, 5", 6)); assertEquals(setOf(4, 5), pageNumbers("5-", 6)); assertEquals(emptySet(), pageNumbers("abc, 9", 6))
     }

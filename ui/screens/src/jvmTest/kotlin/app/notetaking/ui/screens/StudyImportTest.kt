@@ -30,6 +30,9 @@ class StudyImportTest {
     private fun TestApp.importBoth(l: NodeState) { import(quiz); press("Add 11 questions"); until("questions") { count(l) == 11 }; import(cards); press("Add 5 flashcards"); until("cards") { count(l) == 16 } }
     private fun TestApp.count(l: NodeState) = model.book?.items(l.id)?.size ?: 0
 
+    /** What is in the zip that came into Downloads last. */
+    private fun TestApp.inZip(): Map<String, ByteArray> = java.util.zip.ZipInputStream(platform.downloads.values.last().inputStream()).use { z -> generateSequence { z.nextEntry }.associate { it.name to z.readBytes() } }
+
     @Test fun `MAKE-1 IMP-1 IMP-2 IMP-5 questions are checked, added and taken back`() = appTest {
         val l = lecture(); sees("No questions yet.", true); sees("Questions show up here after you import them."); picture("study-lecture-empty"); import(quiz); sees("11 questions are ready"); sees("6 choice, 1 order, 1 match, 2 typed, 1 open, 4 pictures"); picture("study-import"); assertEquals(0, count(l), "Nothing before the user says yes")
         press("Cancel"); assertEquals(0, count(l)); import(cards); sees("5 flashcards are ready"); sees("Import flashcards"); press("Add 5 flashcards"); toast("5 flashcards added"); until("cards") { count(l) == 5 }; sees("5 cards. 5 due today"); sees("Questions show up here after you import them.")
@@ -96,11 +99,11 @@ class StudyImportTest {
     @Test fun `MAKE-2 MAKE-3 MAKE-4 MAKE-6 MAKE-7 MAKE-8 files for a quiz, and for more questions later`() = appTest {
         val l = lecture(); runBlocking { services.organizer.prompt(l.parent!!, "Explain it"); services.study.prompt(l.parent!!, PromptOf.QUIZ, "Easy questions please") }; fun on(name: String, yes: Boolean) = test.onNodeWithContentDescription(name).let { if (yes) it.assertIsOn() else it.assertIsOff() }
         press("Get files for AI"); sees("Prompt from: Easy math"); sees("Explain it"); on("AI notes", false); press("Quiz and flashcards"); sees("Easy questions please"); on("AI notes", true); on("Slides", true); picture("study-files"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); sees("Download the files that Claude makes, come back and press “Import” under “Quiz” and under “Flashcards”"); picture("study-files-ready")
-        val text = platform.clipboard; assertTrue(text.startsWith("Easy questions please\n")); assertTrue("slides-1 = \"Slides.pdf\", pages 1 to 5" in text); assertTrue("ai-note-1 = \"AI note.pdf\", pages 1 to 2" in text); assertFalse(QuizPrompt.EXISTING in text); assertTrue("Give me two zip files" in text); assertEquals(setOf("Slides.pdf", "AI note.pdf"), platform.handedOver.map { it.name }.toSet()); assertEquals(2, library[l.id]!!.keys.size); press("Done")
+        val text = platform.clipboard; assertTrue(text.startsWith("Easy questions please\n")); assertTrue("slides-1 = \"Slides.pdf\", pages 1 to 5" in text); assertTrue("ai-note-1 = \"AI note.pdf\", pages 1 to 2" in text); assertFalse(QuizPrompt.EXISTING in text); assertTrue("Give me two zip files" in text); assertEquals(setOf("Slides.pdf", "AI note.pdf"), inZip().keys); assertEquals(2, library[l.id]!!.keys.size); press("Done")
         // More: the old questions go along, and what is often wrong is named.
-        platform.handedOver.clear(); importBoth(l); runBlocking { val i = store.items(l.id).first { it.made!!.value.topic == "Rules" }; services.study.answer(i, Outcome.Wrong) }; until("counted") { model.book!!.weakTopics(l.id) == listOf("Rules") }
+        platform.downloads.clear(); importBoth(l); runBlocking { val i = store.items(l.id).first { it.made!!.value.topic == "Rules" }; services.study.answer(i, Outcome.Wrong) }; until("counted") { model.book!!.weakTopics(l.id) == listOf("Rules") }
         press("More questions"); sees("Quiz prompt from: Easy math"); on("Existing questions", true); picture("study-more"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); assertTrue("make more about them: Rules" in platform.clipboard); assertTrue("Return only the new ones" in platform.clipboard); assertTrue("slides-1 = \"Slides.pdf\"" in platform.clipboard)
-        val old = platform.handedOver.single { it.name == QuizPrompt.EXISTING }; assertTrue("[picture: " in File(old.path).readText()); assertEquals(2, library[l.id]!!.keys.size, "The same files keep their keys"); press("Done")
+        val old = inZip().getValue(QuizPrompt.EXISTING); assertTrue("[picture: " in old.decodeToString()); assertEquals(2, library[l.id]!!.keys.size, "The same files keep their keys"); press("Done")
         // The second file joins, and progress stays.
         import("test-subject/Lecture 1 Addition - More quiz.zip"); press("Add 3 questions"); until("more") { count(l) == 19 }; import("test-subject/Lecture 1 Addition - More flashcards.zip"); press("Add 2 flashcards"); until("more cards") { count(l) == 21 }; assertEquals(1, runBlocking { store.items(l.id).sumOf { store.answers(it.id).size } })
     }

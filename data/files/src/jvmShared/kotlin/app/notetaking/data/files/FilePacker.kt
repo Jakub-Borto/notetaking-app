@@ -12,6 +12,7 @@ import java.util.zip.ZipOutputStream
 
 class FilePacker(private val root: File, private val io: CoroutineDispatcher) : Packer {
     override suspend fun folder(name: String) = withContext(io) { File(root, "ai").deleteRecursively(); File(File(root, "ai"), name).apply { mkdirs() }.path }
+    override suspend fun clean() { withContext(io) { File(root, "ai").deleteRecursively() } }
     override suspend fun size(path: String) = withContext(io) { File(path).walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
     override suspend fun text(path: String, text: String) { withContext(io) { File(path).writeText(text) } }
     override suspend fun copy(from: String, to: String) { withContext(io) { File(from).copyTo(File(to), true) } }

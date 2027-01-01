@@ -83,14 +83,19 @@ fun aiFilesDialog(m: AppModel, n: NodeState, start: PromptUse = PromptUse.Notes)
     val chosen = all.filter { it.first in on }.flatMap { it.third }; val quiz = use != PromptUse.Notes; val prompt = from?.second ?: if (quiz) QuizPrompt.FIRST else null
     var items by remember { mutableStateOf<List<ItemState>>(emptyList()) }; LaunchedEffect(Unit) { items = m.read { m.store.items(n.id) } }
     var old by remember(use) { mutableStateOf(use == PromptUse.More) }; val existing = if (use == PromptUse.More && old) items else emptyList()
+    // Only asked when there is such a page.
+    var split by remember { mutableStateOf(false) }; val notes = chosen.filter { it.type == NodeType.Note }
+    val endless by produceState(false, notes.map { it.id }) { value = m.read { notes.any { n -> m.store.pages(n.id).any { it.isShown && it.type == PageType.Endless } } } }
     fun stop() { job?.cancel(); close() }
     fun go() { job = m.run("The files could not be prepared.", "preparing files for AI") {
         try {
             if (!quiz) prompt?.let(m.s.platform::copyText)
-            val made = m.prepareForAi(n, chosen, if (existing.isEmpty()) null else QuizPrompt.existing(existing)) { text, part -> step = text to part }
+            val made = m.prepareForAi(n, chosen, if (existing.isEmpty()) null else QuizPrompt.existing(existing), split && endless) { text, part -> step = text to part }
             // The keys in the prompt say which PDF is meant when the questions come back (FILE-6).
             val whole = if (!quiz) prompt else { m.s.study.remember(n.id, made.sent.mapNotNull { it.key }); QuizPrompt.text(prompt!!, made.sent, existing.isNotEmpty(), if (existing.isEmpty()) emptyList() else m.book?.weakTopics(n.id).orEmpty()).also(m.s.platform::copyText) }
-            close(); aiReadyDialog(m, whole, made, quiz); if (made.files.isNotEmpty()) m.s.platform.handOver(made.folder, made.files)
+            // The laptop gives one zip in Downloads, and nothing else is left over (AI-3).
+            val name = if (m.s.platform.isTablet || made.zip == null) null else m.s.platform.toDownloads(made.zip).also { m.s.packer.clean() }
+            close(); aiReadyDialog(m, whole, made, quiz, name); if (m.s.platform.isTablet && made.files.isNotEmpty()) m.s.platform.handOver(made.folder, made.files)
         } finally { job = null; step = "" to 0f }
     } }
     AppDialog("Get files for AI", ::stop, 600.dp, buttons = { AppButton("Cancel", ::stop); AppButton(if (prompt != null) "Copy prompt and get files" else "Get files", ::go, icon = Icons.Sparkles, kind = ButtonKind.Primary, enabled = job == null && (chosen.isNotEmpty() || prompt != null)) }) {
@@ -105,6 +110,7 @@ fun aiFilesDialog(m: AppModel, n: NodeState, start: PromptUse = PromptUse.Notes)
         } }
         Column {
             for ((t, name, list) in all) CheckRow(name, t in on && list.isNotEmpty(), { yes -> on = if (yes) on + t else on - t }, if (list.isEmpty()) "none" else if (t == NodeType.Note || t == NodeType.Pdf || list.all { it.file?.extension == "pdf" }) "${list.size} PDF" else plural(list.size, "file"), enabled = list.isNotEmpty())
+            if (endless) CheckRow("Split endless pages into A4 pages", split, { split = it })
             if (use == PromptUse.More) CheckRow("Existing questions", old && items.isNotEmpty(), { old = it }, if (items.isEmpty()) "none" else plural(items.size, "item"), enabled = items.isNotEmpty())
         }
         if (use == PromptUse.More) Quiet("Your old questions go along, so nothing repeats. Claude makes more about what you often get wrong.", maxLines = 3)
@@ -124,12 +130,12 @@ private fun whereForPrompt(m: AppModel, n: NodeState, use: PromptUse): Unit = m.
 class ForAi(val folder: String, val files: List<OutFile>, val zip: OutFile?, /** Names of what is still on its way from OneDrive. */ val missing: List<String>, /** What the prompt for questions says about the files. */ val sent: List<SentFile> = emptyList())
 
 /** [existing]: the questions that are there already, for more of them. */
-suspend fun AppModel.prepareForAi(lecture: NodeState, chosen: List<NodeState>, existing: String? = null, step: (String, Float) -> Unit): ForAi {
+suspend fun AppModel.prepareForAi(lecture: NodeState, chosen: List<NodeState>, existing: String? = null, /** Endless pages become A4 pages. */ split: Boolean = false, step: (String, Float) -> Unit): ForAi {
     val folder = s.packer.folder(fileName(lecture.name)); val missing = ArrayList<String>(); val parts = ArrayList<AiPart>()
     // Making the PDFs of the notes is most of the work, the rest is copying.
     for ((i, x) in chosen.withIndex()) when (x.type) {
         NodeType.Note -> { fun say(page: String, part: Float) = step("Making a PDF of “${x.name}”…$page", (i + part) / chosen.size * .7f)
-            say("", 0f); val f = "${s.outFolder}/${newId()}.pdf"; val pages = writePdf(x.id, f, true, true) { a, b -> say(" Page $a of $b", a.toFloat() / b) }; if (pages > 0) parts += AiPart(AiPart.Kind.Note, fileName(x.name), f, pages = pages, id = x.id) }
+            say("", 0f); /* Next to the folder, so that it is cleaned up with it. */ val f = "$folder/../${newId()}.pdf"; val pages = writePdf(x.id, f, true, split) { a, b -> say(" Page $a of $b", a.toFloat() / b) }; if (pages > 0) parts += AiPart(AiPart.Kind.Note, fileName(x.name), f, pages = pages, id = x.id) }
         NodeType.Pdf, NodeType.Recording -> { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else parts += AiPart(if (x.type == NodeType.Pdf) AiPart.Kind.Slides else AiPart.Kind.Recording, fileName(x.name.removeSuffix(".pdf")), path, f.extension, if (x.type == NodeType.Pdf) f.pages.takeIf { it > 0 } ?: s.pdf.pages(path).size else 0, id = x.id) }
         NodeType.AiNote -> if (x.file != null) { val f = x.file!!; val path = s.files.path(f.hash); if (path == null) missing += x.name else parts += AiPart(AiPart.Kind.AiPdf, fileName(x.name), path, pages = f.pages, id = x.id) } else parts += AiPart(AiPart.Kind.AiNote, fileName(x.name), text = x.text.sorted.joinToString("\n\n---\n\n") { it.value.text })
         else -> Unit
@@ -147,16 +153,17 @@ suspend fun AppModel.prepareForAi(lecture: NodeState, chosen: List<NodeState>, e
     return ForAi(folder, files, zip, missing, QuizPrompt.name(plan, { p -> parts.firstOrNull { it.path == p } }, library.all[lecture.id]?.keys.orEmpty()))
 }
 
-private fun aiReadyDialog(m: AppModel, prompt: String?, made: ForAi, quiz: Boolean): Unit = m.show { close ->
+/** [saved]: the name of the zip in Downloads, on the laptop. */
+private fun aiReadyDialog(m: AppModel, prompt: String?, made: ForAi, quiz: Boolean, saved: String?): Unit = m.show { close ->
     AppDialog(if (prompt != null && made.files.isNotEmpty()) "Prompt copied, files ready" else if (prompt != null) "Prompt copied" else "Files ready", close, buttons = {
         if (m.s.platform.isTablet && made.zip != null) AppButton("Share as one zip", { m.run("The files could not be shared.", "sharing a zip") { m.s.platform.handOver(made.folder, listOf(made.zip)) } })
         if (prompt != null) AppButton("Copy prompt again", { m.s.platform.copyText(prompt); m.toasts.show("Prompt copied") })
         AppButton("Done", close, kind = ButtonKind.Primary)
     }) {
-        if (made.files.isNotEmpty()) Label(if (m.s.platform.isTablet) "The share menu opens with ${plural(made.files.size, "file")}." else "The folder with your files opens: ${plural(made.files.size, "file")}, and all of them again as one zip.", lineHeight = 24.sp)
-        val steps = listOfNotNull(if (prompt != null) "Paste the prompt into Claude" else null, if (made.files.isNotEmpty()) "Add the files" else null, if (quiz) "Download the files that Claude makes, come back and press “Import” under “Quiz” and under “Flashcards”" else "Save Claude’s answer as a PDF, come back and press “PDF” under “AI notes”")
+        if (made.files.isNotEmpty()) Label(if (m.s.platform.isTablet) "The share menu opens with ${plural(made.files.size, "file")}." else "“$saved” is in your Downloads folder, with ${plural(made.files.size, "file")} in it.", lineHeight = 24.sp)
+        val steps = listOfNotNull(if (prompt != null) "Paste the prompt into Claude" else null, if (made.files.isNotEmpty()) (if (saved != null) "Add the zip" else "Add the files") else null, if (quiz) "Download the files that Claude makes, come back and press “Import” under “Quiz” and under “Flashcards”" else "Save Claude’s answer as a PDF, come back and press “PDF” under “AI notes”")
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { steps.forEachIndexed { i, t -> Row { Label("${i + 1}.", Modifier.width(26.dp), color = Colors.Quiet); Label(t) } } }
-        if (made.files.size > AiPlan.MAX_FILES) Quiet("Claude takes at most 20 files in one chat, and these are ${made.files.size}. Send the rest in a second chat.", maxLines = 3)
+        if (saved == null && made.files.size > AiPlan.MAX_FILES) Quiet("Claude takes at most 20 files in one chat, and these are ${made.files.size}. Send the rest in a second chat.", maxLines = 3)
         if (made.missing.isNotEmpty()) Quiet("Not included, because they are still waiting for OneDrive: ${made.missing.joinToString()}", maxLines = 4)
     }
 }

@@ -31,6 +31,8 @@ interface Platform {
     suspend fun takePhoto(): PickedFile?
     /** The tablet opens the share menu, the laptop asks where to save. Returns a message for the user, or null when they cancelled. */
     suspend fun deliver(files: List<OutFile>, title: String): String?
-    /** The tablet shares the files, the laptop opens the folder they are in (AI-3). */
+    /** Shares the files. Only on the tablet and the phone (AI-3). */
     suspend fun handOver(folder: String, files: List<OutFile>)
+    /** Puts a file into the user's Downloads folder and shows it there. Nothing that is there already is replaced. Returns its name. Only on the laptop (AI-3). */
+    suspend fun toDownloads(file: OutFile): String = throw UnsupportedOperationException()
 }

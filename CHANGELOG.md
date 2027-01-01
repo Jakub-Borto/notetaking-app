@@ -2,6 +2,13 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## 3.1.1
+
+On the tablet and the phone, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+- "Get files for AI" on the laptop now makes one zip in your Downloads folder. Until now you got every file twice, in a folder inside the app.
+- Endless pages stay one page in the files for AI and in "Export PDF". "Split endless pages into A4 pages" can still be turned on in both.
+
 ## 3.1.0
 
 On the tablet, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards. Update the laptop and the tablet before you use the app on the phone.

@@ -167,10 +167,26 @@ class LectureToolsTest {
     @Test fun `AI-1 AI-2 AI-3 AI-5 files for AI with a prompt, without one, and what is missing`() = appTest(audio = audio) {
         lecture(); val id = named("Lecture 3: Eigenvalues").id; val pdf = File(folder, "s.pdf"); runBlocking { model.writePdf(named("To do").id, pdf.path, true, true); model.importInto(id, PickedFile("Slides 3.pdf", pdf.path)); services.organizer.aiNote("Summary", id, "# Text"); services.organizer.file(NodeType.AiNote, "Explained", id, services.files.add(pdf.path, "pdf").copy(pages = 1)); services.organizer.file(NodeType.Recording, "Far away", id, FileRef("a".repeat(64), 5, "m4a", durationMs = 1000)) }
         press("Get files for AI"); sees("Prompt from: Algebra"); picture("ai-files"); test.onNodeWithContentDescription("AI notes").assertIsOff(); press("AI notes"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); assertEquals(named("Algebra").prompt, platform.clipboard); sees("Far away", true); picture("ai-ready")
-        until("handed over") { platform.handedOver.isNotEmpty() }; assertEquals(setOf("Worked examples.pdf", "Eigenvalues.pdf", "Slides 3.pdf", "Summary.md", "Explained.pdf"), platform.handedOver.map { it.name }.toSet()); assertEquals("# Text", File(platform.handedOver.first { it.name == "Summary.md" }.path).readText()); assertContentEquals(pdf.readBytes(), File(platform.handedOver.first { it.name == "Slides 3.pdf" }.path).readBytes())
-        val zip = File(platform.handedOver[0].path).parentFile.listFiles()!!.single { it.name.endsWith(".zip") }; ZipFile(zip).use { z -> assertEquals(5, z.size()) }; press("Done")
+        // One zip in Downloads, and nothing of it is left in the app's own folder.
+        sees("“Lecture 3- Eigenvalues.zip” is in your Downloads folder, with 5 files in it."); sees("Add the zip"); assertTrue(platform.handedOver.isEmpty()); val zip = File(folder, "got.zip").apply { writeBytes(platform.downloads.values.single()) }
+        ZipFile(zip).use { z -> assertEquals(setOf("Worked examples.pdf", "Eigenvalues.pdf", "Slides 3.pdf", "Summary.md", "Explained.pdf"), z.entries().toList().map { it.name }.toSet()); val bytes = { n: String -> z.getInputStream(z.getEntry(n)).readBytes() }; assertEquals("# Text", bytes("Summary.md").decodeToString()); assertContentEquals(pdf.readBytes(), bytes("Slides 3.pdf")) }
+        assertFalse(File(this.folder, "ai").exists()); press("Done")
         // Without any prompt: write one, and choose for what it counts.
         runBlocking { services.organizer.prompt(named("Math").id, ""); services.organizer.prompt(named("Algebra").id, "") }; press("Get files for AI"); sees("No prompt found"); press("Write one"); sees("Only this lecture"); press("Math"); type("Notes", "Explain it"); press("Save prompts"); sees("Prompt from: Math"); assertEquals("Explain it", named("Math").prompt); press("Cancel")
+    }
+
+    @Test fun `AI-2 AI-3 the tablet still shares the files themselves, or one zip`() = appTest(audio = audio, tablet = true) {
+        lecture(); press("Get files for AI"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); until("shared") { platform.handedOver.map { it.name }.toSet() == setOf("Worked examples.pdf", "Eigenvalues.pdf") }; assertTrue(platform.downloads.isEmpty())
+        press("Share as one zip"); until("zip") { platform.handedOver.last().name.endsWith(".zip") }
+    }
+
+    @Test fun `AI-2 PDF-7 endless pages are only split when the user wants it`() = appTest(audio = audio) {
+        lecture(); val l = named("Lecture 3: Eigenvalues").id; val note = runBlocking { services.organizer.note("Long", l, PageType.Endless) }; runBlocking { val p = store.pages(note).single(); store.commit(listOf(pageDraft(p, Change.PageRect(app.notetaking.domain.geometry.IntRect(0, 0, 21000, 90000), store.seen)))) }
+        fun pages(): Int { val z = File(folder, "l.zip").apply { writeBytes(platform.downloads.values.last()) }; return ZipFile(z).use { x -> org.apache.pdfbox.Loader.loadPDF(x.getInputStream(x.getEntry("Long.pdf")).readBytes()).use { it.numberOfPages } } }
+        press("Get files for AI"); sees("Split endless pages into A4 pages"); test.onNodeWithContentDescription("Split endless pages into A4 pages").assertIsOff(); press("Copy prompt and get files"); sees("Prompt copied, files ready"); assertEquals(1, pages()); press("Done")
+        press("Get files for AI"); press("Split endless pages into A4 pages"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); assertEquals(4, pages()); press("Done")
+        // Without such a page there is nothing to ask. And in "Export PDF" it is off too.
+        runBlocking { services.organizer.delete(note) }; press("Get files for AI"); sees("Which prompt?"); test.waitForIdle(); assertEquals(0, test.onAllNodesWithText("Split endless pages into A4 pages").fetchSemanticsNodes().size)
     }
 }
 
