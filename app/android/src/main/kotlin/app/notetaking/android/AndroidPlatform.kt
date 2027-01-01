@@ -65,6 +65,8 @@ class AndroidPlatform(private val context: Context) : Platform, ReportActions {
             Pick.Audio -> documents!!.launch(arrayOf("audio/*"))
             // Browsers do not agree on what a zip is called.
             Pick.Questions -> documents!!.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream"))
+            // Many apps do not know what an MD file is and call it anything. The name is checked afterwards.
+            Pick.Text -> documents!!.launch(arrayOf("*/*"))
         }
         return wait.await().take(if (many) 100 else 1).map { copyIn(it, copying) }
     }

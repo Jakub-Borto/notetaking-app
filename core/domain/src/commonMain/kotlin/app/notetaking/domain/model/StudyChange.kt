@@ -17,7 +17,12 @@ import kotlinx.serialization.protobuf.ProtoNumber
 /** From how many percent known the next lecture is offered (QUEUE-8). */
 @Serializable data class SubjectLimit(@ProtoNumber(1) val percent: Int) : StudyChange
 /** A prompt besides the one for notes (PROMPT-1). Null removes it. */
-@Serializable data class PromptOf(@ProtoNumber(1) val use: Int, @ProtoNumber(2) val prompt: String? = null) : StudyChange { companion object { const val QUIZ = 1; const val MORE = 2 } }
+@Serializable data class PromptOf(@ProtoNumber(1) val use: Int, @ProtoNumber(2) val prompt: String? = null) : StudyChange { companion object { /** Only for [PromptFile], the prompt for notes is a [Change.NodePrompt]. */ const val NOTES = 0; const val QUIZ = 1; const val MORE = 2 } }
+/**
+ * The MD file of a prompt (AI-8). Its text is in here and not in a file of its own, so it is synced, backed up and restored like the prompt,
+ * and no older version can take it for a file that nobody needs (decision 14). Without a name it was removed.
+ */
+@Serializable data class PromptFile(@ProtoNumber(1) val use: Int, @ProtoNumber(2) val name: String? = null, @ProtoNumber(3) val text: String = "") : StudyChange
 
 // ---- on a lecture
 

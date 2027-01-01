@@ -190,7 +190,7 @@ sealed interface Change {
             Kind(20, ObjectAdd::class, ObjectAdd.serializer()), Kind(21, ObjectDelete::class, ObjectDelete.serializer()), Kind(22, ObjectRestore::class, ObjectRestore.serializer()),
             Kind(23, ObjectErase::class, ObjectErase.serializer()), Kind(24, ObjectMove::class, ObjectMove.serializer()), Kind(25, ObjectShape::class, ObjectShape.serializer()), Kind(26, TextSet::class, TextSet.serializer()),
             Kind(9, SubjectMark::class, SubjectMark.serializer()), Kind(14, SubjectLimit::class, SubjectLimit.serializer()), Kind(15, PromptOf::class, PromptOf.serializer()),
-            Kind(16, QueueIn::class, QueueIn.serializer()), Kind(17, QueuePlace::class, QueuePlace.serializer()), Kind(18, QueueStart::class, QueueStart.serializer()), Kind(19, DeckReset::class, DeckReset.serializer()), Kind(27, SourceKey::class, SourceKey.serializer()),
+            Kind(16, QueueIn::class, QueueIn.serializer()), Kind(17, QueuePlace::class, QueuePlace.serializer()), Kind(18, QueueStart::class, QueueStart.serializer()), Kind(19, DeckReset::class, DeckReset.serializer()), Kind(27, SourceKey::class, SourceKey.serializer()), Kind(28, PromptFile::class, PromptFile.serializer()),
             Kind(30, ItemCreate::class, ItemCreate.serializer()), Kind(31, ItemBin::class, ItemBin.serializer()), Kind(32, ImportCreate::class, ImportCreate.serializer()), Kind(33, ImportBin::class, ImportBin.serializer()),
             Kind(34, AnswerAdd::class, AnswerAdd.serializer()), Kind(35, AnswerUpdate::class, AnswerUpdate.serializer()), Kind(36, StudyTime::class, StudyTime.serializer()), Kind(37, StudyGoal::class, StudyGoal.serializer()),
         )
@@ -207,7 +207,7 @@ sealed interface Change {
         val QUIET_KINDS = setOf(16, 17, 18, 19, 27) + STUDY_KINDS - 30
         val KNOWN: Set<Int> = byNumber.keys
         /** Kinds that came after version 0.11. An older version keeps such operations without understanding them, so they are looked at again after an update. */
-        val LATER = setOf(8, 9, 14, 15, 16, 17, 18, 19, 27) + STUDY_KINDS
+        val LATER = setOf(8, 9, 14, 15, 16, 17, 18, 19, 27, 28) + STUDY_KINDS
     }
 }
 

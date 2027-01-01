@@ -31,6 +31,8 @@ class Organizer(private val store: Store, private val nowMs: () -> Long) {
     suspend fun color(id: Id, color: String) { store.commit(listOf(nodeDraft(id, Change.NodeColor(color)))) }
     /** An empty prompt removes it (ORG-6). */
     suspend fun prompt(id: Id, prompt: String) { store.commit(listOf(nodeDraft(id, Change.NodePrompt(prompt.trim().ifEmpty { null })))) }
+    /** Texts and files of the prompts that changed, in one step, so that a file never arrives without its text. */
+    suspend fun prompts(id: Id, changes: List<Change>) { if (changes.isNotEmpty()) store.commit(changes.map { nodeDraft(id, it) }) }
     /** [from]: the versions that this text was made from. Others stay next to it (MERGE-5). */
     suspend fun aiText(id: Id, text: String, from: List<OpId>) { if (library[id] != null) store.commit(listOf(nodeDraft(id, Change.TextSet(RichText(text), from)))) }
 

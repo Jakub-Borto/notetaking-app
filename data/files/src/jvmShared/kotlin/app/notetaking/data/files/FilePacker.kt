@@ -6,6 +6,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -15,6 +17,9 @@ class FilePacker(private val root: File, private val io: CoroutineDispatcher) : 
     override suspend fun clean() { withContext(io) { File(root, "ai").deleteRecursively() } }
     override suspend fun size(path: String) = withContext(io) { File(path).walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
     override suspend fun text(path: String, text: String) { withContext(io) { File(path).writeText(text) } }
+    override suspend fun read(path: String): String? = withContext(io) {
+        try { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(File(path).readBytes())).toString().takeIf { '\u0000' !in it } } catch (e: CharacterCodingException) { /* Expected: not every file is text, and the window says so. */ null }
+    }
     override suspend fun copy(from: String, to: String) { withContext(io) { File(from).copyTo(File(to), true) } }
     override suspend fun zip(files: List<OutFile>, target: String, progress: (Float) -> Unit) { withContext(io) {
         val all = files.sumOf { File(it.path).length() }.coerceAtLeast(1); var done = 0L

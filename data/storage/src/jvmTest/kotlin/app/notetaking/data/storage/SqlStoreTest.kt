@@ -228,6 +228,15 @@ class SqlStoreTest {
         old("UPDATE setting SET value = '8:1' WHERE key = 'caught-up'"); assertEquals(want, t.picture()); val once = t.store.setting("caught-up"); t.reopen(); assertEquals(once, t.store.setting("caught-up"))
     }
 
+    @Test fun `AI-8 INST-6 an MD file that version 3_1_1 received without understanding it is there after the update`() = test { t ->
+        t.store.commit(listOf(nodeDraft("b", Change.NodeCreate(NodeType.Folder, null, "B")))); val before = t.store.library.value["b"]!!; val file = PromptFile(PromptOf.QUIZ, "How.md", "# Text"); t.store.commit(listOf(nodeDraft("b", file))); val seen = t.store.seen.devices.values.sumOf { it.size }
+        t.store.close(); java.sql.DriverManager.getConnection("jdbc:sqlite:${t.files.database.path}").use { d ->
+            d.prepareStatement("UPDATE node SET state = ? WHERE id = 'b'").use { it.setBytes(1, proto.encodeToByteArray(NodeState.serializer(), before)); it.execute() }
+            d.createStatement().execute("UPDATE setting SET value = '${(Change.LATER - 28).sorted().joinToString(",")}:99' WHERE key = 'caught-up'")
+        }
+        t.reopenClosed(); assertEquals(file, t.store.library.value["b"]!!.promptFile(PromptOf.QUIZ)); assertEquals(seen, t.store.seen.devices.values.sumOf { it.size })
+    }
+
     @Test fun `SAVE-5 a file that is not a database at all does not stop the start`() = test { t ->
         t.store.commit(note); t.files.dailyBackup(t.store); t.store.close()
         for (end in listOf("-wal", "-shm")) File(t.files.database.path + end).delete()

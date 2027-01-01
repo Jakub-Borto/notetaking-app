@@ -217,12 +217,12 @@ fun Preview(m: AppModel, page: PageState?, modifier: Modifier) {
 /** Says whose prompt applies here (ORG-6). */
 @Composable
 fun PromptBar(m: AppModel, library: Library, n: NodeState, button: @Composable () -> Unit = {}) {
-    val from = library.promptFor(n); val own = from?.id == n.id; val word = if (n.type == NodeType.Lecture) "lecture" else "folder"
+    val used = library.promptOf(n, PromptUse.Notes); val from = used?.from; val own = from?.id == n.id; val word = if (n.type == NodeType.Lecture) "lecture" else "folder"
     CardBox(Modifier.fillMaxWidth()) {
         FlowRow(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).widthIn(min = 220.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Icon(Icons.MessageSquareText, 24.dp, Colors.Highlight)
-                Column { Label(if (from == null) "No prompt yet" else if (own) "This $word’s own prompt" else "Prompt from: ${from.name}", weight = FontWeight.Bold, maxLines = 1); Quiet(from?.prompt?.replace('\n', ' ') ?: "Add one here, or in a folder above."); others(library, n)?.let { Quiet(it) } }
+                Column { Label(if (from == null) "No prompt yet" else if (own) "This $word’s own prompt" else "Prompt from: ${from.name}", weight = FontWeight.Bold, maxLines = 1); Quiet(used?.short ?: "Add one here, or in a folder above."); others(library, n)?.let { Quiet(it) } }
             }
             AppButton(if (n.hasPrompt) "Edit prompt" else "Add own prompt", { promptDialog(m, n) })
             button()
@@ -232,9 +232,9 @@ fun PromptBar(m: AppModel, library: Library, n: NodeState, button: @Composable (
 
 /** Where the prompts for questions come from. Null while there are none, so that nothing new is in the way. */
 private fun others(library: Library, n: NodeState): String? {
-    fun from(use: PromptUse) = library.promptOf(n, use)?.first
-    val quiz = from(PromptUse.Quiz); val more = from(PromptUse.More)?.takeIf { it.morePrompt != null }; if (quiz == null && more == null) return null
-    fun name(x: NodeState?) = if (x == null) "the simple one" else if (x.id == n.id) "own" else "from ${x.name}"
+    fun from(use: PromptUse) = library.promptOf(n, use)
+    val quiz = from(PromptUse.Quiz); val more = from(PromptUse.More)?.takeIf { !it.quiz }; if (quiz == null && more == null) return null
+    fun name(x: UsedPrompt?) = if (x == null) "the simple one" else if (x.from.id == n.id) "own" else "from ${x.from.name}"
     return "Quiz and flashcards: ${name(quiz)}" + if (more != null) ". More questions: ${name(more)}" else ""
 }
 

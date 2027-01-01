@@ -111,6 +111,8 @@ suspend fun AppModel.exportEverything(step: (String, Float) -> Unit): OutFile {
         when (x.type) {
             NodeType.Folder, NodeType.Lecture -> {
                 val here = place(base); x.prompt?.let { text("$here/Prompt.txt", it) }
+                for (u in PromptUse.entries - PromptUse.Notes) x.promptText(u.code)?.let { text("$here/Prompt, ${u.label}.txt", it) }
+                for (u in PromptUse.entries) x.promptFile(u.code)?.let { f -> text(place("$here/Prompt, ${u.label}, ${f.name!!.substringBeforeLast('.')}", ".${f.name!!.substringAfterLast('.')}"), f.text) }
                 for (c in l.inside(x).filter { l.parentOf(it)?.id == x.id && !it.isBinned }.sortedBy { it.type != NodeType.Pdf }) go(c, "$here/")
                 if (x.type == NodeType.Lecture) for ((deck, q) in exportQuestions(x, answered)) {
                     val at = "$here/${if (deck == Deck.Quiz) "Quiz" else "Flashcards"}"; text("$at/questions.json", q.json)

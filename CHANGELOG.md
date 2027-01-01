@@ -2,6 +2,15 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## 3.2.0
+
+On the tablet and the phone, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+- Each of the three prompts can now have an MD file with long instructions, next to the short text. Press "Edit prompt", then "Add MD file".
+- "Get files for AI" puts that file into the zip, and the copied prompt tells Claude to open it and do what it says.
+- The file is on all your devices, like the prompt itself. Update all of them: an older version keeps the file, but does not show it.
+- "Export everything" now also contains the prompts for questions and the MD files.
+
 ## 3.1.1
 
 On the tablet and the phone, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

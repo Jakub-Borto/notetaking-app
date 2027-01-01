@@ -4,7 +4,7 @@ package app.notetaking.application
 class PickedFile(val name: String, val path: String)
 
 /** [Questions]: a zip or a JSON file from the chat (IMP-1). */
-enum class Pick { Pdf, Image, Audio, Questions }
+enum class Pick { Pdf, Image, Audio, Questions, /** An MD or text file for a prompt (AI-8). */ Text }
 
 /** A finished file for the user, for example an exported PDF. */
 class OutFile(val name: String, val path: String)

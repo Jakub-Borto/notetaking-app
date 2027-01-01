@@ -22,7 +22,7 @@ class BackupTest {
     /** Everything that a backup promises, by ID. */
     private fun content(d: SimDevice): Map<String, String> = buildMap {
         for (n in d.nodes()) {
-            put(n.id, "${n.type} '${n.name}' in ${n.parent?.takeIf { d.t.node(it)?.exists == true }} ${n.color} ${n.prompt} binned=${n.isBinned} ${n.text.sorted.firstOrNull()?.value?.text} subject=${n.isSubject} ${n.limit} ${n.quizPrompt} ${n.morePrompt} queued=${n.isQueued} place=${n.order} resets=${n.resets.values.filter { !it.value.undone }.map { it.value.id }.sorted()}")
+            put(n.id, "${n.type} '${n.name}' in ${n.parent?.takeIf { d.t.node(it)?.exists == true }} ${n.color} ${n.prompt} binned=${n.isBinned} ${n.text.sorted.firstOrNull()?.value?.text} subject=${n.isSubject} ${n.limit} ${n.quizPrompt} ${n.morePrompt} ${(0..2).map { n.promptFile(it) }} queued=${n.isQueued} place=${n.order} resets=${n.resets.values.filter { !it.value.undone }.map { it.value.id }.sorted()}")
             if (n.type == NodeType.Note) for (p in d.t.pagesOf(n.id).filter { it.exists }) put(p.id, if (p.isShown) d.page(p) else "in the bin")
         }
         val m = d.t as app.notetaking.domain.merge.MemoryTables

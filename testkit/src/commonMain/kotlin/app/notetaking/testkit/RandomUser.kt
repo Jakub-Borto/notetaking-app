@@ -54,7 +54,7 @@ class RandomUser(private val d: SimDevice, private val rnd: Random) {
         val items = m.items.values.filter { it.exists }; val item = items.any1(); fun about(i: ItemState, c: StudyChange) = d.act(Draft(i.lecture, "", i.id, c))
         when (rnd.nextInt(16)) {
             0 -> nodes.filter { it.type == NodeType.Folder }.any1()?.let { d.act(nodeDraft(it.id, if (rnd.nextInt(3) > 0) SubjectMark(rnd.nextInt(4) > 0) else SubjectLimit(rnd.nextInt(100)))) }
-            1 -> nodes.any1()?.let { d.act(nodeDraft(it.id, PromptOf(rnd.nextInt(1, 3), if (rnd.nextInt(3) > 0) word() else null))) }
+            1 -> nodes.any1()?.let { d.act(nodeDraft(it.id, PromptOf(rnd.nextInt(1, 3), if (rnd.nextInt(3) > 0) word() else null)), nodeDraft(it.id, if (rnd.nextInt(3) > 0) PromptFile(rnd.nextInt(3), word() + ".md", word()) else PromptFile(rnd.nextInt(3)))) }
             2 -> lecture?.let { d.act(nodeDraft(it.id, QueueIn(rnd.nextInt(3) > 0, now, rnd.nextBoolean())), nodeDraft(it.id, QueuePlace(nodes.any1()!!.id, word()))) }
             3 -> lecture?.let { d.act(nodeDraft(it.id, QueueStart(now))) }
             4 -> lecture?.let { l -> val old = l.resets.values.toList().any1()?.value; d.act(nodeDraft(l.id, if (old != null && rnd.nextBoolean()) old.copy(undone = true) else DeckReset(d.newId(), rnd.nextInt(2), now))) }

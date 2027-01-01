@@ -214,6 +214,7 @@ There is no separate "Get files for quiz". The blue "Get files for AI" does it, 
 
 - Each one is inherited from the folders **on its own**. A folder can have its own quiz prompt and still use the notes prompt from the folder above.
 - "Edit prompt" opens one window with all three.
+- Each one has a text and can have an MD file (AI-8 in the SPEC). *(Wished by the user 2027-01-01.)*
 - Without a prompt for more questions, the app uses the one for quiz and flashcards. Without that, the first quiz prompt (MAKE-5).
 
 **MAKE-2** "Get files for AI" first asks which prompt the user wants, shows it, and then selects the files that fit. The user can still change the files. "More questions" opens the same window with that prompt already chosen, and adds the existing questions. *(Decided 2026-12-30.)*

@@ -15,12 +15,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.notetaking.application.AiPrompt
 import app.notetaking.application.Library
+import app.notetaking.application.Pick
+import app.notetaking.application.PickedFile
 import app.notetaking.application.Place
+import app.notetaking.application.errors.ExpectedProblem
 import app.notetaking.domain.model.*
 import app.notetaking.ui.design.*
 
@@ -129,38 +134,75 @@ fun deleteDialog(m: AppModel, n: NodeState): Unit = m.show { close ->
     }
 }
 
-/** The three prompts (PROMPT-1). Null: the one that exists since the beginning, for making AI notes. */
-enum class PromptUse(val label: String, val code: Int?) { Notes("Notes", null), Quiz("Quiz and flashcards", PromptOf.QUIZ), More("More questions", PromptOf.MORE) }
-fun NodeState.ownPrompt(use: PromptUse) = when (use) { PromptUse.Notes -> prompt; PromptUse.Quiz -> quizPrompt; PromptUse.More -> morePrompt }
-val NodeState.hasPrompt get() = PromptUse.entries.any { ownPrompt(it) != null }
-/** The prompt that counts here and whose it is. */
-fun Library.promptOf(n: NodeState, use: PromptUse): Pair<NodeState, String>? = if (use.code == null) promptFor(n)?.let { it to it.prompt!! } else quizPromptFor(n, use.code)?.let { it to ((if (use == PromptUse.More) it.morePrompt else null) ?: it.quizPrompt!!) }
+/** The three prompts (PROMPT-1). [code]: see [PromptOf]. */
+enum class PromptUse(val label: String, val code: Int) { Notes("Notes", PromptOf.NOTES), Quiz("Quiz and flashcards", PromptOf.QUIZ), More("More questions", PromptOf.MORE) }
+val NodeState.hasPrompt get() = PromptUse.entries.any { hasPrompt(it.code) }
 
-/** All prompts of a folder or lecture in one window. [after]: where the user came from. [first]: ready for typing. */
+/** The prompt that counts somewhere, and whose it is. [quiz]: there is none for more questions, so it is the one for the quiz. */
+class UsedPrompt(val from: NodeState, val text: String?, val file: PromptFile?, val quiz: Boolean) {
+    /** In one line, for the bars. */
+    val short get() = listOfNotNull(text?.replace('\n', ' '), file?.let { "With the file “${it.name}”" }).joinToString(" · ")
+}
+fun Library.promptOf(n: NodeState, use: PromptUse): UsedPrompt? {
+    val from = (if (use == PromptUse.Notes) promptFor(n) else quizPromptFor(n, use.code)) ?: return null
+    val code = if (from.hasPrompt(use.code)) use.code else PromptOf.QUIZ
+    return UsedPrompt(from, from.promptText(code), from.promptFile(code), code != use.code)
+}
+
+/** All prompts of a folder or lecture in one window, each with a text and an MD file (AI-8). [after]: where the user came from. [first]: ready for typing. */
 fun promptDialog(m: AppModel, n: NodeState, first: PromptUse = PromptUse.Notes, after: () -> Unit = {}): Unit = m.show { close ->
-    val library by m.store.library.collectAsState(); val texts = remember { mutableStateMapOf<PromptUse, String>().apply { for (u in PromptUse.entries) put(u, n.ownPrompt(u).orEmpty()) } }
+    val library by m.store.library.collectAsState(); val texts = remember { mutableStateMapOf<PromptUse, String>().apply { for (u in PromptUse.entries) put(u, n.promptText(u.code).orEmpty()) } }
+    val files = remember { mutableStateMapOf<PromptUse, PromptFile>().apply { for (u in PromptUse.entries) n.promptFile(u.code)?.let { put(u, it) } } }
+    fun choose(u: PromptUse) = m.run("The file could not be added.", "adding a file to a prompt") { m.choose(Pick.Text).firstOrNull()?.let { files[u] = readPromptFile(m, it, u) } }
     AppDialog("Prompts for “${n.name}”", { close(); after() }, 640.dp, buttons = {
         AppButton("Cancel", { close(); after() })
         AppButton("Save prompts", { close(); m.run("The prompts could not be saved.", "saving a prompt") {
-            for (u in PromptUse.entries) if (texts.getValue(u).trim() != n.ownPrompt(u).orEmpty()) if (u.code == null) m.s.organizer.prompt(n.id, texts.getValue(u)) else m.s.study.prompt(n.id, u.code, texts.getValue(u))
+            m.s.organizer.prompts(n.id, PromptUse.entries.flatMap { u ->
+                val text = texts.getValue(u).trim().ifEmpty { null }
+                listOfNotNull(
+                    if (text == n.promptText(u.code)) null else if (u == PromptUse.Notes) Change.NodePrompt(text) else PromptOf(u.code, text),
+                    if (files[u] == n.promptFile(u.code)) null else files[u] ?: PromptFile(u.code),
+                )
+            })
             after(); m.toasts.show("Prompts saved")
         } }, kind = ButtonKind.Primary)
     }) {
         for (u in PromptUse.entries) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val hint = when (u) { PromptUse.Notes -> "What should Claude do with these files?"; PromptUse.Quiz -> "What kind of questions, and how many?"; PromptUse.More -> "What should be different the next time?" }
             if (u == first) FirstInput(texts.getValue(u), { texts[u] = it }, u.label, hint, singleLine = false, minHeight = 92.dp) else TextInput(texts.getValue(u), { texts[u] = it }, Modifier.fillMaxWidth(), hint, u.label, false, 92.dp)
-            if (texts.getValue(u).isBlank()) Quiet("Empty: " + without(library, n, u, texts), maxLines = 3)
+            PromptFileRow(u, files[u], { choose(u) }, { files.remove(u) })
+            if (texts.getValue(u).isBlank() && files[u] == null) Quiet("Empty: " + without(library, n, u) { !texts[it].isNullOrBlank() || files[it] != null }, maxLines = 3)
         }
+        Quiet("Long instructions fit into an MD file. It comes along with the files for AI, and the app tells Claude to open it and do what it says.", maxLines = 4)
         Quiet("The app adds the file format for questions by itself. Everything inside uses these prompts, unless it has its own.", maxLines = 4)
     }
 }
 
-/** What counts when this prompt is empty. */
-private fun without(library: Library, n: NodeState, u: PromptUse, texts: Map<PromptUse, String>): String {
+/** The MD file of one prompt, or the button to add one. */
+@Composable
+private fun PromptFileRow(u: PromptUse, f: PromptFile?, onChoose: () -> Unit, onRemove: () -> Unit) {
+    if (f == null) AppButton("Add MD file", onChoose, Modifier.testTag("prompt-file-${u.name}"), icon = Icons.FileUp)
+    else CardBox(Modifier.fillMaxWidth(), Colors.Screen) { Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Icon(Icons.FileText, 20.dp, Colors.Highlight)
+        Column(Modifier.weight(1f)) { Label(f.name!!, maxLines = 1); Quiet(sizeText(f.text.encodeToByteArray().size.toLong())) }
+        AppButton("Replace", onChoose, Modifier.testTag("prompt-file-${u.name}")); IconButton(Icons.X, "Remove the file for “${u.label}”", onRemove)
+    } }
+}
+
+private suspend fun readPromptFile(m: AppModel, f: PickedFile, u: PromptUse): PromptFile {
+    if (!AiPrompt.fits(f.name)) throw ExpectedProblem("“${f.name}” is not an MD or TXT file.")
+    if (m.s.packer.size(f.path) > AiPrompt.MAX_BYTES) throw ExpectedProblem("“${f.name}” is too large. A prompt file can have up to ${sizeText(AiPrompt.MAX_BYTES)}.")
+    val text = m.s.packer.read(f.path) ?: throw ExpectedProblem("“${f.name}” could not be read as text. Save it as UTF-8 and try again.")
+    if (text.isBlank()) throw ExpectedProblem("“${f.name}” is empty.")
+    return PromptFile(u.code, "${fileName(f.name.substringBeforeLast('.'))}.${f.name.substringAfterLast('.')}", text)
+}
+
+/** What counts when this prompt is empty. [filled]: what is in the window now. */
+private fun without(library: Library, n: NodeState, u: PromptUse, filled: (PromptUse) -> Boolean): String {
     val above = library.parentOf(n)?.let { library.promptOf(it, u) }
     return when {
-        u == PromptUse.More && above?.first?.morePrompt == null && !texts[PromptUse.Quiz].isNullOrBlank() -> "the one for quiz and flashcards is used."
-        above != null -> "the one from “${above.first.name}” is used."
+        u == PromptUse.More && above?.quiz != false && filled(PromptUse.Quiz) -> "the one for quiz and flashcards is used."
+        above != null -> "the one from “${above.from.name}” is used."
         u == PromptUse.Notes -> "there is no prompt for notes."
         u == PromptUse.More -> "the one for quiz and flashcards is used."
         else -> "the app has a simple one: about 10 choice questions, 5 open questions and 10 flashcards."

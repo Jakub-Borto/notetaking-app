@@ -56,6 +56,8 @@ data class NodeState(
     @ProtoNumber(18) val resets: Map<Id, Latest<DeckReset>> = emptyMap(),
     /** Every meaning that a key ever had. More than one: both devices gave it away without knowing of each other. */
     @ProtoNumber(19) val keys: Set<SourceKey> = emptySet(),
+    /** Of a folder or lecture: the MD file of each prompt. */
+    @ProtoNumber(20) val promptFiles: Map<Int, Latest<PromptFile>> = emptyMap(),
 ) {
     val exists get() = made != null
     val isBinned get() = bin?.value?.binned == true
@@ -71,6 +73,11 @@ data class NodeState(
     val limit get() = limitSet?.value?.percent ?: DEFAULT_LIMIT
     val quizPrompt get() = quizPromptSet?.value?.prompt
     val morePrompt get() = morePromptSet?.value?.prompt
+    /** [use]: see [PromptOf]. */
+    fun promptFile(use: Int): PromptFile? = promptFiles[use]?.value?.takeIf { it.name != null }
+    fun promptText(use: Int): String? = when (use) { PromptOf.NOTES -> prompt; PromptOf.QUIZ -> quizPrompt; PromptOf.MORE -> morePrompt; else -> null }
+    /** A text, a file or both. Together they are one prompt (ORG-4). */
+    fun hasPrompt(use: Int) = promptText(use) != null || promptFile(use) != null
     val isQueued get() = queueSet?.value?.on == true
     /** When a deck was reset, without what was undone. */
     fun resetTimes(deck: Deck): List<Long> = resets.values.map { it.value }.filter { !it.undone && it.deck == deck.ordinal }.map { it.atMs }.sorted()
@@ -93,6 +100,7 @@ data class NodeState(
             is SubjectMark -> copy(subjectSet = newer(subjectSet, c, s))
             is SubjectLimit -> copy(limitSet = newer(limitSet, c, s))
             is PromptOf -> c.copy(prompt = c.prompt?.ifBlank { null }).let { p -> when (p.use) { PromptOf.QUIZ -> copy(quizPromptSet = newer(quizPromptSet, p, s)); PromptOf.MORE -> copy(morePromptSet = newer(morePromptSet, p, s)); else -> this } }
+            is PromptFile -> copy(promptFiles = promptFiles + (c.use to newer(promptFiles[c.use], c, s)))
             is QueueIn -> copy(queueSet = newer(queueSet, c, s))
             is QueuePlace -> copy(placeSet = newer(placeSet, c, s))
             is QueueStart -> copy(startSet = newer(startSet, c, s))
@@ -104,7 +112,7 @@ data class NodeState(
     }
 
     /** What Study knows about it, for bringing it back after it was deleted for good. */
-    fun studyDrafts(): List<Draft> = (listOfNotNull(subjectSet?.value, limitSet?.value, quizPromptSet?.value, morePromptSet?.value, queueSet?.value, placeSet?.value, startSet?.value) + resets.values.map { it.value } + keys).map { nodeDraft(id, it) }
+    fun studyDrafts(): List<Draft> = (listOfNotNull(subjectSet?.value, limitSet?.value, quizPromptSet?.value, morePromptSet?.value, queueSet?.value, placeSet?.value, startSet?.value) + promptFiles.values.map { it.value } + resets.values.map { it.value } + keys).map { nodeDraft(id, it) }
 
     companion object { const val DEFAULT_LIMIT = 80 }
 }

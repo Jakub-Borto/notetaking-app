@@ -132,6 +132,19 @@ class StudyStoreTest {
         assertFailsWith<app.notetaking.application.errors.ExpectedProblem> { d.study.add(listOf(d.organizer.lecture("Alone", null))) }
     }
 
+    @Test fun `AI-8 ORG-4 text and MD file are one prompt, each of the three on its own, and both stay after a restart`() = test { d ->
+        val s = d.organizer.folder("S", null, "blue"); val l = d.lecture("L", s)
+        fun lib() = d.store.library.value
+        fun notes() = lib().promptFor(lib()[l]!!)?.name
+        fun from(use: Int) = lib().quizPromptFor(lib()[l]!!, use)?.name
+        val text = "\uFEFF# Do this\r\n\r\n1. Größe \uD83D\uDE00\n"
+        d.organizer.prompts(s, listOf(Change.NodePrompt("short"), PromptFile(PromptOf.NOTES, "How.md", text), PromptFile(PromptOf.QUIZ, "Quiz.md", "q"))); assertEquals("S", notes()); assertEquals("S", from(PromptOf.QUIZ)); assertEquals("S", from(PromptOf.MORE), "Without one for more questions, the one for the quiz counts"); assertNull(lib()[l]!!.promptFile(PromptOf.NOTES))
+        // Only a file is a prompt too. It is not mixed with the text from above.
+        d.organizer.prompts(l, listOf(PromptFile(PromptOf.NOTES, "Own.md", "own"))); assertEquals("L", notes()); assertNull(lib()[l]!!.prompt); assertEquals("S", from(PromptOf.QUIZ))
+        d.t.reopen(); assertEquals(PromptFile(PromptOf.NOTES, "How.md", text), lib()[s]!!.promptFile(PromptOf.NOTES)); assertEquals("L", notes())
+        d.organizer.prompts(l, listOf(PromptFile(PromptOf.NOTES))); assertNull(lib()[l]!!.promptFile(PromptOf.NOTES)); assertEquals("S", notes()); assertEquals("short", lib()[s]!!.prompt)
+    }
+
     @Test fun `PROMPT-1 each prompt is inherited on its own`() = test { d ->
         val s = d.organizer.folder("S", null, "blue"); val l = d.lecture("L", s); fun from(use: Int) = d.store.library.value.let { it.quizPromptFor(it[l]!!, use)?.let { n -> n.name to (if (use == PromptOf.MORE && n.morePrompt != null) n.morePrompt else n.quizPrompt) } }
         assertNull(from(PromptOf.QUIZ)); d.study.prompt(s, PromptOf.QUIZ, " quiz "); assertEquals("S" to "quiz", from(PromptOf.QUIZ)); assertEquals("S" to "quiz", from(PromptOf.MORE)); d.study.prompt(s, PromptOf.MORE, "more"); d.study.prompt(l, PromptOf.QUIZ, "own"); assertEquals("L" to "own", from(PromptOf.QUIZ)); assertEquals("S" to "more", from(PromptOf.MORE))

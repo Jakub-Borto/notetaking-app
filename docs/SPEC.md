@@ -61,8 +61,8 @@ The clickable prototype in `prototype/index.html` shows every screen. Its drawin
 - **ORG-1** Folders hold folders, lectures and notes, nested without a limit.
 - **ORG-7** Folders can be put in any order by dragging them in the hierarchy: near the upper or lower edge of another folder a line shows the place between, and on its middle the folder moves inside (NAV-11). It works across folders too. The order syncs and counts everywhere, also on Home. Folders that were never placed come after the placed ones, sorted by name, as do lectures and notes.
 - **ORG-2** A lecture belongs to a folder and holds notes, slide PDFs, recordings and AI notes, as many of each as the user wants. All four are on one screen. Several files can be chosen at once, and a tip says how. Below them are the quiz and the flashcards of the lecture (see `docs/STUDY.md`).
-- **ORG-3** Any folder or lecture can have its own prompts, written by the user: for notes, for quiz and flashcards, and for more questions. One window shows all three.
-- **ORG-4** A lecture or folder without a prompt uses the closest one above it, for each of the three on its own. Prompts are never combined. Moving an item changes which prompt applies.
+- **ORG-3** Any folder or lecture can have its own prompts, written by the user: for notes, for quiz and flashcards, and for more questions. One window shows all three. Each has a short text and can have an MD file with long instructions (AI-8).
+- **ORG-4** A lecture or folder without a prompt uses the closest one above it, for each of the three on its own. Prompts are never combined. A text and its file are one prompt: a lecture with only its own file does not use the text from above. Moving an item changes which prompt applies.
 - **ORG-5** An item with its own prompt shows a speech-bubble icon in the hierarchy and on its card. Only its own prompt counts, not an inherited one. Pressing the icon on a card opens the prompt.
 - **ORG-6** The prompt bar says whose prompt applies ("Prompt from: Algebra") and offers "Edit prompt" or "Add own prompt". It speaks of the prompt for notes, and says in one more line where those for questions come from when there are any. Saving an empty prompt removes it.
 
@@ -170,6 +170,7 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **AI-5** Without any prompt, the user can write one and choose where to save it, or continue with just the files.
 - **AI-6** AI notes are PDFs that the user adds to a lecture with "Add PDF". They are kept apart from the user's own notes and open in the viewer (PDF-11). They can be renamed, moved and deleted. Text notes from earlier versions of the app stay: they are shown formatted (Markdown, tables, code and formulas) and can be edited.
 - **AI-7** The app needs no API key and never contacts an AI service, with one exception: Claude Haiku grades open answers in Study, when the user has added a key for it (GRADE-1 in [STUDY.md](STUDY.md)).
+- **AI-8** Each of the three prompts can have one MD or TXT file of up to 500 KB, in UTF-8. It is added, replaced and removed in the window for prompts, and is on all devices like the text. "Get files for AI" adds it to the files unchanged and under its own name. What is copied is the user's text, if there is one, and a sentence that tells Claude to open this file and do what it says. For questions, the fixed part of the app follows (MAKE-4).
 
 ## 10. Saving, status, history and the bin
 

@@ -31,10 +31,10 @@ class Library(nodes: Collection<NodeState>) {
     val pdfs: List<NodeState> by lazy(LazyThreadSafetyMode.PUBLICATION) { all.values.filter { (it.type == NodeType.Pdf || it.type == NodeType.AiNote) && it.file != null && parentOf(it)?.type == NodeType.Lecture && !isBinned(it) }.sortedByDescending { it.changed } }
 
     /** The prompt that applies here: its own, or the closest one above it (ORG-4). */
-    fun promptFor(n: NodeState): NodeState? = path(n).lastOrNull { it.prompt != null }
+    fun promptFor(n: NodeState): NodeState? = path(n).lastOrNull { it.hasPrompt(PromptOf.NOTES) }
 
     /** Where the prompt for [use] comes from, each on its own. Without one for more questions, the one for the quiz counts (PROMPT-1). */
-    fun quizPromptFor(n: NodeState, use: Int): NodeState? = (if (use == PromptOf.MORE) path(n).lastOrNull { it.morePrompt != null } else null) ?: path(n).lastOrNull { it.quizPrompt != null }
+    fun quizPromptFor(n: NodeState, use: Int): NodeState? = (if (use == PromptOf.MORE) path(n).lastOrNull { it.hasPrompt(PromptOf.MORE) } else null) ?: path(n).lastOrNull { it.hasPrompt(PromptOf.QUIZ) }
 
     /** The closest marked folder above a lecture (SUB-2). */
     fun subjectOf(lecture: NodeState): NodeState? = path(lecture).lastOrNull { it.isSubject }

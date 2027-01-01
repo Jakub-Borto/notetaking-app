@@ -30,6 +30,12 @@ class AiPlanTest {
         assertEquals(listOf("AI notes.pdf"), AiPlan.plan(List(25) { ai(it, 2) }).map { it.name })
     }
 
+    @Test fun `AI-8 the MD file of the prompt keeps its name, and the copied text says it`() {
+        assertEquals(listOf("how 2.md", "B.md"), AiPlan.plan(listOf("how", "B").map { AiPart(AiPart.Kind.AiNote, it, text = "x") }, 1, listOf("How.md")).map { it.name })
+        assertEquals("Short", AiPrompt.text("Short", null, true)); assertNull(AiPrompt.text(null, null, true)); val both = AiPrompt.text("Short", "How.md", true)!!; assertTrue(both.startsWith("Short\n\nI added a zip file. Open “How.md” in it and do exactly what it says."), both)
+        assertTrue(AiPrompt.text(null, "How.md", false)!!.startsWith("Open “How.md” in the files that I added")); assertTrue(AiPrompt.fits("a.b.MD") && AiPrompt.fits("x.txt")); assertFalse(AiPrompt.fits("x.pdf") || AiPrompt.fits("md"))
+    }
+
     @Test fun `AI-2 two things with the same name do not overwrite each other`() { assertEquals(listOf("A.md", "a 2.md", "A 3.md"), AiPlan.plan(listOf("A", "a", "A").map { AiPart(AiPart.Kind.AiNote, it, text = it) }).map { it.name }) }
 }
 

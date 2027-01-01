@@ -13,6 +13,10 @@ A new session continues from here. Read CLAUDE.md first.
 - **Both apps with a pretended OneDrive:** `./gradlew :data:onedrive:fakeCloud`, `./gradlew :app:desktop:drive -Pfake=http://127.0.0.1:8787`, then `python scripts/try_sync.py`. `scripts/laptop.py` uses the Windows window like a person, without touching the real mouse.
 - **Trying the tablet app:** build with `scripts/g.sh :app:android:assembleFast`, then `python scripts/try_menus.py` or `try_writing.py`.
 
+## MD files for prompts (version 3.2.0, 2027-01-01)
+
+Each of the three prompts can have an MD file (AI-8, decision 14): `PromptFile`, `AiPrompt`, `promptDialog`. Not published yet: the user has to say yes.
+
 ## Files for AI (version 3.1.1, 2027-01-01)
 
 On the laptop "Get files for AI" makes one zip in the Downloads folder (`Platform.toDownloads`) and cleans up its own copies (`Packer.clean`). Endless pages are only split when the user turns it on, also in "Export PDF". PDFs over 100 pages are still split, because Claude looks at pictures only up to 100 pages. Published on 2027-01-01 from `main`, with the user's yes. `scripts/try_ai_files.py` tries it in the real laptop app.

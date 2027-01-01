@@ -180,6 +180,30 @@ class LectureToolsTest {
         press("Share as one zip"); until("zip") { platform.handedOver.last().name.endsWith(".zip") }
     }
 
+    private fun TestApp.file(name: String, text: String) { platform.picks = listOf(PickedFile(name, File(folder, "picked-$name").apply { writeText(text) }.path)) }
+    private fun TestApp.lastZip(): Map<String, ByteArray> = java.util.zip.ZipInputStream(platform.downloads.values.last().inputStream()).use { z -> generateSequence { z.nextEntry }.associate { it.name to z.readBytes() } }
+
+    @Test fun `AI-8 ORG-3 each of the three prompts has a text and an MD file, which comes along in the zip`() = appTest(audio = audio) {
+        lecture(); val id = named("Lecture 3: Eigenvalues").id; val long = "# How to do it\r\n\r\n" + "Explain every slide. Größe ∑\r\n".repeat(2000); press("Add own prompt"); sees("Empty: the one from “Algebra” is used.")
+        // What is not an MD file is refused with words and changes nothing.
+        file("x.pdf", "a"); pressTag("prompt-file-Notes"); toast("“x.pdf” is not an MD or TXT file."); file("big.md", "a".repeat(500_001)); pressTag("prompt-file-Notes"); toast("“big.md” is too large"); file("e.md", " \n"); pressTag("prompt-file-Notes"); toast("“e.md” is empty.")
+        platform.picks = listOf(PickedFile("bytes.md", File(folder, "bytes").apply { writeBytes(byteArrayOf(-1, -2, 65, 0)) }.path)); pressTag("prompt-file-Notes"); toast("“bytes.md” could not be read as text")
+        file("How.md", long); pressTag("prompt-file-Notes"); sees("How.md"); type("Notes", "Short words"); file("Quiz rules.md", "quiz"); pressTag("prompt-file-Quiz"); sees("Quiz rules.md"); file("More.txt", "more"); pressTag("prompt-file-More"); sees("More.txt"); picture("prompt-files"); press("Save prompts"); toast("Prompts saved")
+        val n = library[id]!!; assertEquals("Short words", n.prompt); assertEquals(PromptFile(PromptOf.NOTES, "How.md", long), n.promptFile(PromptOf.NOTES)); assertNull(n.quizPrompt); assertEquals("quiz", n.promptFile(PromptOf.QUIZ)!!.text); assertEquals("more", n.promptFile(PromptOf.MORE)!!.text); sees("Short words · With the file “How.md”"); sees("Quiz and flashcards: own. More questions: own")
+        press("Get files for AI"); sees("How.md comes along"); picture("ai-files-prompt-file"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); assertEquals("Short words\n\nI added a zip file. Open “How.md” in it and do exactly what it says. The other files in the zip are the material for it.", platform.clipboard); assertContentEquals(File(folder, "picked-How.md").readBytes(), lastZip().getValue("How.md")); assertTrue("Eigenvalues.pdf" in lastZip()); press("Done")
+        // For questions the app still adds its own rules.
+        press("Get files for AI"); press("Quiz and flashcards"); sees("Quiz rules.md comes along"); press("Copy prompt and get files"); sees("Prompt copied, files ready"); assertTrue(platform.clipboard.startsWith("I added a zip file. Open “Quiz rules.md” in it")); assertTrue("questions.json" in platform.clipboard); assertEquals("quiz", lastZip().getValue("Quiz rules.md").decodeToString()); assertFalse("How.md" in lastZip()); press("Done")
+        press("Get files for AI"); press("More questions"); sees("More.txt comes along"); press("Cancel")
+        // Replaced and removed. A file alone is a prompt too.
+        press("Edit prompt"); file("New.md", "new"); pressTag("prompt-file-Notes"); sees("New.md"); type("Notes", ""); press("Remove the file for “More questions”"); press("Save prompts"); until("saved") { library[id]!!.let { it.promptFile(PromptOf.NOTES)?.name == "New.md" && it.prompt == null && it.promptFile(PromptOf.MORE) == null } }; sees("With the file “New.md”")
+        press("Edit prompt"); press("Remove the file for “Notes”"); press("Cancel"); assertEquals("New.md", library[id]!!.promptFile(PromptOf.NOTES)!!.name); press("Edit prompt"); press("Remove the file for “Notes”"); sees("Empty: the one from “Algebra” is used."); press("Save prompts"); sees("Prompt from: Algebra")
+    }
+
+    @Test fun `AI-8 on the tablet the MD file is shared with the others, and a note with the same name moves aside`() = appTest(audio = audio, tablet = true) {
+        lecture(); val id = named("Lecture 3: Eigenvalues").id; runBlocking { services.organizer.aiNote("How", id, "note"); services.organizer.prompts(id, listOf(PromptFile(PromptOf.NOTES, "How.md", "do it"))) }; press("Get files for AI"); press("AI notes"); press("Copy prompt and get files"); sees("Prompt copied, files ready")
+        until("shared") { platform.handedOver.any { it.name == "How.md" } }; assertEquals("do it", File(platform.handedOver.first { it.name == "How.md" }.path).readText()); assertEquals("note", File(platform.handedOver.first { it.name == "How 2.md" }.path).readText()); assertTrue(platform.clipboard.startsWith("Open “How.md” in the files that I added"))
+    }
+
     @Test fun `AI-2 PDF-7 endless pages are only split when the user wants it`() = appTest(audio = audio) {
         lecture(); val l = named("Lecture 3: Eigenvalues").id; val note = runBlocking { services.organizer.note("Long", l, PageType.Endless) }; runBlocking { val p = store.pages(note).single(); store.commit(listOf(pageDraft(p, Change.PageRect(app.notetaking.domain.geometry.IntRect(0, 0, 21000, 90000), store.seen)))) }
         fun pages(): Int { val z = File(folder, "l.zip").apply { writeBytes(platform.downloads.values.last()) }; return ZipFile(z).use { x -> org.apache.pdfbox.Loader.loadPDF(x.getInputStream(x.getEntry("Long.pdf")).readBytes()).use { it.numberOfPages } } }

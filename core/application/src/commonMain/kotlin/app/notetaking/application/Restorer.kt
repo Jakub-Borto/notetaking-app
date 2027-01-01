@@ -78,6 +78,7 @@ class Restorer(private val store: Store, private val nowMs: () -> Long) {
         val text = t.text.sorted.firstOrNull()?.value; if (text != null && n.text.sorted.map { it.value } != listOf(text)) set(Change.TextSet(text, n.text.versions.keys.toList()))
         if (n.isBinned != t.isBinned) set(Change.Bin(t.isBinned, ms))
         if (n.isSubject != t.isSubject) set(SubjectMark(t.isSubject)); if (n.limit != t.limit) set(SubjectLimit(t.limit)); if (n.quizPrompt != t.quizPrompt) set(PromptOf(PromptOf.QUIZ, t.quizPrompt)); if (n.morePrompt != t.morePrompt) set(PromptOf(PromptOf.MORE, t.morePrompt))
+        for (u in n.promptFiles.keys + t.promptFiles.keys) if (n.promptFile(u) != t.promptFile(u)) set(t.promptFile(u) ?: PromptFile(u))
         if (n.queueSet?.value != t.queueSet?.value) set(t.queueSet?.value ?: QueueIn(false, ms)); t.placeSet?.value?.let { if (n.placeSet?.value != it) set(it) }; t.startSet?.value?.let { if (n.startSet?.value != it) set(it) }
         for ((id, r) in n.resets) { val was = t.resets[id]?.value; if (was == null) { if (!r.value.undone) set(r.value.copy(undone = true)) } else if (was != r.value) set(was) }
     }
