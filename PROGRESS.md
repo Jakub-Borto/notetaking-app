@@ -15,7 +15,7 @@ A new session continues from here. Read CLAUDE.md first.
 
 ## Files for AI (version 3.1.1, 2027-01-01)
 
-On the laptop "Get files for AI" makes one zip in the Downloads folder (`Platform.toDownloads`) and cleans up its own copies (`Packer.clean`). Endless pages are only split when the user turns it on, also in "Export PDF". PDFs over 100 pages are still split, because Claude looks at pictures only up to 100 pages. Not published yet: the user has to say yes.
+On the laptop "Get files for AI" makes one zip in the Downloads folder (`Platform.toDownloads`) and cleans up its own copies (`Packer.clean`). Endless pages are only split when the user turns it on, also in "Export PDF". PDFs over 100 pages are still split, because Claude looks at pictures only up to 100 pages. Published on 2027-01-01 from `main`, with the user's yes. `scripts/try_ai_files.py` tries it in the real laptop app.
 
 ## Phone (branch `phone`, started 2026-12-31)
 
