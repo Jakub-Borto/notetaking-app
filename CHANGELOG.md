@@ -2,6 +2,14 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## 3.2.1
+
+On the tablet and the phone, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+- "Reset progress" now also starts today's work again at 0. Until now, what you had done before the reset stayed at 100%, and everything else was shown as "extra".
+- Questions that you practiced before you started a lecture in Study no longer make a list of their own, such as "2 of 2". They are part of the list of that lecture.
+- On a slow device, the version "Before writing" of a note could already have your first new strokes in it.
+
 ## 3.2.0
 
 On the tablet and the phone, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

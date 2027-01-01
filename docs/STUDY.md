@@ -130,7 +130,7 @@ All decided by the user on 2026-12-30. Numbers 1 to 12 are from the planning cha
 | 21 | "Stop" | Always goes to Home | GOAL-5 |
 | 22 | `more.zip` named a missing picture | The strict rule stays, the test file was fixed | PIC-6 |
 | 23 | "No source found" | Only without any source | IMP-2 |
-| 24 | Today's percentage | Never goes down | TODAY-3 |
+| 24 | Today's percentage | Never goes down, except after a reset | TODAY-3 |
 | 25 | A wrong answer later on the same day | Always counts | LEARN-1 |
 | 26 | Importing (2026-12-31, after trying 2.0.0) | Quiz and flashcards are imported on their own, from two files. One prompt makes both | IMP-1, MAKE-6 |
 | 27 | Where Study is (2026-12-31) | Its card is always on Home, also when it is empty | TODAY-4 |
@@ -517,9 +517,11 @@ for each answer after the last reset, in time order:
 
 **TODAY-2** An item is done for today when it was right today, also on a second try, when a card got button 2, 3 or 4, or after three misses.
 
-**TODAY-3** Today's percentage is done items divided by the list. It never goes down during the day. If the user starts another lecture on a day that already has a list, its items are shown separately: "100% + 12 extra". What is left of them joins the next day's list.
+**TODAY-3** Today's percentage is done items divided by the list. It never goes down during the day, except after a reset. If the user starts another lecture on a day that already has a list, its items are shown separately: "100% + 12 extra". What is left of them joins the next day's list.
 
-This is the same for everything that is added during the day: imports, items that were reset, and items or lectures that come back from the bin or into the queue. What was done stays done, also when the item is deleted, reset, answered wrong later, or gets a lower score. *(Decided 2026-12-30.)*
+This is the same for everything that is added during the day: imports, and items or lectures that come back from the bin or into the queue. What was done stays done, also when the item is deleted, answered wrong later, or gets a lower score. *(Decided 2026-12-30.)* What was practiced before a lecture was started for the first time is part of the list of that lecture.
+
+A reset begins today's work again: what was done today in that quiz or deck no longer counts, and all its items are to do, also those that were not due. They are not extra, unless their lecture was. So a list of 95 items says "0% 0 of 95" afterwards. Study time stays. *(Changed by the user 2027-01-01.)*
 
 **TODAY-4** The Study card is always on Home. While no lecture is in Study, it says "Nothing is in Study yet" and how to add the first lecture. *(Changed by the user 2026-12-31.)* Then it says how many quizzes and decks still have something today: "3 quizzes and 2 flashcard decks for today". Count one per subject and kind. When nothing is left: "All done for today".
 
@@ -606,7 +608,7 @@ If nothing is left, only show the table and "Done".
 
 **QUEUE-9** A lecture leaves the queue when all its items are **learned**. 100% known is not enough. A message says "Lecture 13 is learned" with "Keep it". Its questions and progress stay in the lecture.
 
-**RESET-1** Every quiz and every deck has "Reset". It asks first, offers to include the other one, and says that questions and study time stay. All items become new. "Undo" brings everything back. If the lecture had left the queue, ask whether to add it again.
+**RESET-1** Every quiz and every deck has "Reset". It asks first, offers to include the other one, and says that questions and study time stay. All items become new, and today's work begins again at 0 (TODAY-3). "Undo" brings everything back. If the lecture had left the queue, ask whether to add it again.
 
 ---
 
@@ -871,7 +873,7 @@ When to make updates for the tablet and the laptop is your decision.
 - Two devices offline, then synced in both orders, give exactly the same numbers
 - Midnight, 4:00, a changed time zone and the change to summer time
 - Closing the app in the middle of a question loses nothing that was typed (GRADE-12)
-- Today's percentage never goes down
+- Today's percentage never goes down, except after a reset
 - The key is in no log, error report, backup, export, OneDrive file or quick sync message
 
 ---

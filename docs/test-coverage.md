@@ -165,7 +165,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | SAVE-1 Autosave is always on. Every finished stroke and edit is saved on the device at once. | KillTest: killing the app at any moment loses nothing that was shown as saved<br>SampleData: saving a stroke takes the same short time in a note with 500 pages<br>SqlStoreTest: a change that never reached the disk leaves no gap that others would wait for<br>SqlStoreTest: what was written is there after opening again<br>SqlStoreTest: writing waits until the disk has everything<br>SqlStoreTest: a failed write changes nothing and can be repeated<br>SqlStoreTest: a change whose number is taken is reported and never silently dropped<br>WelcomeTest: parts of the screen never read from notes that are being closed<br>WritingTest: writing with every pen, undo and redo<br>WritingTest: typing without any pause is saved while typing |
 | SAVE-2 The Save button (Ctrl+S) saves immediately, confirms it, and marks a point in version … | WritingTest: saving marks a point, and going back restores exactly that and can be undone |
 | SAVE-3 A small status line always says where the work is, without covering the page: | StatusTest: the status line says exactly what the SPEC lists<br>SyncUiTest: a sync that did not work says why, with details to copy<br>WelcomeTest: pressing the status shows what waits and when the devices synced |
-| SAVE-4 Version history per note: Save presses, before every sync that brought changes, and … | SqlStoreTest: the operations of a note at an earlier time can be read back<br>RestoringTest: going back to any point restores exactly that state, and undo exactly the newer one<br>WritingTest: saving marks a point, and going back restores exactly that and can be undone |
+| SAVE-4 Version history per note: Save presses, before every sync that brought changes, and … | SqlStoreTest: the operations of a note at an earlier time can be read back<br>RestoringTest: going back to any point restores exactly that state, and undo exactly the newer one<br>WritingTest: saving marks a point, and going back restores exactly that and can be undone<br>WritingTest: the version from before writing has nothing newer in it, also when it is kept late |
 | SAVE-5 One local backup a day, of which the newest is kept, and one before every update and … | OldFormatsTest: every older database opens and shows exactly the same<br>SqlStoreTest: only the newest daily backup is kept, and it is complete<br>SqlStoreTest: a damaged database is kept, restored from the backup and completed from what can be read<br>SqlStoreTest: damage that is found while the app runs is repaired at the next start<br>SqlStoreTest: a file that is not a database at all does not stop the start |
 | SAVE-6 "Export everything" in Settings: the folder structure with PDFs, text files, original … | BoardTest: pictures, PDFs and files show what is on the board<br>WelcomeTest: export everything keeps the folders and every kind of content |
 
@@ -425,7 +425,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | --- | --- |
 | TODAY-1 A subject's list for today holds everything due today or earlier, and all new items of … | LearningRulesTest: the example with 25 items<br>LearningRulesTest: without a started lecture the first one with questions counts<br>StudyStoreTest: the first answer starts a lecture, and a grade counts from the time of its answer |
 | TODAY-2 An item is done for today when it was right today, also on a second try, when a card … | LearningRulesTest: three misses finish an item for today |
-| TODAY-3 Today's percentage is done items divided by the list. It never goes down during the … | LearningRulesTest: what comes later on the same day is extra, and the rest joins the next day<br>LearningRulesTest: today's percentage never goes down, whatever the user does |
+| TODAY-3 Today's percentage is done items divided by the list. It never goes down during the … | LearningRulesTest: what comes later on the same day is extra, and the rest joins the next day<br>LearningRulesTest: a reset begins today's work again at 0<br>LearningRulesTest: what was practiced before the lecture was started is part of its list<br>LearningRulesTest: today's percentage never goes down, whatever the user does except a reset |
 | TODAY-4 The Study card is always on Home. While no lecture is in Study, it says "Nothing is in … | StudyPageTest: the card on Home, the Study page and its numbers |
 
 ## GOAL
@@ -479,7 +479,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 
 | Requirement | Tests |
 | --- | --- |
-| RESET-1 Every quiz and every deck has "Reset". It asks first, offers to include the other one, … | LearningRulesTest: what is due in a lecture, weak topics, and starting again<br>StudySessionTest: resetting asks, can be undone, and a question can be deleted after answering |
+| RESET-1 Every quiz and every deck has "Reset". It asks first, offers to include the other one, … | LearningRulesTest: a reset begins today's work again at 0<br>LearningRulesTest: what is due in a lecture, weak topics, and starting again<br>StudySessionTest: resetting asks, can be undone, and a question can be deleted after answering |
 
 ## SRC
 

@@ -111,26 +111,46 @@ class LearningRulesTest {
         w.now = at("Wed", "10:00"); t = w.book.today("s"); assertEquals(0, t.extra); assertEquals(8, t.all)
     }
 
-    @Test fun `TODAY-3 today's percentage never goes down, whatever the user does`() {
+    @Test fun `TODAY-3 RESET-1 a reset begins today's work again at 0`() {
+        fun numbers(t: TodaysWork) = listOf(t.done, t.all, t.extraDone, t.extra, t.left.size)
+        val w = World(at("Tue", "10:00")); w.lecture("a", 1); w.items("a", 6); val ids = w.items.keys.toList(); for (i in ids.take(3)) w.answer(i, Outcome.Right); assertEquals(listOf(3, 6, 0, 0, 3), numbers(w.book.today("s")))
+        w.now += 1000; val first = w.now; w.lecture("a", 1, resets = mapOf(Deck.Quiz to listOf(first))); w.now += 1000; assertEquals(listOf(1, 6, 0, 0, 5), numbers(w.book.today("s")), "Only the quiz begins again"); assertEquals(0, w.book.today("s", Deck.Quiz).done); assertEquals(1, w.book.today("s", Deck.Cards).done)
+        w.answer(ids[0], Outcome.Right); assertEquals(listOf(2, 6, 0, 0, 4), numbers(w.book.today("s"))); w.now += 1000
+        w.lecture("a", 1, resets = mapOf(Deck.Quiz to listOf(first, w.now), Deck.Cards to listOf(w.now))); w.now += 1000; assertEquals(listOf(0, 6, 0, 0, 6), numbers(w.book.today("s")))
+        w.lecture("a", 1); assertEquals(3, w.book.today("s").done, "Undo brings everything back")
+        // What was learned long ago and is not due is in today's list after it was reset.
+        val l = World(at("Thu", "10:00")); l.lecture("a", 1); l.items("a", 2); for (i in l.items.keys) l.answers += i to PastAnswer(at("Mon"), 60, Outcome.Easy); assertEquals(0, l.book.today("s").all); l.lecture("a", 1, resets = Deck.entries.associateWith { listOf(l.now) }); l.now += 1000; assertEquals(listOf(0, 2, 0, 0, 2), numbers(l.book.today("s")))
+    }
+
+    @Test fun `TODAY-3 what was practiced before the lecture was started is part of its list`() {
+        // Imported and practiced from the lecture, and only then put into Study.
+        val made = at("Fri", "18:42"); val w = World(made); w.lecture("a", null, on = false); w.items("a", 95, made); val ids = w.items.keys.toList(); w.answer(ids[0], Outcome.Right); w.answer(ids[2], Outcome.Right)
+        w.now += 1_000_000; val queued = w.now; w.lecture("a", null, queued); w.now += 1000; assertEquals(95, w.book.today("s").all); assertEquals(2, w.book.today("s").done)
+        w.now += 1000; val started = w.now; w.lecture("a", started, queued); w.now += 1; var t = w.book.today("s"); assertEquals(95, t.all); assertEquals(2, t.done); assertEquals(0, t.extra)
+        w.answer(ids[4], Outcome.Wrong); w.answer(ids[4], Outcome.Right); t = w.book.today("s"); assertEquals(3, t.done); assertEquals(95, t.all)
+        w.now += 1000; w.lecture("a", started, queued, resets = Deck.entries.associateWith { listOf(w.now) }); w.now += 1000; t = w.book.today("s"); assertEquals(0, t.done); assertEquals(95, t.all); assertEquals(0, t.extra); assertEquals(95, t.left.size)
+    }
+
+    @Test fun `TODAY-3 today's percentage never goes down, whatever the user does except a reset`() {
         for (seed in 0 until 3000) {
             val r = kotlin.random.Random(seed); val w = World(at("Wed", "09:00")); val yesterday = at("Mon", "09:00")
             w.lecture("a", 1); w.items("a", r.nextInt(1, 9)); if (r.nextBoolean()) { w.lecture("b", if (r.nextBoolean()) 1 else null); w.items("b", r.nextInt(1, 6)) }
             for (i in w.items.keys) if (r.nextBoolean()) w.answers += i to PastAnswer(yesterday + r.nextLong(1000), 60, Outcome.entries[r.nextInt(1, 5)])
             var before = w.book.today("s"); val log = ArrayList<String>()
             repeat(40) {
-                w.now += 60_000; val id = w.items.keys.random(r); val i = w.items.getValue(id); val l = w.lectures.getValue(i.lecture)
+                w.now += 60_000; var reset = false; val id = w.items.keys.random(r); val i = w.items.getValue(id); val l = w.lectures.getValue(i.lecture)
                 when (r.nextInt(10)) {
                     in 0..3 -> { if (l.inQueue && !w.book.isStarted(l) || !i.isShown) return@repeat; /* As the app does with the first answer. */ if (l.inQueue && l.startedMs == null) w.lecture(l.id, w.now, l.queuedMs, true, l.resets); w.answer(id, Outcome.entries[r.nextInt(1, 5)]); log += "answer $id ${w.answers.last().second.outcome}" }
                     4 -> { w.change(id, false); log += "delete $id" }
                     5 -> if (!i.isShown) { w.change(id, true, w.now); log += "restore $id" }
                     6 -> { w.items(i.lecture, 2, w.now); log += "import ${i.lecture}" }
-                    7 -> { w.lecture(l.id, l.startedMs, l.queuedMs, l.inQueue, l.resets + (i.deck to l.resets[i.deck].orEmpty() + w.now)); log += "reset ${l.id} ${i.deck}" }
+                    7 -> { w.lecture(l.id, l.startedMs, l.queuedMs, l.inQueue, l.resets + (i.deck to l.resets[i.deck].orEmpty() + w.now)); reset = true; log += "reset ${l.id} ${i.deck}" }
                     8 -> if (l.startedMs == null && l.inQueue) { w.lecture(l.id, w.now, l.queuedMs, true, l.resets); log += "start ${l.id}" }
                     else -> { w.lecture(l.id, l.startedMs ?: 1, w.now, !l.inQueue, l.resets); log += (if (l.inQueue) "remove " else "put back ") + l.id }
                 }
                 w.now += 1; val t = w.book.today("s")
-                // While there is nothing at all, there is no percentage that could go down.
-                if (before.all > 0 && t.all > 0) assertTrue(t.done * before.all >= before.done * t.all, "seed $seed: ${before.done}/${before.all} became ${t.done}/${t.all} after ${log.takeLast(6)}")
+                // While there is nothing at all, there is no percentage that could go down. A reset begins again (RESET-1).
+                if (!reset && before.all > 0 && t.all > 0) assertTrue(t.done * before.all >= before.done * t.all, "seed $seed: ${before.done}/${before.all} became ${t.done}/${t.all} after ${log.takeLast(6)}")
                 before = t
             }
         }

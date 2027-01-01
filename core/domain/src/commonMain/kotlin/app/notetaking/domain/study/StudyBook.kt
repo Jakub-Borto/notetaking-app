@@ -28,7 +28,7 @@ class Share(val part: Int, val all: Int) {
 /** Known and learned now and at an earlier time (PROG-1). [was] has nothing in it when there was nothing yet. */
 data class Standing(val known: Share, val learned: Share, val knownBefore: Share, val learnedBefore: Share)
 
-/** Today's work. [extra]: what came later on the same day, so that the percentage never goes down (TODAY-3). */
+/** Today's work. [extra]: what came later on the same day, so that the percentage goes down only after a reset (TODAY-3). */
 data class TodaysWork(val done: Int, val all: Int, val extraDone: Int, val extra: Int, /** What is still to do, not sorted. */ val left: List<Id>) { val share get() = Share(done, all); val isDone get() = left.isEmpty() }
 
 enum class QueueState { Learning, UpNext, Waiting }
@@ -101,16 +101,16 @@ class StudyBook(val lectures: List<StudyLecture>, items: List<StudyItem>, privat
         if (!isStarted(l) && l.inQueue || l.startedMs == null && !l.inQueue) return emptyList()
         val out = ArrayList<Member>()
         for (i in all[l.id].orEmpty()) {
-            val today = past(i).filter { it.day >= today }; val open = i.isShown && l.inQueue
-            /** When it joined the list. What was answered before it came back or was started again belongs to where it was then. */
-            fun add(answers: List<PastAnswer>, reset: Long?) {
-                val done = isDone(answers); if (!open && !done) return; val first = if (done) answers.first().atMs else Long.MAX_VALUE
-                out += Member(listOfNotNull(i.madeMs, i.since, l.startedMs, l.queuedMs, reset).filter { it <= first }.maxOrNull()?.takeIf { it >= dayStart } ?: 0, i.id, done, open)
-            }
-            // Reset today: what was done stays done, and it is there once more as something new.
-            var there = before(i, this.today).isWanted(this.today); var from: Long? = null; fun since(until: Long) = today.filter { (from == null || it.atMs > from!!) && it.atMs <= until }
-            for (r in resets(i).filter { it >= dayStart }) { if (there && isDone(since(r))) add(since(r), from) else if (there) continue; there = true; from = r }
-            if (there) add(since(Long.MAX_VALUE), from)
+            val reset = resets(i).lastOrNull { it >= dayStart }
+            // Reset today: what was done before no longer counts, and everything is to do again (RESET-1).
+            if (reset == null && !before(i, this.today).isWanted(this.today)) continue
+            val answers = past(i).filter { it.day >= today && (reset == null || it.atMs > reset) }; val done = isDone(answers); val open = i.isShown && l.inQueue
+            if (!open && !done) continue
+            val first = if (done) answers.first().atMs else Long.MAX_VALUE
+            // When it joined the list. What was answered before it came back belongs to where it was then. But nothing was in the list
+            // before the lecture was started: what was practiced until then joins together with the rest.
+            val start = l.startedMs; val whole = if (start != null && start <= first) listOf(start, l.queuedMs).filter { it <= first } else listOf(start ?: 0, l.queuedMs)
+            out += Member((listOf(i.madeMs, i.since).filter { it <= first } + whole).max().takeIf { it >= dayStart } ?: 0, i.id, done, open)
         }
         return out
     }
