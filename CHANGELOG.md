@@ -10,6 +10,7 @@ On the tablet and the phone, turn off Samsung's Auto Blocker before you install 
 - "Get files for AI" puts that file into the zip, and the copied prompt tells Claude to open it and do what it says.
 - The file is on all your devices, like the prompt itself. Update all of them: an older version keeps the file, but does not show it.
 - "Export everything" now also contains the prompts for questions and the MD files.
+- The app no longer tells Claude that the slides and your own notes count more than the AI note. If you want that, write it in your prompt or its MD file.
 
 ## 3.1.1
 

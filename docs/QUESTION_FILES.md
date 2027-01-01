@@ -15,7 +15,7 @@ This guide is for a chat that writes prompts for the app, or that makes the file
 ### What this means for the MD file
 
 - The MD file does not have to explain the format, because the fixed part already does. It may repeat it, but it must never say something different.
-- The MD file should say what the app cannot know: how many questions, which types and when, how difficult, which topics matter, the language, the style of the explanations, when to add a picture, and how to check the result.
+- The MD file should say what the app cannot know: how many questions, which types and when, how difficult, which topics matter, the language, the style of the explanations, which files count most when they say different things, when to add a picture, and how to check the result.
 - The same MD file is used for many lectures. So it must not contain names of lectures, file keys or page numbers. Write "use the keys from the list of files in the message".
 - It can be an `.md` or `.txt` file in UTF-8, up to 500 KB.
 - Each of the three prompts has its own short text and its own MD file.

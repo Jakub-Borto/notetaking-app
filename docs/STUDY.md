@@ -247,9 +247,6 @@ An example for a subject with formulas: "Only theory and formulas. Up to 10 ques
 
 ```
 Rules for the content:
-- My slides and my own notes are the truth. The AI note only helps, mainly
-  with things that were said in class. If they disagree, follow the slides
-  and mention the difference in the explanation.
 - Every question and every card needs at least one source page from the
   slides and one from the AI note. Mark the one page that helps most as "main".
   If there really is no such page, leave it out. Never invent a page.
