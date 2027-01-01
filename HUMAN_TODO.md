@@ -86,7 +86,7 @@ Both apps can already be installed without this (see "Installing"). This part ma
   - `ANDROID_KEYSTORE_PASSWORD`: the content of `secrets\release.password`.
   - `UPDATE_KEY`: the whole content of `secrets\update-key.pem`, with its first and last line.
 - [x] Then tell Claude Code to publish. It pushes a tag such as `v0.9.1`, and GitHub builds, signs and publishes both apps.
-- [ ] Android developer verification. Not needed yet: installing APK files directly is not affected today, and the rules reach Europe in 2027 or later, without an exact date so far (read on 2026-12-27). When the time comes, the "limited distribution" account is free and needs no ID: <https://android.google.com/developerconsole>, choose limited distribution, register the package `app.notetaking.personal` with the SHA-256 fingerprint below, and approve the tablet.
+- [ ] **Android developer verification, soon.** Google starts it worldwide in January 2027, step by step over several months. There is no date for Europe, or for APK files that are installed directly (read on 2027-01-01). Once it reaches your devices, an app that is not registered can no longer be installed or **updated** without a special setting. The "limited distribution" account is free, needs no ID and allows 50 devices. It needs a Google account with 2-step verification, a Google payments profile and a contact email. Open <https://android.google.com/developerconsole>, choose limited distribution, register the package `app.notetaking.personal` with the SHA-256 fingerprint below, and approve the tablet and the phone. This does not switch off the Auto Blocker.
   `00:C0:B0:32:60:51:61:4C:B9:E4:C4:04:24:AC:EE:1F:8E:2C:EA:0A:B8:9F:7F:71:7B:BF:0D:43:A7:A2:02:1E`
 
 ## Installing
