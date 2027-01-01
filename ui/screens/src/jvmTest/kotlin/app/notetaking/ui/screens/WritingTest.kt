@@ -356,6 +356,15 @@ class WritingTest {
         assertTrue(runBlocking { store.history(tab.note.id) }.any { it.reason == HistoryPoint.Reason.BeforeRestore })
     }
 
+    @Test fun `SAVE-4 the version from before writing has nothing newer in it, also when it is kept late`() = appTest {
+        // A slow computer: the note is open and the user writes, saves and writes again, and only then the app gets to it.
+        note(); settled(); val id = tab.note.id; runBlocking { while (store.history(id).isEmpty()) kotlinx.coroutines.delay(5) }; val open = Opening(store.seen, services.nowMs() + 1, (services.nowMs() + 1) shl 16); Thread.sleep(5)
+        line(3000); keys(Key.S, ctrl = true); toast("Saved on this device"); until("kept") { runBlocking { store.history(id) }.size == 2 }; line(4000); settled(); runBlocking { model.keepOpening(id, open) }
+        val h = runBlocking { store.history(id) }; assertEquals(listOf(HistoryPoint.Reason.SavedByUser, HistoryPoint.Reason.SessionStart), h.take(2).map { it.reason }); assertEquals(open.seen.devices, h[1].seen.devices)
+        // Nothing has changed since the last one: no second one.
+        runBlocking { model.keepOpening(id, Opening(store.seen, services.nowMs() + 1, 0)) }; assertEquals(h.size, runBlocking { store.history(id) }.size)
+    }
+
     @Test fun `NAV-13 INK-9 Ctrl+Tab, Ctrl+W, zoom, and undo that belongs to each note`() = appTest {
         note(); line(3000); val a = tab.note.id; val other = runBlocking { services.organizer.note("Second", null, PageType.A4) }; test.runOnIdle { model.go(Place.Note(other)) }; until("open") { tab.note.id == other && tab.note.pages.value.isNotEmpty() }; press("Black pen"); line(5000); until("written") { objects().size == 1 }
         keys(Key.Tab, ctrl = true); until("first") { tab.note.id == a }; keys(Key.Z, ctrl = true); until("only here") { objects().isEmpty() }; keys(Key.Tab, ctrl = true); until("second") { tab.note.id == other }; assertEquals(1, objects().size)

@@ -151,7 +151,7 @@ class SqlStore(connections: Connections, private val writing: CoroutineDispatche
     override suspend fun noteOps(note: Id, other: Seen) = withContext(reading) { reads.opsOfNote(note).executeAsList().map { it.toOp() }.filter { it.id !in other } }
     override suspend fun noteOpsAt(note: Id, at: Seen) = withContext(reading) { reads.opsOfNote(note).executeAsList().map { it.toOp() }.filter { it.id in at } }
 
-    override suspend fun addHistory(note: Id, reason: HistoryPoint.Reason, seen: Seen) { withContext(writing) { db.notesQueries.addHistory(note, nowMs(), reason.name, proto.encodeToByteArray(Seen.serializer(), seen)) } }
+    override suspend fun addHistory(note: Id, reason: HistoryPoint.Reason, seen: Seen, atMs: Long?) { withContext(writing) { db.notesQueries.addHistory(note, atMs ?: nowMs(), reason.name, proto.encodeToByteArray(Seen.serializer(), seen)) } }
     override suspend fun history(note: Id) = withContext(reading) { reads.historyOf(note).executeAsList().map { HistoryPoint(it.id, it.note, it.at, HistoryPoint.Reason.valueOf(it.reason), proto.decodeFromByteArray(Seen.serializer(), it.seen)) } }
 
     override suspend fun setting(key: String) = withContext(reading) { reads.setting(key).executeAsOneOrNull() }

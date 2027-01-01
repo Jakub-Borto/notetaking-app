@@ -60,7 +60,7 @@ class MemoryStore(val d: SimDevice) : Store {
     override suspend fun binnedItems() = t.items.values.filter { it.exists && it.isBinned }
     override suspend fun purges() = t.log.values.filter { it.change is Change.Purge }.map { it.id }
 
-    override suspend fun addHistory(note: Id, reason: HistoryPoint.Reason, seen: Seen) { points += HistoryPoint(points.size.toLong(), note, 0, reason, seen) }
+    override suspend fun addHistory(note: Id, reason: HistoryPoint.Reason, seen: Seen, atMs: Long?) { points += HistoryPoint(points.size.toLong(), note, atMs ?: 0, reason, seen) }
     override suspend fun history(note: Id) = points.filter { it.note == note }
     override suspend fun setting(key: String) = settings[key]
     override suspend fun setSetting(key: String, value: String?) { if (value == null) settings.remove(key) else settings[key] = value }

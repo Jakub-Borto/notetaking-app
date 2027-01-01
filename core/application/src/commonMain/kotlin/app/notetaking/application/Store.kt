@@ -61,7 +61,8 @@ interface Store {
     /** The operations of a note as they were at a point in time. */
     suspend fun noteOpsAt(note: Id, at: Seen): List<Op>
 
-    suspend fun addHistory(note: Id, reason: HistoryPoint.Reason, seen: Seen = this.seen)
+    /** [atMs]: null for now. */
+    suspend fun addHistory(note: Id, reason: HistoryPoint.Reason, seen: Seen = this.seen, atMs: Long? = null)
     suspend fun history(note: Id): List<HistoryPoint>
 
     suspend fun setting(key: String): String?

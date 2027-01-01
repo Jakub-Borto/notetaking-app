@@ -200,11 +200,15 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
 
     // ---- open notes
 
+    /** The note as it is before the user writes (SAVE-4). [o]: from the moment it was opened, because on a slow computer there can be new strokes before this is done. */
+    internal suspend fun keepOpening(id: Id, o: Opening) { if ((store.history(id).firstOrNull { it.atMs <= o.atMs }?.atMs ?: 0) < HybridClock.ms(o.changed)) store.addHistory(id, HistoryPoint.Reason.SessionStart, o.seen, o.atMs) }
+
     fun openTab(id: Id): NoteTab = tabs.getOrPut(id) {
         val note = OpenNote(id, store, scope, errors, s.nowMs)
         val settings = s.prefs.settings.value
         val c = NoteController(note, scope, s.workers, s.workerCount, errors, s.nowMs, { pictures }, { texts }).also { it.preview = previews::of }
-        run("The note could not be opened.", "opening a note") { note.load(); if ((store.history(id).firstOrNull()?.atMs ?: 0) < HybridClock.ms(library[id]?.changed ?: 0)) store.addHistory(id, HistoryPoint.Reason.SessionStart) }
+        val now = Opening(store.seen, s.nowMs(), library[id]?.changed ?: 0)
+        run("The note could not be opened.", "opening a note") { note.load(); keepOpening(id, now) }
         scope.launch { note.saveState.collect { saving = tabs.values.map { t -> t.note.saveState.value }.maxOrNull() ?: SaveState.Saved } }
         // With a mouse, things are mostly looked at and moved. The pen writes on the tablet.
         if (!s.platform.isTablet) c.tool = Tool.Lasso
@@ -263,3 +267,6 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
         val others = scope.coroutineContext.job.children.filter { !it.hasMe() }.toList(); others.forEach { it.cancel() }; withTimeoutOrNull(5000) { others.joinAll() }
     }
 }
+
+/** What was known when a note was opened. [changed]: its newest change then. */
+internal class Opening(val seen: app.notetaking.domain.model.Seen, val atMs: Long, val changed: Long)

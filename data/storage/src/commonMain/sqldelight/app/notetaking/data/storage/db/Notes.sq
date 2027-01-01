@@ -83,7 +83,7 @@ deleteObject: DELETE FROM object WHERE id = ?;
 deleteObjects: DELETE FROM object WHERE page = ?;
 
 addHistory: INSERT INTO history(note, at, reason, seen) VALUES (?, ?, ?, ?);
-historyOf: SELECT * FROM history WHERE note = ? ORDER BY id DESC;
+historyOf: SELECT * FROM history WHERE note = ? ORDER BY at DESC, id DESC;
 allHistory: SELECT id, seen FROM history;
 setHistory: UPDATE history SET seen = ? WHERE id = ?;
 deleteHistory: DELETE FROM history WHERE note = ?;
