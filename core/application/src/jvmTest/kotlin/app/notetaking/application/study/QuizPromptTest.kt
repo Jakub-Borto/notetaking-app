@@ -11,6 +11,8 @@ class QuizPromptTest {
     @Test fun `MAKE-6 the examples in the prompt are read by the same code as a real file`() {
         val text = QuizPrompt.text("Make questions.", emptyList()); val json = text.substring(text.indexOf("{ \"format\": 1"), text.indexOf("\n] }") + 4)
         val f = QuestionReader.read(QuestionZip(json, mapOf("img/blocks.png" to ZipPicture("x", "png")))); assertEquals(emptyList(), f.problems); assertEquals(QuestionFile.TYPES.values.toSet(), f.items.map { it.type }.toSet()); assertTrue(f.items.last().onlyInNotes)
+        // Claude copies what it sees: an example without sources leads to questions without sources.
+        assertTrue(f.items.last().sources.isEmpty()); for (i in f.items.dropLast(1)) { assertFalse(i.onlyInNotes, i.id); assertEquals(listOf("slides-1", "ai-note-1"), i.sources.map { it.key }, i.id) }; assertFalse("leave it out" in text); assertTrue("give only the other one. Keep the\n  question." in text)
         assertEquals("\$\\lfloor 8192 / 40 \\rfloor = 204\$", f.items[5].content.explanation); assertTrue(text.startsWith("Make questions.\n")); assertTrue("\$\$\\\\int_0^1 x\\\\,dx\$\$" in text, "Backslashes are shown twice, as JSON needs them"); assertFalse("existing" in text)
         // Which files are right when they disagree is for the user to say, in the prompt or its MD file.
         for (t in listOf(text, QuizPrompt.text("P", emptyList(), true))) for (w in listOf("truth", "only helps", "disagree", "follow the slides")) assertFalse(w in t, w)

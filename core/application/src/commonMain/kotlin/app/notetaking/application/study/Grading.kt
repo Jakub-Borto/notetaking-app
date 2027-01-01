@@ -13,6 +13,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Everything that is sent, and nothing else (GRADE-4). */
 class OpenAnswer(val question: String, val answer: String, val points: List<ScoredPoint>, val context: String, val given: String)
@@ -51,12 +53,15 @@ class Grading(private val store: Store, private val study: Study, private val gr
     private val _unscored = MutableStateFlow<List<Id>>(emptyList()); /** Cannot be graded, so the user has to give the score. */ val unscored: StateFlow<List<Id>> = _unscored.asStateFlow()
     private val sending = HashSet<Id>(); private val wake = Channel<Unit>(Channel.CONFLATED)
 
-    suspend fun load() { _key.value = withContext(Dispatchers.Default) { masked(secrets.text(SecretNames.HAIKU)) }; _news.value = ids(NEWS); _unscored.value = ids(UNSCORED); count() }
+    /** Reading the key at the start must not finish after a key that was entered meanwhile, and hide it. */
+    private val keyLock = Mutex()
+
+    suspend fun load() { keyLock.withLock { _key.value = withContext(Dispatchers.Default) { masked(secrets.text(SecretNames.HAIKU)) } }; _news.value = ids(NEWS); _unscored.value = ids(UNSCORED); count() }
     private suspend fun ids(name: String) = store.setting(name).orEmpty().split(',').filter { it.isNotEmpty() }
     private suspend fun keep(name: String, l: List<Id>) = store.setSetting(name, l.joinToString(",").ifEmpty { null })
 
-    suspend fun setKey(text: String) { withContext(Dispatchers.Default) { secrets.setText(SecretNames.HAIKU, text.trim()) }; _key.value = masked(text.trim()); _problem.value = null; wake() }
-    suspend fun removeKey() { withContext(Dispatchers.Default) { secrets.set(SecretNames.HAIKU, null) }; _key.value = ""; _problem.value = null }
+    suspend fun setKey(text: String) { keyLock.withLock { withContext(Dispatchers.Default) { secrets.setText(SecretNames.HAIKU, text.trim()) }; _key.value = masked(text.trim()) }; _problem.value = null; wake() }
+    suspend fun removeKey() { keyLock.withLock { withContext(Dispatchers.Default) { secrets.set(SecretNames.HAIKU, null) }; _key.value = "" }; _problem.value = null }
     /** Null when it works, or what is wrong. */
     suspend fun test(): GradeProblem? = try { grader.test(theKey()); _problem.value = null; wake(); null } catch (e: GradeProblem) { e }
     private suspend fun theKey() = withContext(Dispatchers.Default) { secrets.text(SecretNames.HAIKU) } ?: run { _key.value = ""; throw GradeProblem.NoKey() }

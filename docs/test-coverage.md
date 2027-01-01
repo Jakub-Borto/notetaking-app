@@ -502,7 +502,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | Requirement | Tests |
 | --- | --- |
 | GRADE-1 Only grading an open answer contacts an AI service. Nothing else in the app does, and … | RequirementsTest: the app talks to Microsoft and the releases page only, and to Anthropic from one place |
-| GRADE-2 The key stays only on the device where it was entered. The user asked for this clearly. | GradingTest: testing the key asks for no answer<br>GradingUiTest: the key in Settings, and grading without it<br>GradingUiTest: the key is in no database, backup, export, error report or clipboard |
+| GRADE-2 The key stays only on the device where it was entered. The user asked for this clearly. | GradingTest: testing the key asks for no answer<br>GradingUiTest: a key that is entered while the app still reads the old one stays visible<br>GradingUiTest: the key in Settings, and grading without it<br>GradingUiTest: the key is in no database, backup, export, error report or clipboard |
 | GRADE-3 Use Anthropic's Messages API with Claude Haiku 5.5 (model name claude-haiku-5-5, not … | GradingTest: only the question, the points and the answer are sent, as the documentation wants it |
 | GRADE-4 Send only: the question, the model answer, the points, context and the user's answer. … | GradingTest: only the question, the points and the answer are sent, as the documentation wants it<br>GradingUiTest: an answer is saved, graded and can be changed |
 | GRADE-5 Ask for structured data, not for free text: for every point full, partly or none, and … | GradingTest: only the question, the points and the answer are sent, as the documentation wants it |

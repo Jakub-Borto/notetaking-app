@@ -7,6 +7,7 @@ import app.notetaking.domain.model.*
 import app.notetaking.data.storage.JdbcConnections
 import app.notetaking.domain.study.*
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
@@ -16,6 +17,14 @@ class GradingUiTest {
     private fun TestApp.open(l: NodeState) { val b = model.book!!; val i = b.items(l.id).first { it.type == ItemType.OPEN }; test.runOnIdle { model.launchHere { model.openSession("Lecture 1, quiz", Deck.Quiz, l.id, null, listOf(i.id)) } }; until("the question") { model.session?.ask?.type == ItemType.OPEN } }
     private fun TestApp.answers(l: NodeState) = runBlocking { store.items(l.id).flatMap { store.answers(it.id) } }
     private fun TestApp.write(text: String = "The same dots are counted") { type("Your answer", text); press("Check answer") }
+
+    @Test fun `GRADE-2 a key that is entered while the app still reads the old one stays visible`() = appTest {
+        val reading = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1); val inner = app.notetaking.application.MemorySecrets()
+        val slow = object : app.notetaking.application.Secrets by inner { override fun get(name: String): ByteArray? = inner.get(name).also { reading.countDown(); go.await(10, java.util.concurrent.TimeUnit.SECONDS) } }
+        val g = app.notetaking.application.study.Grading(store, services.study, grader, slow)
+        runBlocking { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { val load = launch { g.load() }; reading.await(); val set = launch { g.setKey(FakeGrader.KEY) }; kotlinx.coroutines.delay(200); go.countDown(); load.join(); set.join() } }
+        assertEquals("••••" + FakeGrader.KEY.takeLast(4), g.key.value)
+    }
 
     @Test fun `GRADE-7 GRADE-8 GRADE-4 an answer is saved, graded and can be changed`() = appTest {
         val l = easyLecture(); go(l); key(); grader.gate = CompletableDeferred(); open(l); write(); sees("Haiku is reading your answer…"); picture("open-waiting"); assertEquals(-1, answers(l).single().score, "Saved before the grade is there")

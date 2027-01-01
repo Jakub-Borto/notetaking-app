@@ -78,7 +78,7 @@ Fields of every item:
 | `topic` | yes | A few words, such as "Indexes". Use exactly the same words for the same topic. The app finds topics that are often answered wrong with it |
 | `question` | all except `card` | What is asked |
 | `explanation` | all except `card` | Shown after the answer. It says why the answer is right, and why the tempting wrong ones are not. It may only be empty for `open` |
-| `sources` | yes | Where it is from, see section 6. An empty list `[]` is possible |
+| `sources` | yes | Where it is from, see section 6. An empty list `[]` only together with `onlyInNotes` |
 | `onlyInNotes` | no | `true` if it is only in the user's own notes. `sources` is empty then |
 
 ## 4. The seven types and when to use them
@@ -99,8 +99,8 @@ Fields of every item:
 
 ```json
 { "format": 1, "items": [
-  { "id": "q1", "type": "single", "topic": "Indexes", "question": "Which index can be sparse?", "options": ["Only the one on the sorted column", "Every index", "No index"], "correct": [0], "explanation": "There is one entry per block, so the file must be sorted on that column.", "sources": [{ "file": "slides-1", "page": 34, "main": true }] },
-  { "id": "q2", "type": "single", "topic": "Indexes", "question": "A secondary index can be sparse.", "options": ["True", "False"], "correct": [1], "fixedOrder": true, "explanation": "The file is not sorted on that column.", "sources": [] }
+  { "id": "q1", "type": "single", "topic": "Indexes", "question": "Which index can be sparse?", "options": ["Only the one on the sorted column", "Every index", "No index"], "correct": [0], "explanation": "There is one entry per block, so the file must be sorted on that column.", "sources": [{ "file": "slides-1", "page": 34, "main": true }, { "file": "ai-note-1", "page": 5 }] },
+  { "id": "q2", "type": "single", "topic": "Indexes", "question": "A secondary index can be sparse.", "options": ["True", "False"], "correct": [1], "fixedOrder": true, "explanation": "The file is not sorted on that column.", "sources": [{ "file": "slides-1", "page": 36, "main": true }, { "file": "ai-note-1", "page": 5 }] }
 ] }
 ```
 
@@ -113,7 +113,7 @@ Fields of every item:
 
 ```json
 { "format": 1, "items": [
-  { "id": "q3", "type": "multiple", "topic": "Column stores", "question": "What is true for a column store?", "options": ["It reads only the columns it needs", "Its values compress well", "It is best for reading one whole row"], "correct": [0, 1], "explanation": "A whole row is spread over all column files.", "sources": [] }
+  { "id": "q3", "type": "multiple", "topic": "Column stores", "question": "What is true for a column store?", "options": ["It reads only the columns it needs", "Its values compress well", "It is best for reading one whole row"], "correct": [0, 1], "explanation": "A whole row is spread over all column files.", "sources": [{ "file": "slides-1", "page": 12, "main": true }, { "file": "ai-note-1", "page": 2 }] }
 ] }
 ```
 
@@ -125,7 +125,7 @@ It is right only if all right options and no wrong one are chosen.
 
 ```json
 { "format": 1, "items": [
-  { "id": "q4", "type": "order", "topic": "Memory", "question": "Put these from fastest to slowest.", "steps": ["CPU cache", "Main memory", "SSD"], "explanation": "Further away from the CPU is slower.", "sources": [] }
+  { "id": "q4", "type": "order", "topic": "Memory", "question": "Put these from fastest to slowest.", "steps": ["CPU cache", "Main memory", "SSD"], "explanation": "Further away from the CPU is slower.", "sources": [{ "file": "slides-1", "page": 4, "main": true }, { "file": "ai-note-1", "page": 1 }] }
 ] }
 ```
 
@@ -137,7 +137,7 @@ Only one order may be right. The question says where it starts, for example "fro
 
 ```json
 { "format": 1, "items": [
-  { "id": "q5", "type": "match", "topic": "Terms", "question": "Match each term with its meaning.", "pairs": [["Tombstone", "A record marked as deleted"], ["Sparse index", "One entry per block"], ["Unspanned", "Only whole records in a block"]], "explanation": "A tombstone leaves a hole in the block.", "sources": [] }
+  { "id": "q5", "type": "match", "topic": "Terms", "question": "Match each term with its meaning.", "pairs": [["Tombstone", "A record marked as deleted"], ["Sparse index", "One entry per block"], ["Unspanned", "Only whole records in a block"]], "explanation": "A tombstone leaves a hole in the block.", "sources": [{ "file": "slides-1", "page": 21, "main": true }, { "file": "ai-note-1", "page": 3 }] }
 ] }
 ```
 
@@ -147,8 +147,8 @@ Either `number` or `accept`, never both.
 
 ```json
 { "format": 1, "items": [
-  { "id": "q6", "type": "typed", "topic": "Blocks", "question": "How many records of 40 B fit into a block of 8,192 B?", "number": { "value": 204, "tolerance": 0 }, "explanation": "$\\lfloor 8192 / 40 \\rfloor = 204$", "sources": [] },
-  { "id": "q7", "type": "typed", "topic": "Compression", "question": "What is the short name for run-length encoding?", "accept": ["RLE"], "explanation": "It stores a value and how often it repeats.", "sources": [] }
+  { "id": "q6", "type": "typed", "topic": "Blocks", "question": "How many records of 40 B fit into a block of 8,192 B?", "number": { "value": 204, "tolerance": 0 }, "explanation": "$\\lfloor 8192 / 40 \\rfloor = 204$", "sources": [{ "file": "slides-1", "page": 18, "main": true }, { "file": "ai-note-1", "page": 3 }] },
+  { "id": "q7", "type": "typed", "topic": "Compression", "question": "What is the short name for run-length encoding?", "accept": ["RLE"], "explanation": "It stores a value and how often it repeats.", "sources": [{ "file": "slides-1", "page": 15, "main": true }, { "file": "ai-note-1", "page": 2 }] }
 ] }
 ```
 
@@ -162,7 +162,7 @@ An AI compares the user's text with `points`. It does not see the slides or the 
 
 ```json
 { "format": 1, "items": [
-  { "id": "q8", "type": "open", "topic": "Slotted block", "question": "Why is the free space of a slotted block in the middle?", "answer": "Slots grow from the start and records from the end, so nothing has to be shifted.", "points": [{ "text": "Slots and records grow towards each other", "score": 2 }, { "text": "Nothing has to be shifted", "score": 1 }], "context": "Slotted block: header, slot array, free space, records from the end.", "explanation": "", "sources": [] }
+  { "id": "q8", "type": "open", "topic": "Slotted block", "question": "Why is the free space of a slotted block in the middle?", "answer": "Slots grow from the start and records from the end, so nothing has to be shifted.", "points": [{ "text": "Slots and records grow towards each other", "score": 2 }, { "text": "Nothing has to be shifted", "score": 1 }], "context": "Slotted block: header, slot array, free space, records from the end.", "explanation": "", "sources": [{ "file": "slides-1", "page": 25, "main": true }, { "file": "ai-note-1", "page": 4 }] }
 ] }
 ```
 
@@ -220,7 +220,7 @@ All texts that the user reads can have these three: questions, options, steps, p
 - A PDF with more than 100 pages comes in parts. Each part has its own key, such as `slides-1` and `slides-1b`, and its pages start at 1 again.
 - `page` is the page of the PDF file, starting at 1. It is not the number printed on the slide.
 - `"main": true` belongs to the one page that helps most. The app offers that page first.
-- Every item should have a page from the slides and one from the AI note, if there is one. Never invent a page.
+- Every item should have a page from the slides and one from the AI note. If one of the two really has no such page, give only the other one and keep the question. Never invent a page.
 - The user's own notes have no key and are never a source. For something that is only there, use `"sources": []` and `"onlyInNotes": true`.
 
 ## 7. More questions later

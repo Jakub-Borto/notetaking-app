@@ -11,6 +11,8 @@ On the tablet and the phone, turn off Samsung's Auto Blocker before you install 
 - The file is on all your devices, like the prompt itself. Update all of them: an older version keeps the file, but does not show it.
 - "Export everything" now also contains the prompts for questions and the MD files.
 - The app no longer tells Claude that the slides and your own notes count more than the AI note. If you want that, write it in your prompt or its MD file.
+- Every example in the prompt for questions now has real sources, so Claude leaves them out less often.
+- A Haiku key that was entered right after the start could look as if it was not there until the next start.
 
 ## 3.1.1
 

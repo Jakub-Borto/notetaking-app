@@ -249,7 +249,8 @@ An example for a subject with formulas: "Only theory and formulas. Up to 10 ques
 Rules for the content:
 - Every question and every card needs at least one source page from the
   slides and one from the AI note. Mark the one page that helps most as "main".
-  If there really is no such page, leave it out. Never invent a page.
+  If one of the two really has no such page, give only the other one. Keep the
+  question. Never invent a page.
 - If something is only in my own notes, and neither in the slides nor in the AI
   note, leave "sources" empty and add "onlyInNotes": true.
 - "page" is the page of the PDF file, starting at 1, not a number printed on it.
