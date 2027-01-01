@@ -163,7 +163,7 @@ Made by `python scripts/gen-coverage.py`. Do not edit by hand.
 | Requirement | Tests |
 | --- | --- |
 | DROP-1 On the laptop, files can be dragged from the Explorer or the desktop into an open … | DropIntoTest: only the boxes where the dragged files belong light up |
-| DROP-2 The box where they are let go is where they go, also several at once. Files of another … | DropIntoTest: the box where they are let go decides, also for several at once<br>DropIntoTest: several zips are checked one after the other |
+| DROP-2 The box where they are let go is where they go, also several at once. A window first … | DropIntoTest: the box where they are let go decides, also for several at once<br>DropIntoTest: several zips are checked one after the other |
 | DROP-3 Next to the boxes nothing is guessed: a message says where the files belong. Only … | DropIntoTest: next to the boxes nothing is guessed, except for questions |
 
 ## SAVE

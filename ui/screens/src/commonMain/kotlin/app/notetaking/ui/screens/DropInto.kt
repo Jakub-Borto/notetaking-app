@@ -1,8 +1,10 @@
 package app.notetaking.ui.screens
 
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
@@ -14,8 +16,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.notetaking.application.PickedFile
 import app.notetaking.domain.model.*
-import app.notetaking.ui.design.Colors
-import kotlinx.coroutines.Job
+import app.notetaking.ui.design.*
 import kotlinx.coroutines.flow.first
 
 // ---- files that are dragged from the computer onto the box of a lecture where they belong (DROP-1)
@@ -48,23 +49,31 @@ fun Modifier.dropPlace(m: AppModel, n: NodeState, place: DropPlace): Modifier = 
         }
 }
 
-/** Where they were let go is where they go. What does not belong there is left out, and that is said. */
-fun dropInto(m: AppModel, n: NodeState, place: DropPlace, files: List<PickedFile>): Job = m.run("The files could not be added.", "adding dropped files") {
+/** Where they were let go is where they go, after a question that names them (DROP-2). What does not belong there is left out, and that is said. */
+fun dropInto(m: AppModel, n: NodeState, place: DropPlace, files: List<PickedFile>) {
     val (good, other) = files.partition { fileKind(it.name) == place.kind }
-    val left = if (other.isEmpty()) "" else " ${plural(other.size, "file")} left out: ${place.title} takes ${place.takes}."
-    if (good.isEmpty()) return@run m.toasts.show("Nothing was added. ${place.title} takes ${place.takes}.")
-    when (place) {
-        DropPlace.Slides -> m.importing(good) { f, at -> m.importInto(n.id, f, at) }
-        DropPlace.AiNotes -> m.addAiNotes(n.id, good)
-        DropPlace.Recordings -> m.addRecordings(n.id, good)
-        DropPlace.Quiz, DropPlace.Cards -> {
-            if (left.isNotEmpty()) m.toasts.show(left.trim())
-            // One after the other, each with the normal check.
-            for (f in good) { snapshotFlow { m.dialog }.first { it == null }; readQuestions(m, n, f, if (place == DropPlace.Quiz) Deck.Quiz else Deck.Cards).join() }
-            return@run
+    if (good.isEmpty()) return m.toasts.show("Nothing was added. ${place.title} takes ${place.takes}.")
+    if (place.kind == FileKind.Questions) {
+        if (other.isNotEmpty()) m.toasts.show("${plural(other.size, "file")} left out: ${place.title} takes ${place.takes}.")
+        // Their own check already names the file and asks. One after the other.
+        m.run("The files could not be added.", "adding dropped files") { for (f in good) { snapshotFlow { m.dialog }.first { it == null }; readQuestions(m, n, f, if (place == DropPlace.Quiz) Deck.Quiz else Deck.Cards).join() } }
+        return
+    }
+    fun add() = m.run("The files could not be added.", "adding dropped files") {
+        when (place) {
+            DropPlace.Slides -> m.importing(good) { f, at -> m.importInto(n.id, f, at) }
+            DropPlace.AiNotes -> m.addAiNotes(n.id, good)
+            else -> m.addRecordings(n.id, good)
+        }
+        m.toasts.show("${plural(good.size, "file")} added to ${place.title}")
+    }
+    m.show { close ->
+        AppDialog(if (good.size == 1) "Add this file to ${place.title}?" else "Add these ${good.size} files to ${place.title}?", close, buttons = { AppButton("Cancel", close); AppButton("Add to ${place.title}", { close(); add() }, icon = Icons.Plus, kind = ButtonKind.Primary) }) {
+            Quiet("Lecture: ${n.name}", maxLines = 2)
+            Column { for (f in good) { Line(); Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(when (place) { DropPlace.Slides -> Icons.Presentation; DropPlace.AiNotes -> Icons.Sparkles; else -> Icons.Play }, 20.dp, Colors.Quiet); Label(f.name, Modifier.weight(1f), maxLines = 2) } } }
+            if (other.isNotEmpty()) Quiet("Left out, because ${place.title} takes ${place.takes}: ${other.joinToString { it.name }}", maxLines = 4)
         }
     }
-    m.toasts.show("${plural(good.size, "file")} added to ${place.title}.$left")
 }
 
 /** Let go next to the boxes. Questions say themselves where they belong, everything else has to be put into its box. */

@@ -23,9 +23,10 @@ class DropIntoTest {
 
     @Test fun `DROP-2 the box where they are let go decides, also for several at once`() = appTest {
         val l = open(); val count = { t: NodeType -> store.library.value.children(l.id, t).size }; val slides = count(NodeType.Pdf); val ai = count(NodeType.AiNote)
-        test.runOnIdle { dropInto(model, l, DropPlace.Slides, listOf(file("Slides.pdf"), file("AI note.pdf"))) }; toast("2 files added to Slides."); assertEquals(slides + 2, count(NodeType.Pdf)); assertEquals(ai, count(NodeType.AiNote))
-        test.runOnIdle { dropInto(model, l, DropPlace.AiNotes, listOf(file("AI note.pdf"), PickedFile("x.mp3", "nowhere"))) }; toast("1 file added to AI notes. 1 file left out: AI notes takes PDFs."); assertEquals(ai + 1, count(NodeType.AiNote)); assertEquals(slides + 2, count(NodeType.Pdf))
-        test.runOnIdle { dropInto(model, l, DropPlace.Recordings, listOf(file("Slides.pdf"))) }; toast("Nothing was added. Recordings takes recordings.")
+        test.runOnIdle { dropInto(model, l, DropPlace.Slides, listOf(file("Slides.pdf"), file("AI note.pdf"))) }; sees("Add these 2 files to Slides?"); sees("Lecture 1 Addition - Slides.pdf"); sees("Lecture 1 Addition - AI note.pdf"); picture("drop-question"); press("Cancel"); test.waitForIdle(); assertNull(model.dialog); assertEquals(slides, count(NodeType.Pdf), "Cancel adds nothing")
+        test.runOnIdle { dropInto(model, l, DropPlace.Slides, listOf(file("Slides.pdf"), file("AI note.pdf"))) }; assertEquals(slides, count(NodeType.Pdf), "Nothing before the answer"); press("Add to Slides"); toast("2 files added to Slides"); assertEquals(slides + 2, count(NodeType.Pdf)); assertEquals(ai, count(NodeType.AiNote))
+        test.runOnIdle { dropInto(model, l, DropPlace.AiNotes, listOf(file("AI note.pdf"), PickedFile("x.mp3", "nowhere"))) }; sees("Add this file to AI notes?"); sees("Left out, because AI notes takes PDFs: x.mp3"); press("Add to AI notes"); toast("1 file added to AI notes"); assertEquals(ai + 1, count(NodeType.AiNote)); assertEquals(slides + 2, count(NodeType.Pdf))
+        test.runOnIdle { dropInto(model, l, DropPlace.Recordings, listOf(file("Slides.pdf"))) }; toast("Nothing was added. Recordings takes recordings."); assertNull(model.dialog)
     }
 
     @Test fun `DROP-2 IMP-1 several zips are checked one after the other`() = appTest {
