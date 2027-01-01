@@ -12,10 +12,10 @@ import app.notetaking.ui.design.*
 import kotlinx.coroutines.launch
 
 /**
- * A sync that the user started. [what]: "all", "folder", "lecture" or "note". From the first moment on, it says what is
+ * A sync that the user started. It is always everything (SYNC-4). [note]: the open one. From the first moment on, it says what is
  * happening, and at the end how it went (SYNC-9).
  */
-fun syncNow(m: AppModel, scope: Id?, what: String): kotlinx.coroutines.Job = m.run("The sync stopped unexpectedly.", "syncing $what") {
+fun syncNow(m: AppModel, note: Id? = null): kotlinx.coroutines.Job = m.run("The sync stopped unexpectedly.", "syncing") {
     if (m.s.sync.state.value == SyncState.NotConnected) { if (m.saveEverything()) m.toasts.show("OneDrive isn’t connected. Your notes are saved on this device.", "Connect") { m.go(Place.Settings) }; return@run }
     // Pressed again while it runs: show again what it does.
     if (m.syncing) { m.syncWork?.let(m.toasts::again); return@run }
@@ -27,33 +27,33 @@ fun syncNow(m: AppModel, scope: Id?, what: String): kotlinx.coroutines.Job = m.r
             kotlinx.coroutines.delay(200)
         }
     }
-    val r = try { if (!m.saveEverything()) return@run; m.s.sync.sync(scope) } finally { watcher.cancel(); m.syncing = false; m.syncWork = null; m.toasts.end(work) }
+    val r = try { if (!m.saveEverything()) return@run; m.s.sync.sync(note) } finally { watcher.cancel(); m.syncing = false; m.syncWork = null; m.toasts.end(work) }
     val problem = m.s.sync.problem.value; fun details() = "Details" to { statusDialog(m) }
     when (val state = r.state) {
         SyncState.Offline -> details().let { (t, open) -> m.toasts.show("${problem?.text ?: "No internet connection."} Everything is saved here and is sent as soon as it works again.", t, open) }
         is SyncState.Failed -> if (state.needsSignIn) m.toasts.show("Microsoft wants you to sign in again. Your notes are safe on this device.", "Sign in") { m.s.sync.account?.let { connectOneDrive(m, it) } }
             else details().let { (t, open) -> m.toasts.show("${state.reason.ifEmpty { "Couldn't reach OneDrive." }} Your notes are safe on this device.", t, open) }
         is SyncState.WaitingForWifi -> m.toasts.show("Notes and answers are synced. ${megabytes(state.bytes)} of files wait for Wi-Fi.", "Show") { wifiDialog(m) }
-        else -> if (what == "note" && scope != null && r.changes > 0) syncResultDialog(m, scope, r) else m.toasts.show(syncText(m, what, r))
+        else -> { val here = r.inNote; if (note != null && here != null) syncResultDialog(m, note, here); m.toasts.show(syncText(m, r)) }
     }
 }
 
-private fun syncText(m: AppModel, what: String, r: SyncResult): String {
+private fun syncText(m: AppModel, r: SyncResult): String {
     val added = listOfNotNull(if (r.notes > 0) plural(r.notes, "note") else null, if (r.pages > 0) plural(r.pages, "page") else null, if (r.changes > 0) plural(r.changes, "change") else null).joinToString(" and ")
     val notes = m.library.all.values.count { it.type == app.notetaking.domain.model.NodeType.Note }
-    val start = if (what == "all") (if (notes > 1) "Synced. All $notes notes are up to date." else "Synced. Everything is up to date.") else "Synced. This $what is up to date."
+    val start = if (notes > 1) "Synced. All $notes notes are up to date." else "Synced. Everything is up to date."
     return listOfNotNull(start, if (r.sent > 0) "Sent ${plural(r.sent, "change")}." else null, if (added.isNotEmpty()) "Added $added from ${yours(r.fromDevice)}." else null).joinToString(" ")
 }
 
-/** What a manual "Sync note" has brought (MERGE-9). */
+/** What a pressed sync button has brought into the open note (MERGE-9). */
 private fun syncResultDialog(m: AppModel, note: Id, r: SyncResult): Unit = m.show { close ->
-    AppDialog("This note is up to date", close, buttons = {
+    AppDialog("New in this note", close, buttons = {
         AppButton("Go back to before", { close(); goBackBeforeSync(m, note) })
         if (r.conflicts.isNotEmpty()) AppButton("Choose version", { close(); chooseVersionDialog(m, note, r.conflicts) })
         AppButton("Done", close, kind = ButtonKind.Primary)
     }) {
         val what = listOfNotNull(if (r.pages > 0) plural(r.pages, "page") else null, plural(r.changes, "change")).joinToString(" and ")
-        Label("Added $what from ${yours(r.fromDevice)}. Everything you wrote on this device is still here.", lineHeight = 24.sp)
+        Label("Added $what from ${yours(r.fromDevice)}. All your other notes are synced too. Everything you wrote on this device is still here.", lineHeight = 24.sp)
         if (r.conflicts.isNotEmpty()) CardBox(Modifier.fillMaxWidth(), Colors.Screen) { Column(Modifier.padding(16.dp, 14.dp)) { Label("${plural(r.conflicts.size, "text box")} ${if (r.conflicts.size == 1) "was" else "were"} changed on several devices", weight = FontWeight.Bold); Quiet("All versions are on the page, so you can choose.", maxLines = 3) } }
     }
 }
@@ -64,7 +64,7 @@ fun statusDialog(m: AppModel): Unit = m.show { close ->
     val problem by m.s.sync.problem.collectAsState(); val last by m.s.sync.lastSyncMs.collectAsState()
     AppDialog("Where your notes are", close, buttons = {
         problem?.let { p -> AppButton("Copy problem", { m.s.platform.copyText("Sync problem at ${dayAndClock(p.atMs, m.s.nowMs())}, version ${m.s.updates.version}: ${p.exact}"); m.toasts.show("Problem copied. Paste it to Claude Code.") }, icon = Icons.Copy) }
-        if (m.s.sync.state.value != SyncState.NotConnected) AppButton("Sync now", { close(); syncNow(m, null, "all") }, icon = Icons.RefreshCw)
+        if (m.s.sync.state.value != SyncState.NotConnected) AppButton("Sync now", { close(); syncNow(m) }, icon = Icons.RefreshCw)
         AppButton("Close", close, kind = ButtonKind.Primary)
     }) {
         val unsaved = m.tabs.values.filter { it.note.hasUnsaved }.mapNotNull { m.library.all[it.note.id]?.name }
@@ -169,7 +169,7 @@ fun warnIfNotSynced(m: AppModel) {
     val since = maxOf(m.s.sync.lastSyncMs.value, notes.minOf { app.notetaking.domain.model.HybridClock.ms(it.made?.stamp?.time ?: 0) })
     if (m.s.nowMs() - since < 3 * 86_400_000L) return
     val text = "Your notes have not synced for ${(m.s.nowMs() - since) / 86_400_000} days." + if (m.s.platform.isTablet) " Uninstalling the app would delete everything that isn’t in OneDrive." else " The newest work is only on this laptop."
-    if (a.isConnected.value) m.toasts.show(text, "Sync now") { syncNow(m, null, "all") } else m.toasts.show(text, "Connect") { m.go(Place.Settings) }
+    if (a.isConnected.value) m.toasts.show(text, "Sync now") { syncNow(m) } else m.toasts.show(text, "Connect") { m.go(Place.Settings) }
 }
 
 /** Syncing a database that is in use can damage it (INST-2). */

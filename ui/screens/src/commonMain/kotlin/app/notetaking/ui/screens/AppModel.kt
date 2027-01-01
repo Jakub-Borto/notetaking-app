@@ -54,6 +54,7 @@ class AppModel(val s: Services, val scope: CoroutineScope) {
     var ready by mutableStateOf(false); private set
     /** A quiz or flashcards that are open. */
     var session by mutableStateOf<SessionModel?>(null)
+    val dragged = Dragged()
     /** All numbers of Study. Null until they are calculated for the first time. */
     var book by mutableStateOf<StudyBook?>(null); private set
     /** What the progress tables and the time of the week count: only one kind, or both (PROG-8). The same on all pages of Study, until the app is closed. */

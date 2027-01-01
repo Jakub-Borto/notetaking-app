@@ -111,6 +111,12 @@ class SqlStoreTest {
         t.store.commit(listOf(line("after", 1))); t.reopen(); assertTrue(t.store.objects("p").any { it.id == "after" }); assertNull(t.store.findDamage())
     }
 
+    @Test fun `BACK-5 more daily backups than one, from an older version, are removed at every start and not only with the next new one`() = test { t ->
+        assertTrue(t.files.dailyBackup(t.store)); val folder = File(t.folder, "backups"); val newest = folder.listFiles()!!.single { it.name.startsWith("daily-") }
+        repeat(5) { newest.copyTo(File(folder, "daily-2020-01-0${it + 1}.db")) }; File(folder, "update-1-before-update.db").writeText("x")
+        assertFalse(t.files.dailyBackup(t.store)); assertEquals(setOf(newest.name, "update-1-before-update.db"), folder.list()!!.toSet())
+    }
+
     @Test fun `SAVE-5 BACK-5 only the newest daily backup is kept, and it is complete`() = test { t ->
         t.store.commit(note)
         repeat(10) { assertTrue(t.files.dailyBackup(t.store)); assertFalse(t.files.dailyBackup(t.store)); t.now += 86_400_000 }

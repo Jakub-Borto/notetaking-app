@@ -57,6 +57,7 @@ compose.desktop {
 /** The real app with a driver for trying it out: `-Pfake=http://127.0.0.1:8787` uses a pretended OneDrive. */
 tasks.register<JavaExec>("drive") {
     dependsOn("testClasses"); classpath(sourceSets["test"].runtimeClasspath); mainClass.set("app.notetaking.desktop.Driver"); args("8790")
+    jvmArgs("--add-opens=java.desktop/java.awt.dnd=ALL-UNNAMED", "--add-exports=java.desktop/java.awt.dnd.peer=ALL-UNNAMED")
     jvmArgs("-Xmx2g", "-Dfile.encoding=UTF-8", "-Dapp.version=$appVersion", "-Dapp.data=${layout.buildDirectory.dir("drive-data").get().asFile.path}")
     providers.gradleProperty("fake").orNull?.let { environment("NOTES_FAKE_CLOUD", it) }
     providers.gradleProperty("haiku").orNull?.let { environment("NOTES_FAKE_HAIKU", it) }

@@ -119,12 +119,12 @@ class OneDriveSync(
     /** What the user looks at. Its files go first. */
     private var wanted: Id? = null
 
-    override suspend fun sync(scope: Id?): SyncResult {
+    override suspend fun sync(note: Id?): SyncResult {
         if (!signedIn()) return SyncResult(SyncState.NotConnected)
-        wanted = scope ?: wanted; timer?.cancel()
+        wanted = note ?: wanted; timer?.cancel()
         // An automatic sync that is stuck must not make the user wait (SYNC-9).
         if (running.isLocked) remote.hurry()
-        return round(scope, true)
+        return round(note, true)
     }
 
     /** Leaving the app: send what is left. */
@@ -592,13 +592,13 @@ class OneDriveSync(
         }
 
         suspend fun result(state: SyncState): SyncResult {
-            val library = store.library.value
-            val scopeNotes = place?.let { p -> val n = library.all[p]; if (n == null) emptySet() else (listOf(n) + library.inside(n)).mapTo(HashSet()) { it.id } }
-            val here = if (scopeNotes == null) ops else ops.filter { it.note in scopeNotes || it.target in scopeNotes }
+            val sent = if (state is SyncState.UpToDate || state is SyncState.WaitingForWifi) unsent.pairs().flatMap { (a, b) -> store.ownOps(a, 5000).filter { it.id.seq <= b } }.distinctBy { it.group }.size else 0
+            return part(state, ops, sent, place?.let { p -> ops.filter { it.note == p || it.target == p } }?.ifEmpty { null }?.let { part(state, it) })
+        }
+        private suspend fun part(state: SyncState, here: List<Op>, sent: Int = 0, inNote: SyncResult? = null): SyncResult {
             val texts = here.filter { it.change is Change.TextSet && it.note.isNotEmpty() }.groupBy({ it.page }, { it.target })
             val conflicts = texts.flatMap { (page, ids) -> store.objects(page).filter { it.id in ids && it.isShown && it.text.sorted.size > 1 }.map { it.id } }
-            val sent = if (state is SyncState.UpToDate || state is SyncState.WaitingForWifi) unsent.pairs().flatMap { (a, b) -> store.ownOps(a, 5000).filter { it.id.seq <= b } }.distinctBy { it.group }.size else 0
-            return SyncResult(state, here.count { (it.change as? Change.NodeCreate)?.type == NodeType.Note }, here.count { it.change is Change.PageCreate }, here.distinctBy { it.group }.size, conflicts.distinct(), from, sent)
+            return SyncResult(state, here.count { (it.change as? Change.NodeCreate)?.type == NodeType.Note }, here.count { it.change is Change.PageCreate }, here.distinctBy { it.group }.size, conflicts.distinct(), from, sent, inNote)
         }
     }
 }

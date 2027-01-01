@@ -44,7 +44,7 @@ class PhoneTest {
 
     @Test fun `NOTE-1 NOTE-2 NOTE-3 a note on an upright phone has all its tools, and the open notes behind one button`() = phone {
         samples(); val a = named("To do").id; val b = named("Eigenvalues").id; show(Place.Note(b)); show(Place.Note(a)); settled(); fits("note", 384, 780); sees("To do")
-        press("More"); for (t in listOf("Slides", "Snap", "Pages", "Sync note", "PDF")) sees(t); fits("note-more", 384, 780); test.runOnIdle { model.menu = null }
+        press("More"); for (t in listOf("Slides", "Snap", "Pages", "Sync all", "PDF")) sees(t); fits("note-more", 384, 780); test.runOnIdle { model.menu = null }
         press("Open tabs: 2"); fits("note-tabs", 384, 780); press("Eigenvalues"); until("changed") { model.nav.place == Place.Note(b) }; press("Open tabs: 2"); press("Close tab To do"); until("closed") { model.nav.tabs == listOf(b) }; press("Done")
         // One button for all pens.
         press("Black pen, press again for the other pens"); fits("note-pens", 384, 780); press("Red pen"); until("red") { services.prefs.settings.value.activePen == 2 && model.dialog == null }; draw(0, 4000 to 4000, 9000 to 5000); settled()

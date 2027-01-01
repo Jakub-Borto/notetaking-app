@@ -58,7 +58,7 @@ def prepare():
     if "Got it" in d.texts(): d.tap("Got it")
     d.tap("PDF", nth=0, wait=1); d.tap("Choose a PDF", wait=0); pick("Slides1.pdf"); has("5 slides"); d.tap("PDF", nth=1, wait=0); pick("Note1.pdf"); has("2 pages")
     d.tap("Import", wait=0, nth=1); pick("Quiz1.zip"); has("11 questions are ready"); d.tap("Add 11 questions", wait=7); d.tap("Import", wait=0, nth=2); pick("Cards1.zip"); has("5 flashcards are ready"); d.tap("Add 5 flashcards", wait=1); d.tap("Add to Study", wait=1); check("the lecture is in the queue", has("1st in the Math queue")); d.shot("study-1")
-    d.tap("Sync lecture", wait=1); check("the tablet is up to date", has("Up to date", 30))
+    d.tap("Sync all", wait=1); check("the tablet is up to date", has("Up to date", 30))
 
     # ---- the laptop: gets everything, does the flashcards
     run(":app:desktop:drive", f"-Pfake=http://127.0.0.1:{PORT}", f"-Phaiku=http://127.0.0.1:{HAIKU}"); l = Laptop(); time.sleep(3)

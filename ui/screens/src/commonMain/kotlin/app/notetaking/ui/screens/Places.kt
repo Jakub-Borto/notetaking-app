@@ -75,7 +75,7 @@ fun StatusView(m: AppModel, compact: Boolean = false, /** Pressing it says the r
             }
         }
     }
-    if (line.canRetry && !compact) AppButton("Try again", { if (m.saving == SaveState.Failed) m.tabs.values.forEach { it.note.saveNow() } else syncNow(m, null, "all") })
+    if (line.canRetry && !compact) AppButton("Try again", { if (m.saving == SaveState.Failed) m.tabs.values.forEach { it.note.saveNow() } else syncNow(m) })
 }
 
 /** How much room there is. It decides the layout, and never which device it is (LAY-1). */
@@ -105,7 +105,7 @@ private fun LazyGridScope.add(key: String, span: Int, content: @Composable () ->
 fun HomeScreen(m: AppModel) {
     val library by m.store.library.collectAsState(); val tight = LocalRoom.current.tight
     Column {
-        TopBar(m, { Title("Home") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
+        TopBar(m, { Title("Home") }) { SyncButton(m) }
         Cards { notes, folders ->
             if (m.book != null) { heading("Study"); whole("study") { StudyCard(m, library) } }
             val recent = library.recentNotes.take(if (notes == 3) 4 else if (notes == 4) 3 else 4)
@@ -127,7 +127,7 @@ fun HomeScreen(m: AppModel) {
 fun FolderScreen(m: AppModel, n: NodeState) {
     val library by m.store.library.collectAsState()
     Column {
-        TopBar(m, { Crumbs(m, library, n) }) { SyncButton(m, "Sync folder") { syncNow(m, n.id, "folder") }; MoreButton(m, n) }
+        TopBar(m, { Crumbs(m, library, n) }) { SyncButton(m); MoreButton(m, n) }
         Cards { notes, folders ->
             whole("prompt") { PromptBar(m, library, n) }
             whole("subject") { SubjectBar(m, n) }
@@ -142,10 +142,10 @@ fun FolderScreen(m: AppModel, n: NodeState) {
 }
 
 /** Turns while the sync runs, and says so (SYNC-9). */
-@Composable internal fun SyncButton(m: AppModel, text: String, onClick: () -> Unit) = Pressable(onClick, Modifier.height(MinTouch).then(if (LocalNarrow.current) Modifier.width(MinTouch) else Modifier), text, background = if (LocalNarrow.current) Color.Transparent else Colors.Card, border = if (LocalNarrow.current) null else androidx.compose.foundation.BorderStroke(1.dp, Colors.Line)) {
+@Composable internal fun SyncButton(m: AppModel) = Pressable({ syncNow(m) }, Modifier.height(MinTouch).then(if (LocalNarrow.current) Modifier.width(MinTouch) else Modifier), "Sync all", background = if (LocalNarrow.current) Color.Transparent else Colors.Card, border = if (LocalNarrow.current) null else androidx.compose.foundation.BorderStroke(1.dp, Colors.Line)) {
     Row(Modifier.padding(horizontal = if (LocalNarrow.current) 0.dp else 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
         if (m.syncing) Turning(Colors.Text, 20.dp) else Icon(Icons.RefreshCw, 20.dp)
-        if (!LocalNarrow.current) Label(if (m.syncing) "Syncing…" else text, weight = FontWeight.SemiBold, maxLines = 1)
+        if (!LocalNarrow.current) Label(if (m.syncing) "Syncing…" else "Sync all", weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -242,19 +242,19 @@ private fun others(library: Library, n: NodeState): String? {
 fun LectureScreen(m: AppModel, n: NodeState) {
     val library by m.store.library.collectAsState()
     Column {
-        TopBar(m, { Crumbs(m, library, n) }) { SyncButton(m, "Sync lecture") { syncNow(m, n.id, "lecture") }; MoreButton(m, n) }
+        TopBar(m, { Crumbs(m, library, n) }) { SyncButton(m); MoreButton(m, n) }
         LaunchedEffect(Unit) { m.showTip("lecture") }; DisposableEffect(Unit) { onDispose { if (m.tip == "lecture") m.tip = null } }
         TipLine(m)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val two = maxWidth > 720.dp; /* Their buttons need more room. */ val twoDecks = two && maxWidth / 2 > 470.dp; val wide = twoDecks || maxWidth > 470.dp
-            Column(Modifier.fillMaxSize().dropFiles { files, _ -> files.firstOrNull { it.name.substringAfterLast('.').lowercase() in listOf("zip", "json") }?.let { readQuestions(m, n, it, null) } ?: m.toasts.show("Only a zip with questions can be dropped here") }.verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxSize().dropFiles { files, _ -> dropBeside(m, n, files) }.verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(16.dp)) {
                 PromptBar(m, library, n) { AppButton("Get files for AI", { aiFilesDialog(m, n) }, icon = Icons.Sparkles, kind = ButtonKind.Primary) }
                 StudyBar(m, n)
                 val sections = listOf<@Composable (Modifier) -> Unit>(
                     { mod -> Section("My notes", mod, { AppButton("Note", { newNoteDialog(m) }, icon = Icons.Plus) }, "No notes yet", library.children(n.id, NodeType.Note)) { x -> NoteRow(m, x) } },
-                    { mod -> Section("Slides", mod, { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, plural(x.file?.pages ?: 0, "slide")) { m.open(x) } } },
-                    { mod -> Section("Recordings", mod, { AppButton("Import", { importRecording(m, n) }, icon = Icons.Upload) }, "No recordings yet", library.children(n.id, NodeType.Recording)) { x -> ItemRow(m, x, Icons.Play, duration(x.file?.durationMs ?: 0)) { playDialog(m, x) } } },
-                    { mod -> Section("AI notes", mod, { AppButton("PDF", { importAiNotes(m, n) }, icon = Icons.Plus) }, "No AI notes yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, x.file?.let { plural(it.pages, "page") + ", " }.orEmpty() + relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { m.open(x) } } },
+                    { mod -> Section("Slides", mod.dropPlace(m, n, DropPlace.Slides), { AppButton("PDF", { importPdf(m) }, icon = Icons.Plus) }, "No slides yet", library.children(n.id, NodeType.Pdf)) { x -> ItemRow(m, x, Icons.Presentation, plural(x.file?.pages ?: 0, "slide")) { m.open(x) } } },
+                    { mod -> Section("Recordings", mod.dropPlace(m, n, DropPlace.Recordings), { AppButton("Import", { importRecording(m, n) }, icon = Icons.Upload) }, "No recordings yet", library.children(n.id, NodeType.Recording)) { x -> ItemRow(m, x, Icons.Play, duration(x.file?.durationMs ?: 0)) { playDialog(m, x) } } },
+                    { mod -> Section("AI notes", mod.dropPlace(m, n, DropPlace.AiNotes), { AppButton("PDF", { importAiNotes(m, n) }, icon = Icons.Plus) }, "No AI notes yet", library.children(n.id, NodeType.AiNote)) { x -> ItemRow(m, x, Icons.Sparkles, x.file?.let { plural(it.pages, "page") + ", " }.orEmpty() + relativeDay(HybridClock.ms(x.changed), m.s.nowMs())) { m.open(x) } } },
                 )
                 for (row in sections.chunked(if (two) 2 else 1)) Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(16.dp)) { for (s in row) s(Modifier.weight(1f).fillMaxHeight()) }
                 val decks = listOf<@Composable (Modifier) -> Unit>({ mod -> DeckBox(m, n, Deck.Quiz, wide, mod) }, { mod -> DeckBox(m, n, Deck.Cards, wide, mod) })
@@ -293,7 +293,7 @@ private fun ItemRow(m: AppModel, n: NodeState, icon: ImageVector, note: String, 
 @Composable
 fun BinScreen(m: AppModel) = Column {
     val library by m.store.library.collectAsState()
-    TopBar(m, { Title("Bin") }) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }
+    TopBar(m, { Title("Bin") }) { SyncButton(m) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), bottom = 32.dp).testTag("content"), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Label("Deleted items stay here for 30 days on all devices, then they’re gone for good.", Modifier.weight(1f), color = Colors.Quiet)

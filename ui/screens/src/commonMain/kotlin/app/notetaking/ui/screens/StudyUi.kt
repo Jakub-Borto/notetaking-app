@@ -47,7 +47,7 @@ fun StudyBar(m: AppModel, n: NodeState) {
 
 /** The quiz or the flashcards of a lecture with their numbers, and their own import (IMP-1). [wide]: there is room for the word on its button. */
 @Composable
-fun DeckBox(m: AppModel, n: NodeState, deck: Deck, wide: Boolean, modifier: Modifier) = CardBox(modifier.testTag("deck-${deck.name}")) {
+fun DeckBox(m: AppModel, n: NodeState, deck: Deck, wide: Boolean, modifier: Modifier) = CardBox(modifier.dropPlace(m, n, if (deck == Deck.Quiz) DropPlace.Quiz else DropPlace.Cards).testTag("deck-${deck.name}")) {
     val book = m.book; val items = book?.items(n.id).orEmpty().filter { it.deck == deck }; var at by remember { mutableStateOf(Rect.Zero) }; val quiz = deck == Deck.Quiz
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp)) {
         Row(Modifier.heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

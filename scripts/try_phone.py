@@ -65,7 +65,7 @@ try:
     # ---- a quiz begins here and goes on on the laptop
     d.start(2, fresh=False); run(":app:desktop:drive", f"-Pfake=http://127.0.0.1:{PORT}"); d.swipe(540, 1900, 540, 500, 250, wait=.6); d.swipe(540, 1900, 540, 500, 250, wait=.6); d.shot("phone-7"); d.tap("Start", wait=1.5); check("the quiz is open", has("Question 1 of 11")); d.shot("phone-8"); turn(True); d.shot("phone-9"); turn(False)
     d.tap("Close the quiz", wait=1); "Close" in d.texts() and d.tap("Close", wait=.5)
-    d.tap("Sync lecture", wait=2); has("Synced", 15); l = Laptop(); time.sleep(3)
+    d.tap("Sync all", wait=2); has("Synced", 15); l = Laptop(); time.sleep(3)
     if "Use it offline" in l.names(): l.tap("Use it offline", 1)
     if not wait_for(lambda: any("Lecture 1 Addition" in x for x in l.names()), 6): l.tap("Sync all", 2)
     check("the laptop has the lecture", wait_for(lambda: any("Lecture 1 Addition" in x for x in l.names()), 30)); l.shot("phone-l1")

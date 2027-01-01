@@ -96,7 +96,7 @@ fun StudyCard(m: AppModel, library: Library) {
 private fun StudyFrame(m: AppModel, title: @Composable RowScope.() -> Unit, tip: String, content: @Composable ColumnScope.() -> Unit) {
     // The day may have changed since the numbers were calculated.
     LaunchedEffect(Unit) { m.refreshStudy(); m.showTip(tip) }; DisposableEffect(Unit) { onDispose { if (m.tip == tip) m.tip = null } }
-    Column { TopBar(m, title) { SyncButton(m, "Sync all") { syncNow(m, null, "all") } }; TipLine(m)
+    Column { TopBar(m, title) { SyncButton(m) }; TipLine(m)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = edge(), end = edge(), top = 4.dp, bottom = 32.dp).testTag("content"), Arrangement.spacedBy(18.dp), content = content) }
 }
 

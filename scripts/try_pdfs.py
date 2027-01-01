@@ -32,11 +32,11 @@ if "laptop" not in sys.argv:
     for _ in range(3): d.swipe(1400, 1400, 1400, 400, wait=1)
     d.shot("p3"); check("the plus button", "Make this page longer" in d.texts()); b = d.find("Make this page longer"); check(f"wide but low: {b}", b[2] - b[0] > 6 * (b[3] - b[1])); d.tap("Make this page longer", wait=1); d.shot("p4"); check("the page went on", "Make this page longer" not in d.texts())
     d.tap("Show all pages", wait=1); d.tap("Page", wait=1); d.shot("p5"); d.tap("Import a PDF as pages"); pick(); check("the question", sees("Fit to the other pages")); d.shot("p6"); n = next(t for t in d.texts() if re.fullmatch(r"Add \d+ pages?", t)); d.tap(n, wait=3); d.tap("Show all pages", wait=1)
-    VirtualPen(d).line(loops(900, 700), .35).away().run(); time.sleep(1); d.shot("p7"); d.tap("Sync note", wait=3)
+    VirtualPen(d).line(loops(900, 700), .35).away().run(); time.sleep(1); d.shot("p7"); d.tap("Sync all", wait=3)
 # The same on the laptop.
 l.tap("Home", 1); l.tap("Sync all", 1); check("the lecture is on the laptop", wait_for(lambda: any("Lecture 3" in x for x in l.names()))); l.tap("Lecture 3", 1.5); l.shot("q1"); l.tap(row("Sample"), 2); check("the PDF opens on the laptop", wait_for(lambda: any("Page 1 of" in x for x in l.names()))); l.do("wheel 600 400 4"); time.sleep(1.5); l.shot("q2"); l.do("wheel 600 400 -4 ctrl"); time.sleep(1.5); l.shot("q3")
 l.tap("Open another note", 1); l.tap(row("Exercise"), 3); l.shot("q4"); l.tap("Show all pages", 1.5); l.shot("q5")
 # Deleted permanently on the laptop, gone on the tablet.
 l.tap("Home", 1); l.tap("Lecture 3", 1); l.tap("More for Sample", .6); l.tap("Move to bin", .8); l.tap("Move to bin", 1.5); l.tap(row("Bin"), 1); l.shot("q6"); l.tap("Delete permanently", .8); l.shot("q7"); l.tap("Delete permanently", 1.5); check("the bin is empty", "The bin is empty." in l.names()); l.tap("Sync all", 3)
-d.key("BACK"); time.sleep(1); d.tap("Sync lecture", wait=4); check("gone on the tablet too", wait_for(lambda: not any(t.startswith("Sample") for t in d.texts()), 12)); d.shot("p8"); d.tap("Bin", wait=1.5) if "Bin" in d.texts() else None; check("and not in its bin", "The bin is empty." in d.texts()); d.shot("p9")
+d.key("BACK"); time.sleep(1); d.tap("Sync all", wait=4); check("gone on the tablet too", wait_for(lambda: not any(t.startswith("Sample") for t in d.texts()), 12)); d.shot("p8"); d.tap("Bin", wait=1.5) if "Bin" in d.texts() else None; check("and not in its bin", "The bin is empty." in d.texts()); d.shot("p9")
 check("no crashes", not d.crashes()); print("BAD: " + "; ".join(bad) if bad else "Everything works.")

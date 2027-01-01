@@ -396,7 +396,7 @@ So Claude decides whether a picture belongs to the question, to one option or to
 
 ### Import
 
-**IMP-1** "Import" in the box "Quiz" adds only questions, and "Import" in the box "Flashcards" adds only flashcards. If a file has both, the window says what is left out and where to import it. If it has nothing of the kind, a window says so. On the laptop, a zip can also be dropped on the lecture: then each kind goes into its box, as an import of its own. *(Changed by the user 2026-12-31.)*
+**IMP-1** "Import" in the box "Quiz" adds only questions, and "Import" in the box "Flashcards" adds only flashcards. If a file has both, the window says what is left out and where to import it. If it has nothing of the kind, a window says so. On the laptop, zips can also be dragged onto one of the two boxes, which then takes its own kind (DROP-2). Dropped next to the boxes, each kind goes into its box, as an import of its own. *(Changed by the user 2026-12-31.)*
 
 **IMP-2** The app checks everything first and changes nothing until the user confirms. A window shows:
 

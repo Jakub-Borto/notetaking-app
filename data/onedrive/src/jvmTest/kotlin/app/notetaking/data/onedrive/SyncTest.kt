@@ -46,6 +46,12 @@ class SyncTest {
         assertEquals(HistoryPoint.Reason.BeforeSync, laptop.store.history("n").last().reason)
     }
 
+    @Test fun `SYNC-4 a sync from inside a note sends and gets everything, and says what came into that note`() = test {
+        val cloud = MemoryRemote(); val tablet = device("tablet", cloud); val laptop = device("laptop", cloud); note(tablet); note(tablet, "m", "Other"); tablet.sync(); laptop.sync()
+        val a = line(tablet, 100); val b = line(tablet, 200, "m"); val c = line(laptop, 300, "m"); tablet.sync("n"); val r = laptop.sync("n"); tablet.sync("n")
+        assertEquals(setOf(a), shown(laptop)); assertEquals(setOf(b, c), shown(laptop, "m")); assertEquals(setOf(b, c), shown(tablet, "m"), "The other note was sent too"); assertEquals(2, r.changes); assertEquals(1, r.sent); assertEquals(1, r.inNote!!.changes); assertNull(laptop.sync("n").inNote)
+    }
+
     @Test fun `SYNC-6 SYNC-7 a quiet sync sends nothing, and one stroke does not send the note again`() = test {
         val cloud = MemoryRemote(); val d = device("a", cloud); note(d); repeat(200) { line(d, 100 + it * 20) }; d.sync()
         val before = cloud.files.toMap(); d.sync(); assertEquals(before.keys, cloud.files.keys); assertTrue(before.all { it.value === cloud.files[it.key] })

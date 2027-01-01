@@ -22,7 +22,7 @@ class FakeSync : SyncControl, CloudAccount, CloudBackups {
     override val held = MutableStateFlow<HeldFiles?>(null); val now = ArrayList<Set<String>>(); val later = ArrayList<Set<String>>(); override suspend fun useMobileData(keys: Set<String>) { now += keys }; override suspend fun waitForWifi(keys: Set<String>) { later += keys; held.value = held.value?.let { HeldFiles(it.keys, it.up, it.down, it.bytes, true) } }
     val asked = ArrayList<Id?>(); val entered = ArrayList<Id?>(); var result: () -> SyncResult = { SyncResult(state.value) }; var browser = CompletableDeferred<Unit>()
     override val problem = MutableStateFlow<SyncProblem?>(null); var silent = 0L; override fun silentMs() = silent; var wait: CompletableDeferred<Unit>? = null
-    override suspend fun sync(scope: Id?): SyncResult { asked += scope; wait?.await(); return result() }
+    override suspend fun sync(note: Id?): SyncResult { asked += note; wait?.await(); return result() }
     override fun entered(place: Id?) { entered += place }
     override suspend fun removeDevice(id: String) { devices.value = devices.value.filter { it.id != id } }
     override suspend fun leaving() = Unit
@@ -46,11 +46,11 @@ class SyncUiTest {
         press("Edit", 0); test.waitForIdle(); assertFalse(sync.clientId.value.contains("2222-3333")); sees("Keys and IDs")
     }
 
-    @Test fun `SYNC-4 SYNC-3 every place has its own sync button, and entering a place looks for changes`() = appTest(sync = sync) {
-        samples(); sync.state.value = SyncState.UpToDate(0); press("Sync all"); until("all") { sync.asked == listOf<Id?>(null) }
-        test.runOnIdle { model.go(app.notetaking.application.Place.Inside(named("Math").id)) }; press("Sync folder"); until("folder") { sync.asked.last() == named("Math").id }; assertTrue(named("Math").id in sync.entered)
-        test.runOnIdle { model.go(app.notetaking.application.Place.Inside(named("Lecture 2: Matrices").id)) }; press("Sync lecture"); until("lecture") { sync.asked.last() == named("Lecture 2: Matrices").id }
-        test.runOnIdle { model.go(app.notetaking.application.Place.Note(named("Eigenvalues").id)) }; settled(); press("Sync only this note"); until("note") { sync.asked.last() == named("Eigenvalues").id }
+    @Test fun `SYNC-4 SYNC-3 every place has the same button, which always syncs everything, and entering a place looks for changes`() = appTest(sync = sync) {
+        samples(); sync.state.value = SyncState.UpToDate(0); sync.result = { SyncResult(SyncState.UpToDate(0), sent = 1) }; val all = "Synced. All 5 notes are up to date. Sent 1 change."; press("Sync all"); toast(all); assertEquals(listOf<Id?>(null), sync.asked)
+        for (place in listOf("Math", "Lecture 2: Matrices")) { test.runOnIdle { model.go(app.notetaking.application.Place.Inside(named(place).id)) }; seesNot("Sync folder"); seesNot("Sync lecture"); val n = sync.asked.size; press("Sync all"); until(place) { sync.asked.size == n + 1 && !model.syncing }; toast(all); assertNull(sync.asked.last(), place); assertTrue(named(place).id in sync.entered) }
+        // From a note it is everything too. Its name is only there so that its files go first and what came into it is shown.
+        test.runOnIdle { model.go(app.notetaking.application.Place.Note(named("Eigenvalues").id)) }; settled(); press("Sync all"); until("note") { sync.asked.last() == named("Eigenvalues").id && !model.syncing }; toast(all); assertNull(model.dialog)
         press("Home"); press("Bin"); press("Sync all"); until("bin") { sync.asked.last() == null }
         sync.result = { SyncResult(SyncState.Offline) }; press("Sync all"); toast("No internet connection. Everything is saved here"); sync.result = { SyncResult(SyncState.Failed()) }; press("Sync all"); toast("Couldn't reach OneDrive")
     }
@@ -80,8 +80,8 @@ class SyncUiTest {
         sync.result = { runBlocking {
             store.addHistory(note, HistoryPoint.Reason.BeforeSync)
             store.commit(listOf(Draft(note, page, "t", Change.TextSet(RichText("mine"), old)))); store.merge(OpMaker("tablet", HybridClock({ System.currentTimeMillis() }), 1).make(listOf(Draft(note, page, "t", Change.TextSet(RichText("theirs"), old))), "g")) }
-            SyncResult(SyncState.UpToDate(0), pages = 2, changes = 14, conflicts = listOf("t"), fromDevice = "Tablet") }
-        press("Sync only this note"); sees("Added 2 pages and 14 changes from your tablet", true); sees("1 text box was changed on several devices", true); picture("sync-conflict"); press("Choose version"); sees("mine", true); sees("theirs", true); assertTrue(add.time > 0)
+            SyncResult(SyncState.UpToDate(0), notes = 1, pages = 3, changes = 20, fromDevice = "Tablet", inNote = SyncResult(SyncState.UpToDate(0), pages = 2, changes = 14, conflicts = listOf("t"), fromDevice = "Tablet")) }
+        press("Sync all"); sees("Added 2 pages and 14 changes from your tablet", true); sees("1 text box was changed on several devices", true); picture("sync-conflict"); press("Choose version"); sees("mine", true); sees("theirs", true); assertTrue(add.time > 0)
     }
 
     @Test fun `MERGE-9 automatic syncs only show a small message`() = appTest(sync = sync) {

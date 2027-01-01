@@ -195,7 +195,7 @@ private fun Toolbar(m: AppModel, tab: NoteTab, panels: NotePanels, settings: Dev
     )
     val right = listOfNotNull(
         ToolItem(Icons.Save, "Save", shortcut = "Ctrl+S") { saveNow(m, tab) },
-        ToolItem(Icons.RefreshCw, "Sync only this note", if (m.syncing) "Syncing…" else "Sync note") { syncNow(m, tab.note.id, "note") },
+        ToolItem(Icons.RefreshCw, "Sync all", if (m.syncing) "Syncing…" else "Sync all") { syncNow(m, tab.note.id) },
         ToolItem(Icons.Zap, if (settings.quickSync) "Quick sync is on" else "Quick sync is off", "Quick sync", settings.quickSync, width = 78) { toggleQuickSync(m) }.takeIf { m.s.platform.hasQuickSync },
         ToolItem(Icons.FileDown, "Export as PDF", "PDF") { exportDialog(m, tab) },
     )

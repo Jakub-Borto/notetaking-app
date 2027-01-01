@@ -244,7 +244,7 @@ fun nodeMenu(m: AppModel, n: NodeState): List<MenuItem> = buildList {
     add(MenuItem(Icons.FolderInput, "Move to…") { moveDialog(m, n) })
     if (n.type == NodeType.Folder || n.type == NodeType.Lecture) {
         add(MenuItem(Icons.MessageSquareText, if (n.hasPrompt) "Edit prompt" else "Add a prompt") { promptDialog(m, n) })
-        add(MenuItem(Icons.RefreshCw, "Sync ${n.type.name.lowercase()}") { syncNow(m, n.id, n.type.name.lowercase()) })
+        add(MenuItem(Icons.RefreshCw, "Sync all") { syncNow(m) })
     }
     add(MenuItem(Icons.Trash2, "Move to bin", true) { deleteDialog(m, n) })
 }

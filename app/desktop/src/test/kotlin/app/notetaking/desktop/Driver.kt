@@ -6,6 +6,7 @@ import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
 import java.awt.event.MouseWheelEvent
+import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import javax.accessibility.Accessible
@@ -49,6 +50,8 @@ object Driver {
                 Thread.sleep(900); for (i in 1..30) { mouse(MouseEvent.MOUSE_DRAGGED, n[2] + (n[4] - n[2]) * i / 30, n[3] + (n[5] - n[3]) * i / 30, MouseEvent.BUTTON1); Thread.sleep(8) }
                 mouse(MouseEvent.MOUSE_RELEASED, n[4], n[5], MouseEvent.BUTTON1); ""
             }
+            // files enter|move|leave|drop <x> <y> <path>|<path>: files from the Explorer, as Windows tells the app about them.
+            "files" -> { ui { files(a[1], a[2].toInt(), a[3].toInt(), line.split(' ', limit = 5).getOrElse(4) { "" }.split('|').filter { it.isNotEmpty() }.map(::File)) }; Thread.sleep(150); "" }
             "wheel" -> { ui { val (c, p) = target(a[1].toInt(), a[2].toInt()); c.dispatchEvent(MouseWheelEvent(c, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), if (a.getOrNull(4) == "ctrl") InputEvent.CTRL_DOWN_MASK else 0, p.first, p.second, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, a[3].toInt())) }; "" }
             "type" -> { for (c in line.substring(5)) key(KeyEvent.VK_UNDEFINED, c, 0); "" }
             /** For example `key ctrl VK_Z`. */
@@ -71,6 +74,24 @@ object Driver {
         ui { c.dispatchEvent(KeyEvent(c, KeyEvent.KEY_PRESSED, now, mods, real, char)) }
         if (char != KeyEvent.CHAR_UNDEFINED) ui { c.dispatchEvent(KeyEvent(c, KeyEvent.KEY_TYPED, now, mods, KeyEvent.VK_UNDEFINED, char)) }
         ui { c.dispatchEvent(KeyEvent(c, KeyEvent.KEY_RELEASED, now, mods, real, char)) }; Thread.sleep(15)
+    }
+
+    private var dragged = emptyList<File>()
+    /** The part of AWT that Windows talks to. Everything from there on is the real way. */
+    private fun files(what: String, x: Int, y: Int, list: List<File>) {
+        if (what == "enter") dragged = list
+        fun find(c: Component): Component? = if (c.dropTarget?.isActive == true) c else (c as? java.awt.Container)?.components?.firstNotNullOfOrNull(::find)
+        val c = checkNotNull(find(window)) { "Nothing takes files" }; val from = content().locationOnScreen; val to = c.locationOnScreen; val at = java.awt.Point(from.x - to.x + x, from.y - to.y + y); val t = c.dropTarget; val context = t.dropTargetContext
+        val data = object : java.awt.datatransfer.Transferable {
+            override fun getTransferDataFlavors() = arrayOf(java.awt.datatransfer.DataFlavor.javaFileListFlavor); override fun isDataFlavorSupported(f: java.awt.datatransfer.DataFlavor) = f == java.awt.datatransfer.DataFlavor.javaFileListFlavor; override fun getTransferData(f: java.awt.datatransfer.DataFlavor): Any = dragged
+        }
+        val peerType = Class.forName("java.awt.dnd.peer.DropTargetContextPeer"); val copy = java.awt.dnd.DnDConstants.ACTION_COPY
+        val peer = java.lang.reflect.Proxy.newProxyInstance(Driver::class.java.classLoader, arrayOf(peerType)) { _, m, _ -> when (m.name) { "getTransferable" -> data; "getTransferDataFlavors" -> data.transferDataFlavors; "getTargetActions" -> copy; "isTransferableJVMLocal" -> false; "getDropTarget" -> t; else -> null } }
+        java.awt.dnd.DropTargetContext::class.java.getDeclaredMethod("setDropTargetContextPeer", peerType).apply { isAccessible = true }.invoke(context, peer)
+        when (what) {
+            "enter" -> t.dragEnter(java.awt.dnd.DropTargetDragEvent(context, at, copy, copy)); "move" -> t.dragOver(java.awt.dnd.DropTargetDragEvent(context, at, copy, copy))
+            "leave" -> t.dragExit(java.awt.dnd.DropTargetEvent(context)); "drop" -> t.drop(java.awt.dnd.DropTargetDropEvent(context, at, copy, copy)); else -> error("unknown: $what")
+        }
     }
 
     // Labels come from what screen readers get.

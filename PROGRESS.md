@@ -17,6 +17,8 @@ A new session continues from here. Read CLAUDE.md first.
 
 Each of the three prompts can have an MD file (AI-8, decision 14): `PromptFile`, `AiPrompt`, `promptDialog`. `scripts/try_prompt_file.py` tries it with both real apps. `docs/QUESTION_FILES.md` is the guide that the user gives to other chats. The tag `v3.2.0` was pushed on 2027-01-01 with the user's yes.
 
+**In `main` after 3.2.1, not published:** "Sync all" everywhere (`syncNow(m, note)`, `SyncResult.inNote`; the engine always synced everything, only the names and the message were about one place); files dragged from the Explorer into a lecture (`DropInto.kt`, DROP-1 to DROP-3, `scripts/try_drop.py` sends the drag events of Windows to the real window, a drag with the real mouse is still to be tried by the user); more than one daily backup on a device is removed at every start (BACK-5).
+
 **New in 3.2.1:** the version "Before writing" of a note has nothing newer in it, also on a slow computer (`AppModel.keepOpening`, SAVE-4). It was found because the test run of 3.1.1 on GitHub failed. Also: a reset begins today's work again at 0, and what was practiced before a lecture was started is part of its list (`StudyBook.findMembers`, TODAY-3, RESET-1). Before, it said "2 of 2 + 96 extra" although 95 items were waiting.
 
 ## Files for AI (version 3.1.1, 2027-01-01)

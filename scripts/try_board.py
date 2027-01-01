@@ -26,7 +26,7 @@ if part == "tablet":
     VirtualPen(d).line(loops(1000, 800), .35).away().run(); time.sleep(.6)
     for _ in range(3): d.swipe(600, 500, 2200, 1300, wait=.9)
     VirtualPen(d).line(loops(1000, 800, r=110), .35).away().run(); time.sleep(.6); d.shot("b4"); check("written twice", "Undo" in d.texts()); d.tap("Show everything", wait=1.5); d.shot("b5")
-    d.tap("Sync note", wait=3); d.key("BACK"); time.sleep(1); check("Back goes to the folder", any("Ideas" in t for t in d.texts()) and "Show everything" not in d.texts()); d.key("BACK"); time.sleep(1); check("and then to Home", "Recent" in d.texts()); d.shot("b6"); check("no crash", not d.crashes())
+    d.tap("Sync all", wait=3); d.key("BACK"); time.sleep(1); check("Back goes to the folder", any("Ideas" in t for t in d.texts()) and "Show everything" not in d.texts()); d.key("BACK"); time.sleep(1); check("and then to Home", "Recent" in d.texts()); d.shot("b6"); check("no crash", not d.crashes())
 else:
     l = Laptop(); time.sleep(1); l.do("size 1400 1000")
     if "Connect OneDrive" in l.names(): l.tap("Connect OneDrive", 1)

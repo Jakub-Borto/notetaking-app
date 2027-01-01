@@ -17,8 +17,7 @@ import kotlinx.coroutines.delay
 
 // ---- files that another app shares with this one (SHARE-2)
 
-private enum class Kind { Recording, Pdf, Questions, Unknown }
-private fun kind(f: PickedFile) = when (f.name.substringAfterLast('.', "").lowercase()) { "pdf" -> Kind.Pdf; "zip", "json" -> Kind.Questions; "m4a", "mp3", "aac", "wav", "ogg", "opus", "flac", "3gp", "amr", "mp4" -> Kind.Recording; else -> Kind.Unknown }
+private fun kind(f: PickedFile) = fileKind(f.name)
 
 /** Lectures that something happened in lately come first. */
 private fun Library.lately() = all.values.filter { it.type == NodeType.Lecture && this[it.id] != null }.sortedByDescending { l -> maxOf(l.changed, inside(l).maxOfOrNull { it.changed } ?: 0) }
@@ -26,7 +25,7 @@ private fun Library.lately() = all.values.filter { it.type == NodeType.Lecture &
 /** Asks only for the lecture, and then does what the button in the lecture would do. */
 fun AppModel.shared(files: List<PickedFile>) = run("The shared files could not be opened.", "taking in shared files") {
     while (!ready) delay(50)
-    val good = files.filter { kind(it) != Kind.Unknown }
+    val good = files.filter { kind(it) != FileKind.Unknown }
     if (good.isEmpty()) return@run toasts.show(if (files.isEmpty()) "Nothing was shared" else "Only recordings, PDFs and question files can be added to a lecture")
     session?.close(); whichLecture(this@shared, good)
 }
@@ -55,16 +54,16 @@ private fun newFor(m: AppModel, files: List<PickedFile>): Unit = m.show { close 
 }
 
 private fun AppModel.take(files: List<PickedFile>, lecture: Id) {
-    val pdfs = files.filter { kind(it) == Kind.Pdf }
+    val pdfs = files.filter { kind(it) == FileKind.Pdf }
     if (pdfs.isEmpty()) { addTo(lecture, files, null); return }
     show { close -> AppDialog(if (pdfs.size == 1) "What is this PDF?" else "What are these ${pdfs.size} PDFs?", close, buttons = { AppButton("Cancel", close); AppButton("Slides", { close(); addTo(lecture, files, NodeType.Pdf) }); AppButton("AI notes", { close(); addTo(lecture, files, NodeType.AiNote) }) }) { for (f in pdfs.take(8)) Label(f.name, maxLines = 1) } }
 }
 
 private fun AppModel.addTo(lecture: Id, files: List<PickedFile>, pdfs: NodeType?) = run("The files could not be added.", "adding shared files") {
     go(Place.Inside(lecture)); val by = files.groupBy(::kind)
-    by[Kind.Recording]?.let { addRecordings(lecture, it) }
-    by[Kind.Pdf]?.let { l -> if (pdfs == NodeType.AiNote) addAiNotes(lecture, l) else importing(l) { f, at -> importInto(lecture, f, at) } }
-    val n = files.size - by[Kind.Questions].orEmpty().size; if (n > 0) toasts.show("${plural(n, "file")} added to ${library.all[lecture]?.shortName}")
+    by[FileKind.Recording]?.let { addRecordings(lecture, it) }
+    by[FileKind.Pdf]?.let { l -> if (pdfs == NodeType.AiNote) addAiNotes(lecture, l) else importing(l) { f, at -> importInto(lecture, f, at) } }
+    val n = files.size - by[FileKind.Questions].orEmpty().size; if (n > 0) toasts.show("${plural(n, "file")} added to ${library.all[lecture]?.shortName}")
     // One question file after the other, each with the normal check.
-    for (f in by[Kind.Questions].orEmpty()) { while (dialog != null) delay(150); library[lecture]?.let { readQuestions(this@addTo, it, f, null).join() } }
+    for (f in by[FileKind.Questions].orEmpty()) { while (dialog != null) delay(150); library[lecture]?.let { readQuestions(this@addTo, it, f, null).join() } }
 }

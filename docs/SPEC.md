@@ -171,6 +171,9 @@ All positions are stored in content coordinates that never move, in hundredths o
 - **AI-6** AI notes are PDFs that the user adds to a lecture with "Add PDF". They are kept apart from the user's own notes and open in the viewer (PDF-11). They can be renamed, moved and deleted. Text notes from earlier versions of the app stay: they are shown formatted (Markdown, tables, code and formulas) and can be edited.
 - **AI-7** The app needs no API key and never contacts an AI service, with one exception: Claude Haiku grades open answers in Study, when the user has added a key for it (GRADE-1 in [STUDY.md](STUDY.md)).
 - **AI-8** Each of the three prompts can have one MD or TXT file of up to 500 KB, in UTF-8. It is added, replaced and removed in the window for prompts, and is on all devices like the text. "Get files for AI" adds it to the files unchanged and under its own name. What is copied is the user's text, if there is one, and a sentence that tells Claude to open this file and do what it says. For questions, the fixed part of the app follows (MAKE-4).
+- **DROP-1** On the laptop, files can be dragged from the Explorer or the desktop into an open lecture. While they are over the window, the boxes where they belong light up: PDFs "Slides" and "AI notes", audio files "Recordings", zips "Quiz" and "Flashcards". The box under the mouse lights up more. A box that is out of sight is scrolled into view. *(Asked for by the user 2027-01-02.)*
+- **DROP-2** The box where they are let go is where they go, also several at once. Files of another kind are left out, and the message says so. Questions get the normal check, one file after the other.
+- **DROP-3** Next to the boxes nothing is guessed: a message says where the files belong. Only questions find their boxes themselves (IMP-1 in [STUDY.md](STUDY.md)).
 
 ## 10. Saving, status, history and the bin
 
@@ -210,7 +213,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **SYNC-1** OneDrive is always the main sync and backup, in the app's own folder. The app only asks for access to that folder.
 - **SYNC-2** On start, all notes sync. The user can work at once, and a note that is opened goes first, with its pictures, also when it is opened while others are on their way.
 - **SYNC-3** Entering a folder, lecture or note checks OneDrive for changes to it. The local version shows immediately and new content is added a moment later.
-- **SYNC-4** Every screen with notes has one sync button. It always works both ways: "Sync all" on Home and in the bin, "Sync folder" (including everything inside), "Sync lecture", "Sync note". There is no separate button for getting notes.
+- **SYNC-4** Every screen with notes has one sync button. It always works both ways: it is called "Sync all" everywhere and always syncs everything in the app, wherever it is pressed. The files of the open note go first. There is no separate button for getting notes. *(Changed by the user 2027-01-02.)*
 - **SYNC-5** Automatic uploads: about 30 seconds after the last change, and at least every 2 minutes while writing. With quick sync on: every 5 minutes and when leaving the app. New notes, lectures and files start uploading right away.
 - **SYNC-6** Without internet, changes wait on the device and upload later. Nothing is ever lost because of a failed or interrupted sync.
 - **SYNC-7** Only changes are sent, never a whole note because of one stroke. Files are sent once. Interrupted large uploads continue where they stopped.
@@ -234,7 +237,7 @@ Short states must not flicker while writing. Pressing the line shows details, su
 - **MERGE-6** If one device made a page smaller while the other wrote outside the new edge, the new writing is kept and the page grows to include it.
 - **MERGE-7** If two folders were moved into each other, the later move is ignored.
 - **MERGE-8** Before a sync adds anything to a note, a version history point is made.
-- **MERGE-9** After a manual "Sync note" that brought changes, a dialog says what was added and whether a text box needs a choice, with "Go back to before". Automatic syncs only show a small message, never a dialog.
+- **MERGE-9** After a sync button was pressed inside a note and brought changes to it, a dialog says what was added and whether a text box needs a choice, with "Go back to before". Automatic syncs only show a small message, never a dialog.
 - **MERGE-10** **The user's own test case:** they write on the tablet and the laptop at the same time, without quick sync. They sync the tablet, then the laptop. The laptop then has everything from both, including deletions. After the tablet syncs again, both are identical.
 
 ### Quick sync

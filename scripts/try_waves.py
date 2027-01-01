@@ -36,7 +36,7 @@ else:
         d.adb("push", os.path.join(ROOT, "build/hour.m4a"), "/sdcard/Download/Hour.m4a"); d.sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Hour.m4a")
         d.start(2.5); d.tap("Connect OneDrive", wait=1); d.type(ID); d.tap("Save", wait=3); d.tap("New"); d.tap("Lecture"); d.type("Lecture 3"); d.tap("Create lecture", wait=1.5); d.tap("Import", wait=2.5)
         if not any("Hour.m4a" in t for t in d.texts()): d.tap("Show roots", wait=1); d.tap("Downloads", wait=1.5)
-        d.tap("Hour.m4a", wait=4); d.tap("Sync lecture", wait=6)
+        d.tap("Hour.m4a", wait=4); d.tap("Sync all", wait=6)
     if "Play" not in d.texts() and "Pause" not in d.texts(): d.tap("Hour", exact=False, wait=2)
     if "Play" in d.texts(): d.tap("Play", wait=.5)
     b = d.find("Position")

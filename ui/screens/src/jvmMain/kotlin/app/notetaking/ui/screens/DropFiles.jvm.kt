@@ -22,11 +22,25 @@ actual fun Modifier.dropFiles(onDrop: (List<PickedFile>, Offset) -> Unit): Modif
     val target = remember { object : DragAndDropTarget {
         override fun onDrop(event: DragAndDropEvent): Boolean {
             val t = event.awtTransferable; if (!t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return false
-            @Suppress("UNCHECKED_CAST") val files = t.getTransferData(DataFlavor.javaFileListFlavor) as List<File>
+            val files = files(event)
             val e = event.nativeEvent as? DropTargetDropEvent; val scale = e?.dropTargetContext?.component?.graphicsConfiguration?.defaultTransform?.scaleX ?: 1.0
             val at = e?.location?.let { Offset((it.x * scale).toFloat(), (it.y * scale).toFloat()) - place[0] } ?: Offset.Zero
             now(files.map { PickedFile(it.name, it.path) }, at); return true
         }
     } }
     onGloballyPositioned { place[0] = it.positionInRoot() }.dragAndDropTarget({ it.awtTransferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) }, target)
+}
+
+private fun hasFiles(e: DragAndDropEvent) = e.awtTransferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)
+@Suppress("UNCHECKED_CAST") private fun files(e: DragAndDropEvent) = e.awtTransferable.getTransferData(DataFlavor.javaFileListFlavor) as List<File>
+
+actual fun Modifier.fileTarget(wants: (List<String>) -> Boolean, over: (Boolean) -> Unit, end: () -> Unit, drop: (List<PickedFile>) -> Unit): Modifier = composed {
+    val wantsNow by rememberUpdatedState(wants); val overNow by rememberUpdatedState(over); val endNow by rememberUpdatedState(end); val dropNow by rememberUpdatedState(drop)
+    val target = remember { object : DragAndDropTarget {
+        override fun onEntered(event: DragAndDropEvent) = overNow(true)
+        override fun onExited(event: DragAndDropEvent) = overNow(false)
+        override fun onEnded(event: DragAndDropEvent) = endNow()
+        override fun onDrop(event: DragAndDropEvent): Boolean { dropNow(files(event).map { PickedFile(it.name, it.path) }); return true }
+    } }
+    dragAndDropTarget({ hasFiles(it) && wantsNow(files(it).map { f -> f.name }) }, target)
 }

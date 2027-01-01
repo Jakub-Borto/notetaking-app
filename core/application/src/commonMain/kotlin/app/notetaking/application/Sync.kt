@@ -47,7 +47,7 @@ fun SyncState.Moving.shortText(): String {
 class SyncProblem(val atMs: Long, val text: String, val exact: String)
 
 /** What a sync the user started has brought (MERGE-9). [sent]: changes of this device that were uploaded. */
-class SyncResult(val state: SyncState, val notes: Int = 0, val pages: Int = 0, val changes: Int = 0, val conflicts: List<Id> = emptyList(), val fromDevice: String = "", val sent: Int = 0)
+class SyncResult(val state: SyncState, val notes: Int = 0, val pages: Int = 0, val changes: Int = 0, val conflicts: List<Id> = emptyList(), val fromDevice: String = "", val sent: Int = 0, /** What of it came into the note that was named. Null: nothing. */ val inNote: SyncResult? = null)
 
 /** Something the user should hear about after an automatic sync (MERGE-9). */
 sealed interface SyncNotice {
@@ -81,8 +81,8 @@ class OtherDevice(val id: String, val name: String, val lastSyncMs: Long)
 /** Everything the screens need from OneDrive sync. */
 interface SyncControl {
     val state: StateFlow<SyncState>
-    /** Both ways, for one note, one folder with everything inside, or everything when null (SYNC-4). */
-    suspend fun sync(scope: Id?): SyncResult
+    /** Everything, both ways (SYNC-4). [note]: the open one. Its files go first, and the result says what came into it. */
+    suspend fun sync(note: Id? = null): SyncResult
     /** The user has opened a folder, lecture or note (SYNC-3). */
     fun entered(place: Id?)
     val notices: kotlinx.coroutines.flow.Flow<SyncNotice>
@@ -113,7 +113,7 @@ private val NOTHING_HELD = MutableStateFlow<HeldFiles?>(null)
 
 object NoSync : SyncControl {
     override val state = MutableStateFlow<SyncState>(SyncState.NotConnected)
-    override suspend fun sync(scope: Id?) = SyncResult(SyncState.NotConnected)
+    override suspend fun sync(note: Id?) = SyncResult(SyncState.NotConnected)
     override fun entered(place: Id?) = Unit
     override val notices = kotlinx.coroutines.flow.emptyFlow<SyncNotice>()
     override val devices = MutableStateFlow(emptyList<OtherDevice>())

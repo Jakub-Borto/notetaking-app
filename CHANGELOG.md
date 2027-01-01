@@ -2,6 +2,14 @@
 
 The text of a version is shown in the app when the update is ready.
 
+## Next
+
+On the tablet and the phone, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.
+
+- On the laptop, drag files from the Explorer or the desktop straight into a lecture. The boxes where they belong light up: PDFs "Slides" and "AI notes", audio "Recordings", zips "Quiz" and "Flashcards". Let go on a box, also with several files at once.
+- The sync button is called "Sync all" on every screen and always says that it syncs everything, wherever you press it.
+- Old daily backups on a device are removed at every start. Each device keeps only its newest one, and three from before updates. The others are in OneDrive.
+
 ## 3.2.1
 
 On the tablet and the phone, turn off Samsung's Auto Blocker before you install this, and turn it on again afterwards.

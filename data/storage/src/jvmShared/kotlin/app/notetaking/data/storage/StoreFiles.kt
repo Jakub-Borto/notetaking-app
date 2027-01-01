@@ -134,10 +134,10 @@ class StoreFiles(
     /** Once a day. Only the newest is kept: it repairs a damaged database, also without internet. The older ones are in OneDrive (BACK-5). Returns true when a new one was made. */
     suspend fun dailyBackup(store: SqlStore): Boolean {
         val name = "daily-${LocalDate.ofInstant(Instant.ofEpochMilli(nowMs()), ZoneId.systemDefault())}"
-        if (File(backups, "$name.db").exists()) return false
-        copy(name) { store.copyTo(it.path) }
+        val new = !File(backups, "$name.db").exists(); if (new) copy(name) { store.copyTo(it.path) }
+        // Also without a new one: older versions of the app kept more.
         allBackups().filter { it.name.startsWith("daily-") }.sortedByDescending { it.name }.drop(1).forEach { it.delete() }
-        return true
+        return new
     }
 
     /** Before an update. Keeps the last 3. */

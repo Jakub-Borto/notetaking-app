@@ -57,7 +57,7 @@ check("old copy put back: the tablet has everything", on_tablet("After the copy"
 # written on the tablet, killed in the middle of the next line
 d.tap("New"); d.tap("Note"); d.type("Tablet note"); d.tap("Create note", wait=2)
 VirtualPen(d).line(loops(700, 600), .35).line(loops(700, 800), .35).away().run(); d.stop(); d.start(3)
-d.shot("k3"); d.tap("Sync note", wait=2.5); check("no error on the tablet after the kill", not d.crashes())
+d.shot("k3"); d.tap("Sync all", wait=2.5); check("no error on the tablet after the kill", not d.crashes())
 # everything in OneDrive is deleted, then all operation files are cut in half
 for n in ("empty", "damage"):
     switch(n); time.sleep(1.5); sync(l); time.sleep(3); sync(l); d.stop(); d.start(3)
@@ -69,5 +69,5 @@ for n in ("empty", "damage"):
 check("the laptop has the tablet's note", wait_for(lambda: any("Tablet note" in n for n in l.names()), "note")); l.shot("k4")
 # deleted on the laptop while the tablet, without a connection, works in it
 switch("offline"); time.sleep(1.2); d.tap("Tablet note", exact=False, wait=2); VirtualPen(d).line(loops(700, 1000), .35).away().run(); time.sleep(1); d.shot("k5"); os.remove(os.path.join(CLOUD, "offline"))
-sync(l); time.sleep(1); l.do("key VK_ESCAPE"); d.tap("Sync note", wait=3); d.stop(); d.start(3); connect_tablet(); d.tap("Tablet note", exact=False, wait=2); d.shot("k6")
+sync(l); time.sleep(1); l.do("key VK_ESCAPE"); d.tap("Sync all", wait=3); d.stop(); d.start(3); connect_tablet(); d.tap("Tablet note", exact=False, wait=2); d.shot("k6")
 print("crashes:", d.crashes()); print("LOST: " + ", ".join(bad) if bad else "Nothing was lost."); kill()
